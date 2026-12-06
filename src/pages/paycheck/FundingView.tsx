@@ -56,7 +56,7 @@ export function FundingView({ data }: { data: FinanceData }) {
                     {f.paychecks.map((p) => <li key={p.allocationId}>{money(p.amountCents)} from the {date(p.date)} paycheck{p.received ? '' : ' (planned)'}</li>)}
                   </ul>
                 )}
-                {f.paidCents < f.totalCents && <Button size="sm" onClick={() => setPlanning(f)} aria-label={`Split ${f.item.title}`}>Split it</Button>}
+                {f.paidCents < f.totalCents && <Button size="sm" onClick={() => setPlanning(f)} aria-label={`Split it: ${f.item.title}`}>Split it</Button>}
               </li>
             ))}
           </ul>

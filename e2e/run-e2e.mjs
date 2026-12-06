@@ -864,7 +864,7 @@ await test('paycheck planner: income, rent split, plan, receive, envelopes, remi
   // Split bills: half planned; cover the rest from the second paycheck.
   await tabs.getByRole('button', { name: 'Split bills', exact: true }).click();
   await page.getByText('$1,250.00 to plan').waitFor();
-  await page.getByRole('button', { name: 'Split Rent' }).click();
+  await page.getByRole('button', { name: 'Split it: Rent' }).click();
   const split = page.getByRole('dialog', { name: 'Split Rent' });
   const boxes = split.getByRole('checkbox');
   for (let i = 0; i < await boxes.count(); i++) if (!(await boxes.nth(i).isChecked())) await boxes.nth(i).check();
@@ -1182,7 +1182,7 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await axeCheck(`[${theme}] envelope form`);
     await page.keyboard.press('Escape');
     await payTabs.getByRole('button', { name: 'Split bills', exact: true }).click();
-    await page.getByRole('button', { name: 'Split Sample Rent' }).last().click();
+    await page.getByRole('button', { name: 'Split it: Sample Rent' }).last().click();
     await page.getByRole('dialog', { name: 'Split Sample Rent' }).waitFor();
     await axeCheck(`[${theme}] split bill form`);
     await page.keyboard.press('Escape');
