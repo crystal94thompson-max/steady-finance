@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal';
 import { RecordForm } from '../components/RecordForm';
 import { getEntity } from '../db/entities';
 import type { RecordTableName } from '../db/types';
+import { AccountWizard } from '../pages/accounts/AccountWizard';
 
 const CHOICES: Array<{ table: RecordTableName; label: string; hint: string; icon: IconName }> = [
   { table: 'transactions', label: 'Spending or income', hint: 'Something you just bought or received', icon: 'cart' },
@@ -17,6 +18,14 @@ const CHOICES: Array<{ table: RecordTableName; label: string; hint: string; icon
 /** One place to add the most common things from anywhere in the app. */
 export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [table, setTable] = useState<RecordTableName | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const choose = (next: RecordTableName) => {
+    if (next !== 'accounts') return setTable(next);
+    // Accounts use the guided setup, one question at a time.
+    setTable(null);
+    onClose();
+    setWizardOpen(true);
+  };
   const close = () => {
     setTable(null);
     onClose();
@@ -24,6 +33,8 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   const entity = table ? getEntity(table) : null;
 
   return (
+    <>
+    <AccountWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
     <Modal
       open={open}
       onClose={close}
@@ -36,7 +47,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
         <ul className="choice-list">
           {CHOICES.map((choice) => (
             <li key={choice.table}>
-              <button type="button" className="choice" onClick={() => setTable(choice.table)}>
+              <button type="button" className="choice" onClick={() => choose(choice.table)}>
                 <span className="choice-icon" aria-hidden="true">
                   <Icon name={choice.icon} />
                 </span>
@@ -51,5 +62,6 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
         </ul>
       )}
     </Modal>
+    </>
   );
 }

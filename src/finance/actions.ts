@@ -7,6 +7,7 @@ import { validateRecord } from '../db/validation';
 import { addDays, addMonths, type ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
 import { nextOccurrence } from '../lib/recurrence';
+import { reconcileAccount } from './accounts';
 import { isLiability } from './ledger';
 
 /**
@@ -30,7 +31,7 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['transactions', 'bills', 'billPayments', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'accounts', 'reminders', 'activity'];
+const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billPayments', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'accounts', 'reminders', 'activity'];
 
 function tables() {
   return ACTION_TABLES.map((t) => db.table(t));
@@ -147,13 +148,9 @@ export async function logPaycheck(input: { incomeSourceId?: string | null; sched
 
 // ---------------------------------------------------------------- accounts
 
-export async function updateAccountBalance(accountId: string, balanceCents: Cents): Promise<UndoInfo> {
-  if (!Number.isInteger(balanceCents)) throw new Error('Enter a balance like 1250.00.');
-  const before = await db.accounts.get(accountId);
-  if (!before) throw new Error('That account could not be found.');
-  // The repository's account rule records when the balance was confirmed.
-  await repo('accounts').update(accountId, { balanceCents });
-  return { label: `Put back the previous balance for ${before.name}`, created: [], previous: [{ table: 'accounts', record: before }] };
+/** "Update balance" quick action: a reconciliation with the bank (see finance/accounts.ts). */
+export async function updateAccountBalance(accountId: string, balanceCents: Cents, options: { date?: ISODate; note?: string } = {}): Promise<UndoInfo> {
+  return (await reconcileAccount({ accountId, statementBalanceCents: balanceCents, ...options })).undo;
 }
 
 // ---------------------------------------------------------------- debts

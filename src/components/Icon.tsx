@@ -44,6 +44,13 @@ const PATHS = {
   bell: 'M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0',
   history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z',
+  piggy: 'M19 11c0-3.3-3.1-6-7-6S5 7.7 5 11c0 2 1.1 3.7 2.8 4.8V19h3v-2h2.4v2h3v-3.2A6 6 0 0 0 19 11zM5 11H3M16 9.5h.01M10 5.3A2.5 2.5 0 0 1 14 5.3',
+  cash: 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 10v4M17.5 10v4',
+  card: 'M3 6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10h18M7 15h4',
+  car: 'M5 16H3v-4l2-5h14l2 5v4h-2M5 16a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM15 16a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM9 16h6M3 12h18',
+  school: 'M2 9l10-5 10 5-10 5zM6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M22 9v6',
+  transfer: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
 } as const;
 
 export type IconName = keyof typeof PATHS;

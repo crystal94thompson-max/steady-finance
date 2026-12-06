@@ -1,6 +1,7 @@
 import { addDays, addMonths, type ISODate } from '../lib/dates';
 import { createId } from '../lib/ids';
-import type { NewRecord, RecordTables } from '../db/types';
+import type { Account, NewRecord, RecordTables, Transaction } from '../db/types';
+import { transactionEffect } from '../finance/ledger';
 
 /**
  * SAMPLE DATA FOR DEMO MODE ONLY.
@@ -25,24 +26,52 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     rent: createId(),
     cardDebt: createId(),
     emergency: createId(),
+    retirement: createId(),
+    loanAccount: createId(),
+    household: createId(),
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
-  const now = new Date().toISOString();
   // Earlier months of everyday spending, so the trend chart has something to show.
   const history = [-1, -2, -3, -4, -5].flatMap((m, i) => {
     const day = addMonths(todayDate, m);
     return [
       { ...demo, date: day, description: 'Sample grocery store', amountCents: 38_000 + i * 2_150, kind: 'expense' as const, accountId: ids.checking, categoryId: ids.groceries, status: 'cleared' as const },
       { ...demo, date: addDays(day, -4), description: 'Sample cinema', amountCents: 4_200 + i * 900, kind: 'expense' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const },
+      { ...demo, date: addDays(day, -10), description: 'Sample Job', amountCents: 165_000, kind: 'income' as const, accountId: ids.checking, categoryId: ids.salary, status: 'cleared' as const },
+      { ...demo, date: addDays(day, -2), description: 'Sample rent', amountCents: 120_000, kind: 'expense' as const, accountId: ids.checking, categoryId: ids.housing, status: 'cleared' as const },
+      { ...demo, date: addDays(day, -6), description: 'Sample move to savings', amountCents: 20_000, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.savings, categoryId: null, status: 'cleared' as const },
+      { ...demo, date: addDays(day, -8), description: 'Sample card payment', amountCents: 9_000, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.card, categoryId: null, status: 'cleared' as const },
+      { ...demo, date: addDays(day, -12), description: 'Sample retirement contribution', amountCents: 15_000, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.retirement, categoryId: null, status: 'cleared' as const },
+      { ...demo, date: addDays(day, -14), description: 'Sample loan payment', amountCents: 11_200, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.loanAccount, categoryId: null, status: 'cleared' as const },
     ];
   });
+  const openingDate = addMonths(todayDate, -6);
+  const recent = [
+    { ...demo, date: d(-1), description: 'Sample grocery store', amountCents: 6_412, kind: 'expense' as const, accountId: ids.checking, categoryId: ids.groceries, status: 'cleared' as const },
+    { ...demo, date: d(-3), description: 'Sample coffee shop', amountCents: 575, kind: 'expense' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const },
+    { ...demo, date: d(-2), description: 'Sample refund: returned shoes', amountCents: 3_500, kind: 'refund' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const },
+    { ...demo, date: d(-6), description: 'Sample interest charge', amountCents: 1_160, kind: 'interest' as const, accountId: ids.card, categoryId: null, status: 'cleared' as const },
+    { ...demo, date: d(-5), description: 'Sample Job', amountCents: 165_000, kind: 'income' as const, accountId: ids.checking, categoryId: ids.salary, status: 'cleared' as const, linkedTable: 'incomeSources' as const, linkedId: ids.job, linkedDate: d(-5) },
+    { ...demo, date: d(-8), description: 'Sample card payment', amountCents: 20_000, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.card, categoryId: null, status: 'cleared' as const },
+    ...history,
+    { ...demo, date: d(0), description: 'Sample pharmacy', amountCents: 1_899, kind: 'expense' as const, accountId: ids.card, categoryId: null, status: 'pending' as const },
+  ];
+  // Each account starts six months ago with whatever opening balance makes today's balance the round figure below.
+  const opening = (account: { id: string; type: Account['type'] }, today: number) => {
+    const probe = { ...account, openingBalanceCents: 0, openingDate } as Account;
+    const moved = recent.filter((t) => t.status === 'cleared' && t.date >= openingDate).reduce((sum, t) => sum + transactionEffect({ archived: 0, transferAccountId: null, ...t } as Transaction, probe), 0);
+    return { openingBalanceCents: today - moved, openingDate, balanceAsOf: todayDate, includeInNetWorth: true, draft: false };
+  };
 
   return {
+    accountGroups: [{ ...demo, id: ids.household, name: 'Household', sortOrder: 0 }],
     accounts: [
-      { ...demo, id: ids.checking, name: 'Sample Checking', type: 'checking', institution: 'Example Bank', balanceCents: 184_250, balanceAsOf: todayDate, balanceUpdatedAt: now, includeInNetWorth: true },
-      { ...demo, id: ids.savings, name: 'Sample Savings', type: 'savings', institution: 'Example Bank', balanceCents: 420_000, balanceAsOf: todayDate, balanceUpdatedAt: now, includeInNetWorth: true },
-      { ...demo, id: ids.card, name: 'Sample Credit Card', type: 'credit_card', institution: 'Example Card Co.', balanceCents: 61_520, balanceAsOf: todayDate, balanceUpdatedAt: now, includeInNetWorth: true },
+      { ...demo, id: ids.checking, name: 'Sample Checking', type: 'checking', institution: 'Example Bank', purpose: 'spending', groupId: ids.household, sortOrder: 0, icon: 'bank', color: 'blue', ...opening({ id: ids.checking, type: 'checking' }, 184_250) },
+      { ...demo, id: ids.savings, name: 'Sample Savings', type: 'savings', institution: 'Example Bank', purpose: 'emergency', aprBps: 410, sortOrder: 1, icon: 'piggy', color: 'green', ...opening({ id: ids.savings, type: 'savings' }, 420_000) },
+      { ...demo, id: ids.card, name: 'Sample Credit Card', type: 'credit_card', institution: 'Example Card Co.', purpose: 'spending', creditLimitCents: 300_000, aprBps: 2_299, minimumPaymentCents: 3_500, paymentDueDate: d(12), sortOrder: 2, icon: 'card', color: 'purple', ...opening({ id: ids.card, type: 'credit_card' }, 61_520) },
+      { ...demo, id: ids.retirement, name: 'Sample Retirement', type: 'retirement', institution: 'Example Pensions', purpose: 'long_term', sortOrder: 3, icon: 'sprout', color: 'ochre', ...opening({ id: ids.retirement, type: 'retirement' }, 1_284_000) },
+      { ...demo, id: ids.loanAccount, name: 'Sample Student Loan', type: 'student_loan', institution: 'Example Servicer', purpose: 'debt', aprBps: 499, minimumPaymentCents: 11_200, paymentDueDate: d(20), sortOrder: 4, icon: 'school', color: 'slate', ...opening({ id: ids.loanAccount, type: 'student_loan' }, 845_000) },
     ],
     categories: [
       { ...demo, id: ids.groceries, name: 'Groceries', kind: 'expense', monthlyBudgetCents: 45_000, isEssential: true },
@@ -51,14 +80,7 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       { ...demo, id: ids.fun, name: 'Fun money', kind: 'expense', monthlyBudgetCents: 10_000, isEssential: false },
       { ...demo, id: ids.salary, name: 'Paycheck', kind: 'income', monthlyBudgetCents: null },
     ],
-    transactions: [
-      { ...demo, date: d(-1), description: 'Sample grocery store', amountCents: 6_412, kind: 'expense', accountId: ids.checking, categoryId: ids.groceries, status: 'cleared' },
-      { ...demo, date: d(-3), description: 'Sample coffee shop', amountCents: 575, kind: 'expense', accountId: ids.card, categoryId: ids.fun, status: 'cleared' },
-      { ...demo, date: d(-5), description: 'Sample Job', amountCents: 165_000, kind: 'income', accountId: ids.checking, categoryId: ids.salary, status: 'cleared', linkedTable: 'incomeSources', linkedId: ids.job, linkedDate: d(-5) },
-      { ...demo, date: d(-8), description: 'Sample card payment', amountCents: 20_000, kind: 'transfer', accountId: ids.checking, transferAccountId: ids.card, categoryId: null, status: 'cleared' },
-      ...history,
-      { ...demo, date: d(0), description: 'Sample pharmacy', amountCents: 1_899, kind: 'expense', accountId: ids.card, categoryId: null, status: 'pending' },
-    ],
+    transactions: recent,
     bills: [
       { ...demo, id: ids.rent, name: 'Sample Rent', amountCents: 120_000, isVariableAmount: false, frequency: 'monthly', dueDate: d(6), accountId: ids.checking, categoryId: ids.housing, autopay: false, isEssential: true, reminderDaysBefore: 3, website: '' },
       { ...demo, name: 'Sample Electric', amountCents: 8_400, isVariableAmount: true, frequency: 'monthly', dueDate: d(2), accountId: ids.checking, categoryId: ids.utilities, autopay: true, isEssential: true, reminderDaysBefore: 2, website: '' },
@@ -75,7 +97,7 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     incomeSources: [{ ...demo, id: ids.job, name: 'Sample Job', amountCents: 165_000, isVariableAmount: false, frequency: 'biweekly', nextPayDate: d(9), accountId: ids.checking }],
     debts: [
       { ...demo, id: ids.cardDebt, name: 'Sample Credit Card', debtType: 'credit_card', lender: 'Example Card Co.', originalBalanceCents: 120_000, balanceCents: 61_520, aprBps: 2_299, minimumPaymentCents: 3_500, nextDueDate: d(12), accountId: ids.card },
-      { ...demo, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: null },
+      { ...demo, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount },
     ],
     goals: [
       { ...demo, id: ids.emergency, name: 'Sample Emergency Fund', goalType: 'emergency', targetCents: 300_000, savedCents: 120_000, monthlyContributionCents: 20_000, targetDate: d(180), priority: 'high', accountId: ids.savings },

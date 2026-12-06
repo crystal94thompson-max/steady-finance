@@ -30,7 +30,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'accounts', path: '/accounts', label: 'Accounts', icon: 'wallet', tables: ['accounts'],
     description: 'Where your money is kept, and what you owe on cards and loans.',
-    planned: ['Balance history over time', 'Reconcile a balance in a few steps', 'Transfers between accounts', 'Net worth trend'],
+    planned: [],
   },
   {
     id: 'bills', path: '/bills', label: 'Bills', icon: 'receipt', mobileTab: true, tables: ['bills', 'billPayments'],

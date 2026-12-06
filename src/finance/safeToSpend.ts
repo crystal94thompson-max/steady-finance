@@ -2,7 +2,7 @@ import { addDays, daysBetween, daysInMonth, fromISODate, type ISODate } from '..
 import { sumCents, type Cents } from '../lib/money';
 import { nextOccurrence, occurrencesBetween } from '../lib/recurrence';
 import { active, type FinanceData } from './data';
-import { currentBalance, isLiability, isSpending, pendingOutflow, SPENDABLE_ACCOUNT_TYPES } from './ledger';
+import { balanceAgeDays, currentBalance, hasKnownBalance, isBalanceStale, isLiability, isSpendable, isSpending, pendingOutflow, spendingAmount } from './ledger';
 import { inMonth, monthKeyOf } from './period';
 
 export type SafeToSpendStatus = 'complete' | 'estimate' | 'incomplete' | 'empty';
@@ -31,6 +31,7 @@ export interface SafeToSpendResult {
   projected: { date: ISODate; amount: Cents; name: string } | null;
 }
 
+/** Default days before an everyday balance is flagged; each account type has its own window (accountTypes.ts). */
 export const STALE_BALANCE_DAYS = 14;
 
 /**
@@ -41,7 +42,7 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
   const transactions = data.transactions.filter((t) => !t.archived);
   const accounts = active(data.accounts);
   const accountById = new Map(data.accounts.map((a) => [a.id, a]));
-  const spendable = accounts.filter((a) => SPENDABLE_ACCOUNT_TYPES.has(a.type));
+  const spendable = accounts.filter(isSpendable);
   const paidFromCash = (accountId: string | null | undefined) => !accountId || !isLiability(accountById.get(accountId));
 
   const missing: SafeToSpendResult['missing'] = [];
@@ -62,11 +63,12 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
 
   // 1. Money you have now.
   if (spendable.length === 0) missing.push({ key: 'accounts', message: 'Add a checking or cash account with its current balance.', to: '/accounts' });
+  for (const a of spendable.filter((acc) => !hasKnownBalance(acc))) {
+    missing.push({ key: `balance-${a.id}`, message: `Add the current balance for ${a.name}.`, to: '/accounts' });
+  }
   const cashItems = spendable.map((a) => ({ label: a.name, amount: currentBalance(a, transactions) }));
   for (const a of spendable) {
-    const checked = a.balanceAsOf ?? a.balanceUpdatedAt?.slice(0, 10) ?? a.createdAt.slice(0, 10);
-    const age = daysBetween(checked, today);
-    if (age > STALE_BALANCE_DAYS) warnings.push(`The balance for ${a.name} was last checked ${age} days ago.`);
+    if (isBalanceStale(a, today)) warnings.push(`The balance for ${a.name} was last checked ${balanceAgeDays(a, today)} days ago.`);
   }
 
   // 2. Pending money out.
@@ -116,7 +118,7 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
   const daysLeftInMonth = daysBetween(today, monthEnd) + 1;
   const share = Math.min(1, days / Math.max(1, daysLeftInMonth));
   for (const category of active(data.categories).filter((c) => c.isEssential && c.monthlyBudgetCents)) {
-    const spent = sumCents(transactions.filter((t) => isSpending(t) && t.categoryId === category.id && inMonth(t.date, monthKey)).map((t) => t.amountCents));
+    const spent = sumCents(transactions.filter((t) => isSpending(t) && t.categoryId === category.id && inMonth(t.date, monthKey)).map(spendingAmount));
     const remaining = Math.max(0, category.monthlyBudgetCents! - spent);
     const reserve = Math.round(remaining * share);
     if (reserve > 0) essentialItems.push({ label: category.name, amount: -reserve });

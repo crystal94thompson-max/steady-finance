@@ -4,11 +4,13 @@ import { db } from '../db/database';
 import { getSettings, updateSettings } from '../db/settings';
 import { buildAgenda } from '../lib/agenda';
 import { today } from '../lib/dates';
+import { takeDailySnapshots } from '../finance/accounts';
 
 /** Quiet housekeeping when the app opens. Failures here never block the app. */
 export async function runStartupTasks(): Promise<void> {
   try {
     await dailySnapshotIfDue();
+    await takeDailySnapshots();
     await pruneActivity();
   } catch (error) {
     console.warn('Startup housekeeping skipped:', error);

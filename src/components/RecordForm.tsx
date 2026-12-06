@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntityDef, FieldDef } from '../db/entities';
 import { repo } from '../db/repository';
 import type { AnyRecord, RecordTableName } from '../db/types';
-import { initialValues, validateRecord, type FieldErrors } from '../db/validation';
+import { fieldIsRelevant, initialValues, validateRecord, type FieldErrors } from '../db/validation';
 import { useReferenceNames } from '../hooks/useRecords';
 import { useToast } from '../state/ToastContext';
 import { Button } from './Button';
@@ -22,6 +22,8 @@ function toFormValue(field: FieldDef, value: unknown): unknown {
 interface RecordFormProps {
   entity: EntityDef;
   record?: AnyRecord | null;
+  /** Prefilled values for a new record (e.g. the account when adding from an account). */
+  initial?: Record<string, unknown>;
   onSaved: (record: AnyRecord) => void;
   onCancel: () => void;
 }
@@ -30,9 +32,9 @@ interface RecordFormProps {
  * Generic add/edit form generated from an entity definition.
  * Required and key fields come first; everything optional sits in a collapsed "More details" area.
  */
-export function RecordForm({ entity, record, onSaved, onCancel }: RecordFormProps) {
+export function RecordForm({ entity, record, initial, onSaved, onCancel }: RecordFormProps) {
   const [values, setValues] = useState<Record<string, unknown>>(() => {
-    const base = record ? { ...initialValues(entity), ...(record as unknown as Record<string, unknown>) } : initialValues(entity);
+    const base = record ? { ...initialValues(entity), ...(record as unknown as Record<string, unknown>) } : { ...initialValues(entity), ...initial };
     return Object.fromEntries(entity.fields.map((f) => [f.key, toFormValue(f, base[f.key])]));
   });
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -41,10 +43,11 @@ export function RecordForm({ entity, record, onSaved, onCancel }: RecordFormProp
   const formRef = useRef<HTMLFormElement>(null);
   const { notify } = useToast();
 
-  const visibleFields = entity.fields.filter((f) => !f.hidden);
+  // Fields that do not apply to the current choices (e.g. credit limit on a checking account) are not shown.
+  const visibleFields = entity.fields.filter((f) => !f.hidden && fieldIsRelevant(f, values));
   const mainFields = visibleFields.filter((f) => f.required || f.primary);
   const moreFields = visibleFields.filter((f) => !f.required && !f.primary);
-  const refTables = useMemo(() => visibleFields.filter((f) => f.type === 'reference' && f.ref).map((f) => f.ref as RecordTableName), [visibleFields]);
+  const refTables = useMemo(() => entity.fields.filter((f) => !f.hidden && f.type === 'reference' && f.ref).map((f) => f.ref as RecordTableName), [entity]);
   const references = useReferenceNames(refTables);
 
   useEffect(() => {
@@ -151,10 +154,10 @@ export function RecordForm({ entity, record, onSaved, onCancel }: RecordFormProp
   );
 }
 
-export function RecordFormModal({ entity, record, open, onClose }: { entity: EntityDef; record?: AnyRecord | null; open: boolean; onClose: () => void }) {
+export function RecordFormModal({ entity, record, open, onClose, initial, title }: { entity: EntityDef; record?: AnyRecord | null; open: boolean; onClose: () => void; initial?: Record<string, unknown>; title?: string }) {
   return (
-    <Modal open={open} onClose={onClose} title={record ? `Edit ${entity.singular}` : `Add ${entity.singular}`} description="Fields marked Required are needed. Everything else can be filled in later.">
-      {open && <RecordForm key={record?.id ?? 'new'} entity={entity} record={record} onSaved={onClose} onCancel={onClose} />}
+    <Modal open={open} onClose={onClose} title={title ?? (record ? `Edit ${entity.singular}` : `Add ${entity.singular}`)} description="Fields marked Required are needed. Everything else can be filled in later.">
+      {open && <RecordForm key={record?.id ?? 'new'} entity={entity} record={record} initial={initial} onSaved={onClose} onCancel={onClose} />}
     </Modal>
   );
 }

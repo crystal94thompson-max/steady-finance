@@ -10,7 +10,7 @@ import { clearAllData, createBackup, createSnapshot, dailySnapshotIfDue, parseBa
 import { commitCsvImport, exportTableCsv, previewCsvImport, safeCell } from './csv';
 import { countDemoRecords, disableDemoMode, enableDemoMode } from '../demo/demoMode';
 
-const account = (name: string, balanceCents = 1000) => ({ name, type: 'checking' as const, balanceCents, includeInNetWorth: true });
+const account = (name: string, openingBalanceCents = 1000) => ({ name, type: 'checking' as const, openingBalanceCents, openingDate: '2026-01-01', includeInNetWorth: true });
 
 beforeEach(resetDb);
 

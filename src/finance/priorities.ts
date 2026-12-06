@@ -2,8 +2,7 @@ import type { AppSettings } from '../db/settings';
 import { daysBetween, type ISODate } from '../lib/dates';
 import type { FinanceData } from './data';
 import { buildObligations } from './obligations';
-import { SPENDABLE_ACCOUNT_TYPES } from './ledger';
-import { STALE_BALANCE_DAYS } from './safeToSpend';
+import { balanceAgeDays, hasKnownBalance, isBalanceStale, isSpendable } from './ledger';
 
 export type QuickActionType = 'transaction' | 'billPayment' | 'paycheck' | 'balance' | 'debtPayment' | 'savings' | 'subscriptionCharge';
 
@@ -56,11 +55,14 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
     }
   }
 
-  for (const account of data.accounts.filter((a) => !a.archived && SPENDABLE_ACCOUNT_TYPES.has(a.type))) {
-    const checked = account.balanceAsOf ?? account.createdAt.slice(0, 10);
-    const age = daysBetween(checked, today);
-    if (age > STALE_BALANCE_DAYS) {
-      tasks.push({ id: `balance-${account.id}`, title: `Update the ${account.name} balance`, detail: `Last checked ${age} days ago. A fresh balance keeps safe-to-spend accurate.`, tier: 5, action: { type: 'balance', prefill: { accountId: account.id } } });
+  for (const account of data.accounts.filter((a) => !a.archived)) {
+    if (account.draft || !hasKnownBalance(account)) {
+      if (isSpendable(account)) tasks.push({ id: `setup-${account.id}`, title: `Finish setting up ${account.name}`, detail: 'Its current balance is still needed for safe-to-spend.', tier: 5, action: { type: 'balance', prefill: { accountId: account.id } } });
+      continue;
+    }
+    // Only everyday accounts become tasks; other stale balances are flagged on the Accounts page.
+    if (isSpendable(account) && isBalanceStale(account, today)) {
+      tasks.push({ id: `balance-${account.id}`, title: `Update the ${account.name} balance`, detail: `Last checked ${balanceAgeDays(account, today)} days ago. A fresh balance keeps safe-to-spend accurate.`, tier: 5, action: { type: 'balance', prefill: { accountId: account.id } } });
     }
   }
 

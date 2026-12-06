@@ -27,6 +27,13 @@ export interface DashboardPrefs {
   skipped: { date: string; ids: string[] };
 }
 
+export interface AccountsPrefs {
+  /** Section keys ("group:<id>" or "family:<family>") that are collapsed on the Accounts page. */
+  collapsed: string[];
+  /** Show the net worth panel on the Accounts page. */
+  showNetWorth: boolean;
+}
+
 export interface AppSettings {
   displayName: string;
   theme: ThemePreference;
@@ -65,6 +72,7 @@ export interface AppSettings {
   onboardingDismissed: boolean;
   dashboard: DashboardPrefs;
   routines: { weekly: RoutineState; monthly: RoutineState };
+  accounts: AccountsPrefs;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -92,6 +100,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   demoMode: false,
   onboardingDismissed: false,
   dashboard: { order: [], hidden: [], collapsed: [], focusMode: false, month: null, skipped: { date: '', ids: [] } },
+  accounts: { collapsed: [], showNetWorth: true },
   routines: {
     weekly: {
       items: [

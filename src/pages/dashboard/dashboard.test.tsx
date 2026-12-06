@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { db } from '../../db/database';
 import { repo } from '../../db/repository';
+import { updateAccountBalance } from '../../finance/actions';
 import { getSettings } from '../../db/settings';
 import { addDays, today } from '../../lib/dates';
 import { resetDb } from '../../test/resetDb';
@@ -16,7 +17,7 @@ beforeEach(async () => {
 });
 
 async function seed() {
-  const checking = await repo('accounts').create({ name: 'Checking', type: 'checking', balanceCents: 100000, balanceAsOf: today(), includeInNetWorth: true, institution: '', notes: '' } as never);
+  const checking = await repo('accounts').create({ name: 'Checking', type: 'checking', openingBalanceCents: 100000, openingDate: today(), includeInNetWorth: true, institution: '', notes: '' } as never);
   await repo('bills').create({ name: 'Rent', amountCents: 40000, dueDate: today(), frequency: 'monthly', autopay: false, isEssential: true, accountId: checking.id, notes: '' } as never);
   await repo('incomeSources').create({ name: 'Job', amountCents: 150000, nextPayDate: addDays(today(), 10), frequency: 'biweekly', accountId: checking.id, notes: '' } as never);
   return checking;
@@ -57,7 +58,7 @@ describe('dashboard', () => {
     render(<App />);
     await waitFor(() => expect(hero()).toBe('$600.00')); // 1,000 − 400 rent due today
     expect(within(section('safeToSpend')).getByText(/Expected, not counted yet/)).toBeInTheDocument();
-    await repo('accounts').update(checking.id, { balanceCents: 120000 });
+    await updateAccountBalance(checking.id, 120000);
     await waitFor(() => expect(hero()).toBe('$800.00'));
   });
 

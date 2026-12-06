@@ -29,18 +29,37 @@ export function buildRecord<T>(input: object, isDemo: 0 | 1 = 0): T {
 }
 
 /**
- * Per-table rules applied on every edit, wherever it comes from.
- * Accounts: changing the balance by hand means "this is what the bank shows now",
- * so the balance anchor moves and earlier entries stop adjusting it.
+ * Per-table rules applied to every new record and every edit, wherever it comes from
+ * (forms, CSV import, quick actions), so the data stays consistent.
  */
-const UPDATE_RULES: Partial<Record<RecordTableName, (existing: Record<string, unknown>, changes: Record<string, unknown>) => Record<string, unknown>>> = {
-  accounts: (existing, changes) => {
-    if (changes.balanceCents === undefined || changes.balanceCents === existing.balanceCents) return changes;
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    return { ...changes, balanceUpdatedAt: nowISO(), balanceAsOf: changes.balanceAsOf && changes.balanceAsOf !== existing.balanceAsOf ? changes.balanceAsOf : iso };
+const CREATE_RULES: Partial<Record<RecordTableName, (input: Record<string, unknown>, index: number, existingCount: number) => Record<string, unknown>>> = {
+  accounts: (input, index, existingCount) => {
+    const known = input.openingBalanceCents !== null && input.openingBalanceCents !== undefined;
+    return {
+      ...input,
+      openingBalanceCents: known ? input.openingBalanceCents : null,
+      openingDate: input.openingDate || todayISO(),
+      balanceAsOf: input.balanceAsOf ?? (known ? input.openingDate || todayISO() : null),
+      sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : existingCount + index,
+      draft: Boolean(input.draft) || !known,
+    };
   },
 };
+
+const UPDATE_RULES: Partial<Record<RecordTableName, (existing: Record<string, unknown>, changes: Record<string, unknown>) => Record<string, unknown>>> = {
+  accounts: (existing, changes) => {
+    // Entering a balance that was missing finishes the setup and counts as confirming it.
+    if (existing.openingBalanceCents == null && changes.openingBalanceCents != null) {
+      return { ...changes, draft: false, balanceAsOf: changes.balanceAsOf ?? todayISO() };
+    }
+    return changes;
+  },
+};
+
+function todayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function titleOf(table: RecordTableName, record: object): string {
   const value = (record as Record<string, unknown>)[getEntity(table).titleField];
@@ -71,7 +90,15 @@ export class Repository<K extends RecordTableName> {
     return this.table.count();
   }
 
-  async create(input: NewRecord<RecordTables[K]>, options: { log?: boolean } = {}): Promise<RecordTables[K]> {
+  private async applyCreateRules(inputs: Array<NewRecord<RecordTables[K]>>): Promise<Array<NewRecord<RecordTables[K]>>> {
+    const rule = CREATE_RULES[this.tableName];
+    if (!rule) return inputs;
+    const existing = await this.table.count();
+    return inputs.map((input, index) => rule(input as unknown as Record<string, unknown>, index, existing) as unknown as NewRecord<RecordTables[K]>);
+  }
+
+  async create(rawInput: NewRecord<RecordTables[K]>, options: { log?: boolean } = {}): Promise<RecordTables[K]> {
+    const [input] = await this.applyCreateRules([rawInput]);
     const now = nowISO();
     const record = {
       ...input,
@@ -91,7 +118,8 @@ export class Repository<K extends RecordTableName> {
     return record;
   }
 
-  async bulkCreate(inputs: Array<NewRecord<RecordTables[K]>>, options: { label?: string; isDemo?: 0 | 1 } = {}): Promise<RecordTables[K][]> {
+  async bulkCreate(rawInputs: Array<NewRecord<RecordTables[K]>>, options: { label?: string; isDemo?: 0 | 1 } = {}): Promise<RecordTables[K][]> {
+    const inputs = await this.applyCreateRules(rawInputs);
     const now = nowISO();
     const records = inputs.map(
       (input) =>

@@ -14,17 +14,68 @@ export interface BaseRecord {
   notes?: string;
 }
 
-export type AccountType = 'checking' | 'savings' | 'cash' | 'credit_card' | 'loan' | 'line_of_credit' | 'investment' | 'other';
+export type AccountType =
+  | 'checking' | 'savings' | 'cash' | 'credit_card' | 'personal_loan' | 'auto_loan' | 'student_loan'
+  | 'line_of_credit' | 'retirement' | 'investment' | 'bnpl' | 'custom';
 
+export type AccountPurpose = 'spending' | 'bills' | 'emergency' | 'goal' | 'savings' | 'long_term' | 'debt' | 'other';
+
+/**
+ * An account. Its balance is never stored as a running total: it is the opening balance
+ * plus every cleared transaction dated on or after the opening date (see finance/ledger.ts).
+ * For credit cards, loans, lines of credit and buy-now-pay-later, balances are the amount owed.
+ */
 export interface Account extends BaseRecord {
   name: string;
   type: AccountType;
   institution?: string;
-  balanceCents: Cents;
+  /** Balance on `openingDate`. null = not known yet (the account is saved as "to finish"). */
+  openingBalanceCents: Cents | null;
+  openingDate: ISODate;
+  /** Date the balance was last confirmed against the bank (opening or reconciliation). */
   balanceAsOf?: ISODate | null;
-  /** When the balance was last set from the bank (Phase 2). Entries created after this adjust the balance shown. */
-  balanceUpdatedAt?: string | null;
+  creditLimitCents?: Cents | null;
+  aprBps?: number | null;
+  minimumPaymentCents?: Cents | null;
+  paymentDueDate?: ISODate | null;
+  purpose?: AccountPurpose | null;
+  goalId?: string | null;
+  groupId?: string | null;
+  sortOrder?: number;
+  icon?: string | null;
+  color?: string | null;
   includeInNetWorth: boolean;
+  /** Leave out of "available to spend" (e.g. a checking account kept for bills only). */
+  excludeFromAvailable?: boolean;
+  /** Show this account's balance as dots until revealed. */
+  hideBalance?: boolean;
+  /** Custom accounts only: true when the balance is money owed. */
+  customIsLiability?: boolean;
+  /** Saved part-way through setup; shown with a "Finish setup" prompt. */
+  draft?: boolean;
+}
+
+export interface AccountGroup extends BaseRecord {
+  name: string;
+  sortOrder: number;
+}
+
+/** A check of the app's balance against the bank's, with the adjustment it produced (if any). */
+export interface Reconciliation extends BaseRecord {
+  accountId: string;
+  date: ISODate;
+  statementBalanceCents: Cents;
+  ledgerBalanceCents: Cents;
+  adjustmentCents: Cents;
+  adjustmentTransactionId?: string | null;
+}
+
+/** A point-in-time record of an account's balance, kept for history even if entries change later. */
+export interface BalanceSnapshot extends BaseRecord {
+  accountId: string;
+  date: ISODate;
+  balanceCents: Cents;
+  source: 'opening' | 'reconcile' | 'daily' | 'archive' | 'migration';
 }
 
 export interface Category extends BaseRecord {
@@ -38,8 +89,9 @@ export interface Category extends BaseRecord {
 export interface Transaction extends BaseRecord {
   date: ISODate;
   description: string;
-  amountCents: Cents; // always positive; direction comes from `kind`
-  kind: 'expense' | 'income' | 'transfer';
+  /** Positive; direction comes from `kind`. Only balance adjustments are signed (+ raises the shown balance). */
+  amountCents: Cents;
+  kind: TransactionKind;
   accountId?: string | null;
   /** For transfers and card payments: where the money went. */
   transferAccountId?: string | null;
@@ -50,6 +102,14 @@ export interface Transaction extends BaseRecord {
   linkedId?: string | null;
   linkedDate?: ISODate | null;
 }
+
+/**
+ * expense: a purchase (from a bank account, cash or on a credit card)
+ * income: money received · refund: money given back for a purchase
+ * transfer: between your own accounts, including credit card and loan repayments
+ * interest: interest or fees charged · adjustment: correction from reconciling with the bank
+ */
+export type TransactionKind = 'expense' | 'income' | 'transfer' | 'refund' | 'interest' | 'adjustment';
 
 export type LinkedTable = 'bills' | 'debts' | 'incomeSources' | 'subscriptions' | 'goals';
 
@@ -191,6 +251,9 @@ export interface SettingsRow {
 /** Maps each record table to its record type. Adding a module = add a table here + an entity definition. */
 export interface RecordTables {
   accounts: Account;
+  accountGroups: AccountGroup;
+  reconciliations: Reconciliation;
+  balanceSnapshots: BalanceSnapshot;
   categories: Category;
   transactions: Transaction;
   bills: Bill;

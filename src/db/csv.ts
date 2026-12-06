@@ -67,6 +67,8 @@ export interface CsvImportRow {
   rowNumber: number;
   values: Record<string, unknown>;
   errors: string[];
+  /** Set when the row looks like a record already saved, or an earlier row in the same file. */
+  duplicateOf?: string;
 }
 
 export interface CsvImportPreview {
@@ -77,6 +79,22 @@ export interface CsvImportPreview {
   rows: CsvImportRow[];
   validCount: number;
   invalidCount: number;
+  /** Valid rows that look like duplicates. They are skipped unless the person chooses to include them. */
+  duplicateCount: number;
+}
+
+function norm(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value).trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * What makes two records "the same" for import. Transactions match on date, amount, description,
+ * type and account; accounts on their nickname; everything else on its required fields.
+ */
+export function duplicateKey(entity: EntityDef, values: Record<string, unknown>): string {
+  if (entity.table === 'transactions') return ['date', 'amountCents', 'description', 'kind', 'accountId'].map((k) => norm(values[k])).join('|');
+  if (entity.table === 'accounts' || entity.table === 'accountGroups') return norm(values.name);
+  return entity.fields.filter((f) => f.required).map((f) => norm(values[f.key])).join('|');
 }
 
 function normaliseHeader(text: string): string {
@@ -88,7 +106,7 @@ export function mapHeaders(entity: EntityDef, headers: string[]): Record<string,
   const fields = exportableFields(entity);
   for (const header of headers) {
     const h = normaliseHeader(header);
-    const match = fields.find((f) => normaliseHeader(f.label) === h || normaliseHeader(f.key) === h);
+    const match = fields.find((f) => normaliseHeader(f.label) === h || normaliseHeader(f.key) === h || f.aliases?.some((a) => normaliseHeader(a) === h));
     mapping[header] = match?.key ?? null;
   }
   return mapping;
@@ -133,6 +151,21 @@ export async function previewCsvImport(table: RecordTableName, csvText: string):
   });
 
   const isValid = (r: CsvImportRow) => r.errors.every((e) => e.startsWith('Note — '));
+
+  // Flag rows matching saved records or an earlier row in this file.
+  const seen = new Map<string, string>();
+  for (const record of await recordTable(table).toArray()) {
+    if (record.archived) continue;
+    seen.set(duplicateKey(entity, record as unknown as Record<string, unknown>), `an existing ${entity.singular}`);
+  }
+  for (const row of rows) {
+    if (!isValid(row)) continue;
+    const key = duplicateKey(entity, row.values);
+    const match = seen.get(key);
+    if (match) row.duplicateOf = match;
+    else seen.set(key, `row ${row.rowNumber} of this file`);
+  }
+
   return {
     table,
     mapping,
@@ -140,12 +173,13 @@ export async function previewCsvImport(table: RecordTableName, csvText: string):
     rows,
     validCount: rows.filter(isValid).length,
     invalidCount: rows.filter((r) => !isValid(r)).length,
+    duplicateCount: rows.filter((r) => isValid(r) && r.duplicateOf).length,
   };
 }
 
 /** Save the valid rows from a preview. A recovery point is created first. */
-export async function commitCsvImport(preview: CsvImportPreview): Promise<number> {
-  const valid = preview.rows.filter((r) => r.errors.every((e) => e.startsWith('Note — ')));
+export async function commitCsvImport(preview: CsvImportPreview, options: { includeDuplicates?: boolean } = {}): Promise<number> {
+  const valid = preview.rows.filter((r) => r.errors.every((e) => e.startsWith('Note — ')) && (options.includeDuplicates || !r.duplicateOf));
   if (valid.length === 0) return 0;
   await createSnapshot(`Before importing ${getEntity(preview.table).plural} from CSV`, { force: true });
   await repo(preview.table).bulkCreate(valid.map((r) => r.values) as never, {

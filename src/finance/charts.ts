@@ -1,6 +1,6 @@
 import { sumCents, type Cents } from '../lib/money';
 import { active, type FinanceData } from './data';
-import { isEverydaySpending, isSpending } from './ledger';
+import { everydaySpendingAmount, isSpending, spendingAmount } from './ledger';
 import type { MonthlyOverview } from './overview';
 import { addMonthsToKey, inMonth, type MonthKey } from './period';
 
@@ -33,7 +33,7 @@ export interface BudgetRow {
 export function budgetVsActual(data: FinanceData, month: MonthKey): BudgetRow[] {
   const spending = data.transactions.filter((t) => isSpending(t) && inMonth(t.date, month));
   const byCategory = new Map<string, Cents>();
-  for (const tx of spending) byCategory.set(tx.categoryId ?? '', (byCategory.get(tx.categoryId ?? '') ?? 0) + tx.amountCents);
+  for (const tx of spending) byCategory.set(tx.categoryId ?? '', (byCategory.get(tx.categoryId ?? '') ?? 0) + spendingAmount(tx));
   const rows: BudgetRow[] = active(data.categories)
     .filter((c) => c.kind === 'expense' && ((c.monthlyBudgetCents ?? 0) > 0 || (byCategory.get(c.id) ?? 0) > 0))
     .map((c) => ({ id: c.id, name: c.name, budget: c.monthlyBudgetCents ?? null, actual: byCategory.get(c.id) ?? 0, isEssential: Boolean(c.isEssential) }));
@@ -90,7 +90,7 @@ export function spendingTrend(data: FinanceData, endMonth: MonthKey, months = 6)
   const points: TrendPoint[] = [];
   for (let i = months - 1; i >= 0; i--) {
     const month = addMonthsToKey(endMonth, -i);
-    points.push({ month, amount: sumCents(data.transactions.filter((t) => isEverydaySpending(t) && inMonth(t.date, month)).map((t) => t.amountCents)) });
+    points.push({ month, amount: Math.max(0, sumCents(data.transactions.filter((t) => inMonth(t.date, month)).map(everydaySpendingAmount))) });
   }
   return points;
 }

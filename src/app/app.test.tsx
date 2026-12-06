@@ -42,63 +42,63 @@ describe('app', () => {
     }
   });
 
-  it('adds, edits, archives, restores and deletes a record through the UI', async () => {
+  it('adds, edits, archives, restores and deletes a record through the generic UI', async () => {
     const user = userEvent.setup();
-    window.location.hash = '#/accounts';
+    window.location.hash = '#/savings';
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'Accounts' });
+    await screen.findByRole('heading', { level: 1, name: 'Savings & Goals' });
 
     // Add
-    await user.click(await screen.findByRole('button', { name: 'Add your first account' }));
+    await user.click(await screen.findByRole('button', { name: 'Add your first goal' }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
-    expect(await within(dialog).findByText('Account name is required.')).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/Account name/), 'Everyday checking');
-    await user.type(within(dialog).getByLabelText(/Current balance/), '1,250.50');
-    await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
-    await waitFor(async () => expect(await db.accounts.count()).toBe(1));
-    expect((await db.accounts.toArray())[0]).toMatchObject({ name: 'Everyday checking', balanceCents: 125050, type: 'checking' });
-    expect(await screen.findByRole('cell', { name: /Everyday checking/ })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+    expect(await within(dialog).findByText('Goal name is required.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Goal name/), 'Emergency fund');
+    await user.type(within(dialog).getByLabelText(/Target amount/), '1,250.50');
+    await user.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+    await waitFor(async () => expect(await db.goals.count()).toBe(1));
+    expect((await db.goals.toArray())[0]).toMatchObject({ name: 'Emergency fund', targetCents: 125050 });
+    expect(await screen.findByRole('cell', { name: /Emergency fund/ })).toBeInTheDocument();
 
     // Edit
-    await user.click(screen.getByRole('button', { name: 'Edit Everyday checking' }));
-    const editDialog = await screen.findByRole('dialog', { name: 'Edit account' });
-    const nameInput = within(editDialog).getByLabelText(/Account name/);
+    await user.click(screen.getByRole('button', { name: 'Edit Emergency fund' }));
+    const editDialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    const nameInput = within(editDialog).getByLabelText(/Goal name/);
     await user.clear(nameInput);
-    await user.type(nameInput, 'Main checking');
+    await user.type(nameInput, 'Rainy day');
     await user.click(within(editDialog).getByRole('button', { name: 'Save changes' }));
-    await waitFor(async () => expect((await db.accounts.toArray())[0].name).toBe('Main checking'));
+    await waitFor(async () => expect((await db.goals.toArray())[0].name).toBe('Rainy day'));
 
     // Archive, then view archived and restore
-    await user.click(await screen.findByRole('button', { name: 'Archive Main checking' }));
-    await waitFor(async () => expect((await db.accounts.toArray())[0].archived).toBe(1));
+    await user.click(await screen.findByRole('button', { name: 'Archive Rainy day' }));
+    await waitFor(async () => expect((await db.goals.toArray())[0].archived).toBe(1));
     await user.click(await screen.findByRole('button', { name: /Archived \(1\)/ }));
-    await user.click(await screen.findByRole('button', { name: 'Restore Main checking' }));
-    await waitFor(async () => expect((await db.accounts.toArray())[0].archived).toBe(0));
+    await user.click(await screen.findByRole('button', { name: 'Restore Rainy day' }));
+    await waitFor(async () => expect((await db.goals.toArray())[0].archived).toBe(0));
 
     // Delete with confirmation, then undo
     await user.click(await screen.findByRole('button', { name: 'Back to active' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete Main checking' }));
-    const confirm = await screen.findByRole('dialog', { name: /Delete Main checking/ });
+    await user.click(await screen.findByRole('button', { name: 'Delete Rainy day' }));
+    const confirm = await screen.findByRole('dialog', { name: /Delete Rainy day/ });
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
-    await waitFor(async () => expect(await db.accounts.count()).toBe(0));
+    await waitFor(async () => expect(await db.goals.count()).toBe(0));
     const undoButtons = await screen.findAllByRole('button', { name: 'Undo' });
     await user.click(undoButtons[undoButtons.length - 1]); // newest toast
-    await waitFor(async () => expect(await db.accounts.count()).toBe(1));
+    await waitFor(async () => expect(await db.goals.count()).toBe(1));
   });
 
   it('search filters the list', async () => {
     const user = userEvent.setup();
     const { repo } = await import('../db/repository');
-    await repo('accounts').create({ name: 'Alpha savings', type: 'savings', balanceCents: 1, includeInNetWorth: true });
-    await repo('accounts').create({ name: 'Beta card', type: 'credit_card', balanceCents: 1, includeInNetWorth: true });
-    window.location.hash = '#/accounts';
+    await repo('goals').create({ name: 'Alpha trip', targetCents: 100, savedCents: 0, goalType: 'other', priority: 'medium' } as never);
+    await repo('goals').create({ name: 'Beta laptop', targetCents: 100, savedCents: 0, goalType: 'other', priority: 'medium' } as never);
+    window.location.hash = '#/savings';
     render(<App />);
-    await screen.findByRole('cell', { name: /Alpha savings/ });
-    await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'beta');
-    await waitFor(() => expect(screen.queryByRole('cell', { name: /Alpha savings/ })).not.toBeInTheDocument());
-    expect(screen.getByRole('cell', { name: /Beta card/ })).toBeInTheDocument();
-    expect(screen.getByText('Showing 1 of 2 accounts')).toBeInTheDocument();
+    await screen.findByRole('cell', { name: /Alpha trip/ });
+    await user.type(screen.getByRole('searchbox', { name: 'Search goals' }), 'beta');
+    await waitFor(() => expect(screen.queryByRole('cell', { name: /Alpha trip/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('cell', { name: /Beta laptop/ })).toBeInTheDocument();
+    expect(screen.getByText('Showing 1 of 2 goals')).toBeInTheDocument();
   });
 
   it('applies and saves the theme and text size settings', async () => {

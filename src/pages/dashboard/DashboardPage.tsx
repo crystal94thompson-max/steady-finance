@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
 import { EmptyState, PageHeader } from '../../components/display';
+import { NetWorthPanel } from '../accounts/NetWorthPanel';
+import { Link } from 'react-router-dom';
 import { budgetVsActual, debtProgress, incomeAllocation, savingsProgress, spendingTrend } from '../../finance/charts';
 import { buildObligations } from '../../finance/obligations';
 import { computeOverview } from '../../finance/overview';
@@ -103,6 +105,11 @@ export function DashboardPage() {
     }),
     debt: () => ({ body: <DebtProgressList rows={view.debt} /> }),
     savings: () => ({ body: <SavingsProgressList rows={view.savings} /> }),
+    netWorth: () => ({
+      body: data.accounts.some((a) => !a.archived)
+        ? <NetWorthPanel data={data} />
+        : <EmptyState icon="wallet" title="No accounts yet" action={<Link className="btn btn-primary btn-md" to="/accounts">Add an account</Link>}>Add your accounts to see what you own, what you owe and how it changes.</EmptyState>,
+    }),
     routines: () => ({ body: <Routines /> }),
   };
 

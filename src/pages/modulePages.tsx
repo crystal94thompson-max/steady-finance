@@ -2,38 +2,12 @@ import { CollapsibleSection } from '../components/CollapsibleSection';
 import { DueBadge, Amount, ProgressBar } from '../components/display';
 import { RecordManager } from '../components/RecordManager';
 import type { Column } from '../components/DataTable';
-import type { Account, AnyRecord, Bill, Debt, Goal, Subscription } from '../db/types';
-import { useRecords } from '../hooks/useRecords';
-import { currentBalance, isLiability } from '../finance/ledger';
+import type { AnyRecord, Bill, Debt, Goal, Subscription } from '../db/types';
 import { dueStatus, monthlyInterest, progress } from '../lib/calculations';
 import { today } from '../lib/dates';
 import { monthlyEquivalent } from '../lib/recurrence';
 import { useSettings } from '../state/SettingsContext';
 import { ModulePage } from './ModulePlaceholder';
-
-export function AccountsPage() {
-  const transactions = useRecords('transactions', { includeArchived: false }) ?? [];
-  const balance = (row: AnyRecord) => currentBalance(row as Account, transactions);
-  const balanceColumn: Column<AnyRecord> = {
-    key: 'currentBalance',
-    label: 'Balance',
-    align: 'end',
-    sortable: true,
-    sortValue: balance,
-    render: (row) => (
-      <span className="stack-xs">
-        <Amount cents={balance(row)} />
-        {isLiability(row as Account) && <span className="muted small">owed</span>}
-      </span>
-    ),
-  };
-  return (
-    <ModulePage moduleId="accounts">
-      <p className="muted small">Balances include entries added since you last updated them. Update a balance any time from the dashboard (“Update balance”) or by editing the account.</p>
-      <RecordManager table="accounts" extraColumns={[balanceColumn]} emptyIcon="wallet" emptyText="Add the accounts you use: checking, savings, cards, cash, or loans. No account numbers are needed." />
-    </ModulePage>
-  );
-}
 
 export function BillsPage() {
   const { settings } = useSettings();

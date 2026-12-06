@@ -1,7 +1,7 @@
 import { occurrencesBetween } from '../lib/recurrence';
 import { sumCents, type Cents } from '../lib/money';
 import { active, type FinanceData } from './data';
-import { currentBalance, isEverydaySpending, isIncomeReceived, SAVINGS_ACCOUNT_TYPES, SPENDABLE_ACCOUNT_TYPES, isLiability } from './ledger';
+import { availableBalance, creditAvailable, currentBalance, everydaySpendingAmount, hasKnownBalance, isIncomeReceived, isSpendable, SAVINGS_ACCOUNT_TYPES, isLiability } from './ledger';
 import { inMonth, monthRange, type MonthKey } from './period';
 
 export interface AccountBalance {
@@ -9,15 +9,25 @@ export interface AccountBalance {
   name: string;
   type: import('../db/types').Account['type'];
   balanceCents: Cents;
+  /** Balance less pending items (assets only). */
+  availableCents: Cents;
+  creditAvailableCents: Cents | null;
+  balanceKnown: boolean;
   balanceAsOf: string | null;
+  hideBalance: boolean;
+  liability: boolean;
+  spendable: boolean;
   isDemo: boolean;
 }
 
 export interface MonthlyOverview {
   month: MonthKey;
   accounts: AccountBalance[];
+  /** Cash you can spend now: spendable accounts less pending items. Credit is never included. */
   availableCash: Cents;
   hasSpendableAccounts: boolean;
+  /** Unused credit on cards and credit lines with a recorded limit (shown separately). */
+  creditAvailable: Cents | null;
   income: { expected: Cents; received: Cents; stillExpected: Cents; hasSources: boolean };
   bills: { total: Cents; paid: Cents; remaining: Cents; count: number };
   debts: { total: Cents; paid: Cents; remaining: Cents; count: number };
@@ -33,10 +43,13 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
   const { start, end } = monthRange(month);
   const transactions = data.transactions.filter((t) => !t.archived);
 
-  const accounts = active(data.accounts).map((a) => ({
-    id: a.id, name: a.name, type: a.type, balanceCents: currentBalance(a, transactions), balanceAsOf: a.balanceAsOf ?? null, isDemo: Boolean(a.isDemo),
+  const accounts: AccountBalance[] = active(data.accounts).map((a) => ({
+    id: a.id, name: a.name, type: a.type, balanceCents: currentBalance(a, transactions), availableCents: availableBalance(a, transactions),
+    creditAvailableCents: creditAvailable(a, transactions), balanceKnown: hasKnownBalance(a), balanceAsOf: a.balanceAsOf ?? a.openingDate ?? null,
+    hideBalance: Boolean(a.hideBalance), liability: isLiability(a), spendable: isSpendable(a), isDemo: Boolean(a.isDemo),
   }));
-  const spendable = accounts.filter((a) => SPENDABLE_ACCOUNT_TYPES.has(a.type));
+  const spendable = accounts.filter((a) => a.spendable && a.balanceKnown);
+  const credit = accounts.filter((a) => a.creditAvailableCents !== null);
   const savingsAccounts = accounts.filter((a) => SAVINGS_ACCOUNT_TYPES.has(a.type));
 
   // Income: paychecks already logged against a schedule + scheduled paydays not yet logged.
@@ -58,7 +71,7 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
   const dueDebts = active(data.debts).filter((d) => d.balanceCents > 0 && d.nextDueDate && d.nextDueDate >= start && d.nextDueDate <= end);
   const debtsRemaining = sumCents(dueDebts.map((d) => Math.min(d.minimumPaymentCents, d.balanceCents)));
 
-  const spending = sumCents(monthTx.filter(isEverydaySpending).map((t) => t.amountCents));
+  const spending = sumCents(monthTx.map(everydaySpendingAmount));
 
   // Savings: planned monthly amounts, or what was actually put in if that is more.
   const goals = active(data.goals);
@@ -70,7 +83,7 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
     allocated += Math.max(planned, contributed);
   }
   const savings = {
-    accountsTotal: sumCents(savingsAccounts.map((a) => a.balanceCents)),
+    accountsTotal: sumCents(savingsAccounts.filter((a) => a.balanceKnown).map((a) => a.balanceCents)),
     hasSavingsAccounts: savingsAccounts.length > 0,
     goalsSaved: sumCents(goals.map((g) => g.savedCents)),
     plannedThisMonth: sumCents(goals.filter((g) => g.savedCents < g.targetCents).map((g) => g.monthlyContributionCents ?? 0)),
@@ -85,8 +98,9 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
   return {
     month,
     accounts,
-    availableCash: sumCents(spendable.map((a) => a.balanceCents)),
+    availableCash: sumCents(spendable.map((a) => a.availableCents)),
     hasSpendableAccounts: spendable.length > 0,
+    creditAvailable: credit.length ? sumCents(credit.map((a) => Math.max(0, a.creditAvailableCents!))) : null,
     income: { expected: linkedReceived + stillExpected, received, stillExpected, hasSources: incomeSources.length > 0 },
     bills: { total: billsTotal, paid: billsPaid, remaining: billsRemaining, count: billCount },
     debts: { total: debtsTotal, paid: debtsPaid, remaining: debtsRemaining, count: dueDebts.length },

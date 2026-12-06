@@ -61,15 +61,25 @@ async function openSettingsSection(page, title) {
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
 }
 
+/** Adds a checking account through the guided setup (one question per step). */
 async function addAccount(page, name, balance) {
   await page.getByRole('button', { name: 'Quick add' }).click();
   await page.getByRole('button', { name: /^Account/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add account' });
-  await dialog.getByLabel(/Account name/).fill(name);
-  await dialog.getByLabel(/Current balance/).fill(balance);
-  await dialog.getByRole('button', { name: 'Add account' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add an account' });
+  await dialog.getByRole('heading', { name: 'What kind of account is it?' }).waitFor();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel(/Account nickname/).fill(name);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Skip' }).click();
+  await dialog.getByRole('textbox', { name: /^Balance/ }).fill(balance);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('heading', { name: 'What is this account mainly for?' }).waitFor();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Save account' }).click();
   await dialog.waitFor({ state: 'hidden' });
 }
+
+const accountCard = (page, name) => page.getByRole('article', { name, exact: true });
 
 console.log('\nSteady end-to-end tests\n');
 
@@ -117,8 +127,7 @@ await test('records persist after reload; overdue bills appear on the Dashboard'
   await page.reload();
   await page.getByRole('cell', { name: 'Phone', exact: true }).waitFor();
   await page.goto(`${BASE}#/accounts`);
-  await page.getByRole('cell', { name: 'My checking', exact: true }).waitFor();
-  await page.getByRole('cell', { name: '$980.25' }).waitFor();
+  await accountCard(page, 'My checking').getByText('$980.25').waitFor();
 
   await page.goto(BASE);
   const overdue = page.locator('[data-section="obligations"]').getByRole('region', { name: 'Overdue' });
@@ -135,12 +144,12 @@ await test('demo mode adds labelled samples and removes only them', async () => 
   await page.getByRole('switch', { name: 'Show sample data' }).click();
   await page.getByText('Demo mode is on.', { exact: true }).waitFor();
   await page.goto(`${BASE}#/accounts`);
-  await page.getByRole('cell', { name: /^Sample Checking/ }).waitFor();
+  await accountCard(page, 'Sample Checking').waitFor();
   assert.ok((await page.locator('.tag-demo').count()) >= 3);
   await page.getByRole('button', { name: 'Remove sample data' }).click();
   await page.getByText('Demo mode is on.', { exact: true }).waitFor({ state: 'hidden' });
-  await page.getByRole('cell', { name: 'Real account', exact: true }).waitFor();
-  assert.equal(await page.getByRole('cell', { name: /^Sample Checking/ }).count(), 0);
+  await accountCard(page, 'Real account').waitFor();
+  assert.equal(await accountCard(page, 'Sample Checking').count(), 0);
   await context.close();
 });
 
@@ -175,7 +184,7 @@ await test('encrypted backup download, erase, and restore', async () => {
   await confirm.getByRole('button', { name: 'Replace my data' }).click();
   await confirm.waitFor({ state: 'hidden' });
   await page.goto(`${BASE}#/accounts`);
-  await page.getByRole('cell', { name: 'Backed up account', exact: true }).waitFor();
+  await accountCard(page, 'Backed up account').waitFor();
   await context.close();
 });
 
@@ -185,19 +194,21 @@ await test('CSV export and import round trip with preview', async () => {
   await page.goto(`${BASE}#/accounts`);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()]);
   const csv = readFileSync(await download.path(), 'utf8');
-  assert.match(csv, /^Account name,Type,Current balance,Bank or provider/);
-  assert.match(csv, /CSV account,checking,50\.00/);
+  assert.match(csv, /^Account nickname,Account type,This is money I owe,Starting balance,Start date,Financial institution/);
+  assert.match(csv, /CSV account,checking,no,50\.00,\d{4}-\d{2}-\d{2}/);
 
   await page.goto(`${BASE}#/settings`);
   await openSettingsSection(page, 'Data and backup');
   await page.getByLabel('Import into').selectOption('accounts');
-  await page.locator('#csv-file').setInputFiles({ name: 'more.csv', mimeType: 'text/csv', buffer: Buffer.from('Account name,Type,Current balance\nImported savings,Savings,"1,000"\nBad row,Savings,abc\n') });
+  await page.locator('#csv-file').setInputFiles({ name: 'more.csv', mimeType: 'text/csv', buffer: Buffer.from('Account name,Type,Current balance\nImported savings,Savings,"1,000"\nBad row,Savings,abc\nCSV account,checking,50\n') });
   const preview = page.getByRole('dialog', { name: /Import accounts: preview/ });
-  await preview.getByText('1 ready to import, 1 will be skipped').waitFor();
+  await preview.getByText('2 ready to import, 1 will be skipped').waitFor();
+  await preview.getByText('1 row looks like a duplicate').waitFor();
   await preview.getByRole('button', { name: 'Import 1 row' }).click();
   await preview.waitFor({ state: 'hidden' });
   await page.goto(`${BASE}#/accounts`);
-  await page.getByRole('cell', { name: 'Imported savings', exact: true }).waitFor();
+  await accountCard(page, 'Imported savings').getByText('$1,000.00').waitFor();
+  assert.equal(await accountCard(page, 'CSV account').count(), 1, 'the duplicate row was skipped');
   await context.close();
 });
 
@@ -342,6 +353,87 @@ await test('dashboard: bill marked paid from the list moves to its next date and
   await context.close();
 });
 
+await test('accounts: card setup, repayment is a transfer, balance check, details, groups, archive', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '2,000');
+  // A credit card, through the guided setup: it gets a details step.
+  await page.goto(`${BASE}#/accounts`);
+  await page.getByRole('button', { name: 'Add account' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Add an account' });
+  await wizard.getByRole('radio', { name: /Credit card/ }).check();
+  await wizard.getByText('Step 1 of 7').waitFor();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/Account nickname/).fill('Visa');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/Bank or provider/).fill('Example Bank');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('heading', { name: 'How much do you owe today?' }).waitFor();
+  await wizard.getByRole('textbox', { name: /^Amount owed/ }).fill('400');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('textbox', { name: /^Credit limit/ }).fill('3000');
+  await wizard.getByRole('textbox', { name: /^Minimum payment/ }).fill('35');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Save account' }).click();
+  await wizard.waitFor({ state: 'hidden' });
+  const visa = accountCard(page, 'Visa');
+  await visa.getByText('$400.00').waitFor();
+  await visa.getByText('$2,600.00 credit left').waitFor();
+
+  // Pay the card from checking: a transfer, never spending.
+  await page.goto(BASE);
+  await page.locator('[data-section="quickActions"]').getByRole('button', { name: 'Add transaction' }).click();
+  const tx = page.getByRole('dialog', { name: 'Add a transaction' });
+  await tx.getByRole('radio', { name: 'Transfer' }).check();
+  await tx.getByRole('textbox', { name: /^Amount/ }).fill('150');
+  await tx.getByLabel(/Description/).fill('Card payment');
+  await tx.getByLabel(/From account/).selectOption({ label: 'Everyday' });
+  await tx.getByLabel(/To account/).selectOption({ label: 'Visa (credit)' });
+  await tx.getByRole('button', { name: 'Save' }).click();
+  await tx.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.querySelector('[data-section="safeToSpend"] .hero-figure')?.textContent === '$1,850.00');
+  const spendingCard = page.locator('[data-section="overview"] .stat-card', { hasText: 'Everyday spending' });
+  assert.match(await spendingCard.innerText(), /\$0\.00/);
+
+  // Check the checking balance with the bank: the difference becomes an adjustment.
+  await page.goto(`${BASE}#/accounts`);
+  await accountCard(page, 'Visa').getByText('$250.00').waitFor();
+  await accountCard(page, 'Everyday').getByRole('button', { name: 'Check balance: Everyday' }).click();
+  const check = page.getByRole('dialog', { name: 'Check Everyday with your bank' });
+  await check.getByRole('textbox', { name: /Balance at the bank/ }).fill('1,840');
+  await check.getByText('-$10.00').waitFor();
+  await check.getByRole('button', { name: 'Save balance' }).click();
+  await check.waitFor({ state: 'hidden' });
+  await accountCard(page, 'Everyday').getByText('$1,840.00').waitFor();
+
+  // Details: every entry with the balance after it.
+  await accountCard(page, 'Everyday').getByRole('button', { name: 'Everyday', exact: true }).click();
+  const details = page.getByRole('dialog', { name: 'Everyday' });
+  await details.getByRole('row', { name: /Balance adjustment/ }).waitFor();
+  await details.getByRole('row', { name: /Card payment/ }).getByText('$1,850.00').waitFor();
+  await page.keyboard.press('Escape');
+
+  // A custom group, then archive (history kept).
+  await page.getByRole('button', { name: 'Groups' }).click();
+  const groups = page.getByRole('dialog', { name: 'Account groups' });
+  await groups.getByLabel('New group name').fill('Household');
+  await groups.getByRole('button', { name: 'Add group' }).click();
+  await groups.getByLabel('Group for Everyday').selectOption({ label: 'Household' });
+  await groups.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /^Household/ }).waitFor();
+  await accountCard(page, 'Visa').getByRole('button', { name: 'Archive Visa' }).click();
+  await page.getByText(/Archived Visa\. Its history is kept/).waitFor();
+  await page.getByRole('button', { name: /^Archived accounts/ }).click();
+  await page.getByRole('button', { name: 'Restore Visa' }).waitFor();
+
+  await page.reload();
+  await page.getByRole('button', { name: /^Household/ }).waitFor();
+  await accountCard(page, 'Everyday').getByText('$1,840.00').waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-accounts.png`, fullPage: true });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('mobile: bottom tabs, full menu, stacked cards, no sideways scrolling', async () => {
   const { context, page } = await freshPage({ ...devices['iPhone 13'] });
   assert.equal(await page.locator('.sidebar').isVisible(), false);
@@ -364,6 +456,14 @@ await test('mobile: bottom tabs, full menu, stacked cards, no sideways scrolling
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `/${route} scrolls sideways by ${overflow}px`);
   }
+  await page.goto(`${BASE}#/accounts`);
+  await page.getByRole('article', { name: 'Sample Checking' }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/mobile-accounts.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${SHOTS}/mobile-account-wizard.png` });
+  await page.keyboard.press('Escape');
   await page.goto(`${BASE}#/bills`);
   const display = await page.locator('table.table tbody tr').first().evaluate((el) => getComputedStyle(el).display);
   assert.equal(display, 'block', 'table rows become cards on mobile');
@@ -437,6 +537,30 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await page.getByRole('button', { name: 'Show the full dashboard' }).click();
     await page.locator('[data-section="priorities"]').waitFor();
     await page.waitForTimeout(200);
+
+    // Accounts states: net worth as a table, wizard, balance check, details, groups.
+    await page.goto(`${BASE}#/accounts`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.getByRole('article', { name: 'Sample Checking' }).waitFor();
+    await page.getByRole('button', { name: 'Show as table' }).click();
+    await axeCheck(`[${theme}] accounts net worth table`);
+    await page.getByRole('button', { name: 'Show as chart' }).click();
+    await page.getByRole('button', { name: 'Add account' }).click();
+    await page.getByRole('dialog', { name: 'Add an account' }).waitFor();
+    await axeCheck(`[${theme}] account wizard`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Check balance: Sample Checking' }).click();
+    await page.getByRole('dialog', { name: /with your bank/ }).waitFor();
+    await axeCheck(`[${theme}] balance check`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Sample Credit Card', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Sample Credit Card' }).waitFor();
+    await axeCheck(`[${theme}] account details`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Groups' }).click();
+    await page.getByRole('dialog', { name: 'Account groups' }).waitFor();
+    await axeCheck(`[${theme}] account groups`);
+    await page.keyboard.press('Escape');
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
@@ -464,6 +588,21 @@ await test('screenshots for review (desktop, light and dark)', async () => {
   await page.goto(`${BASE}#/bills`);
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/desktop-bills-light.png` });
+  await page.goto(`${BASE}#/accounts`);
+  await page.getByRole('article', { name: 'Sample Checking' }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/desktop-accounts-light.png`, fullPage: true });
+  await page.locator('.line-dot').last().focus();
+  await page.locator('.chart-tooltip').waitFor();
+  await page.locator('.networth-plot').screenshot({ path: `${SHOTS}/chart-networth-tooltip.png` });
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${SHOTS}/desktop-account-wizard.png` });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Sample Credit Card', exact: true }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${SHOTS}/desktop-account-details.png` });
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   await page.goto(BASE);
@@ -472,6 +611,10 @@ await test('screenshots for review (desktop, light and dark)', async () => {
   await page.goto(`${BASE}#/savings`);
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/desktop-savings-dark.png` });
+  await page.goto(`${BASE}#/accounts`);
+  await page.getByRole('article', { name: 'Sample Checking' }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/desktop-accounts-dark.png`, fullPage: true });
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await page.goto(`${BASE}#/bills`);

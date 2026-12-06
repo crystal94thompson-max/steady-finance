@@ -136,6 +136,7 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
       switch (request.type) {
         case 'transaction': {
           if (!v('description').trim()) throw new Error('Add a short description, like “Groceries”.');
+          if (!v('accountId') && (accounts.length > 0 || ['transfer', 'refund', 'interest'].includes(v('kind')))) throw new Error('Choose the account this happened in, so its balance stays right.');
           const result = await addTransaction({
             date: v('date'), description: v('description'), amountCents: amount, kind: v('kind'), categoryId: v('categoryId') || null,
             accountId: v('accountId') || null, transferAccountId: v('kind') === 'transfer' ? v('transferAccountId') || null : null,
@@ -158,7 +159,7 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
         case 'balance':
           if (!v('accountId')) throw new Error('Choose the account.');
           undo = await updateAccountBalance(v('accountId'), amount!);
-          message = 'Balance updated.';
+          message = 'Balance checked and saved.';
           break;
         case 'debtPayment':
           if (!v('debtId')) throw new Error('Choose which debt you paid.');
@@ -191,8 +192,8 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
     void submit(false);
   };
 
-  const accountField = (key: string, label: string, help: string, filter?: (a: (typeof accounts)[number]) => boolean) => (
-    <Select label={label} value={v(key)} onChange={(x) => set(key, x)} options={accountOptions(filter)} placeholder="Not linked to an account" help={help} />
+  const accountField = (key: string, label: string, help: string, filter?: (a: (typeof accounts)[number]) => boolean, required = false) => (
+    <Select label={label} required={required} value={v(key)} onChange={(x) => set(key, x)} options={accountOptions(filter)} placeholder={required ? 'Choose an account' : 'Not linked to an account'} help={help} />
   );
   const noneYet = (what: string, to: string) => (
     <Notice tone="info" title={`You have no ${what} yet.`}>
@@ -205,18 +206,21 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
     case 'transaction': {
       const kind = v('kind');
       const categories = active(data.categories).filter((c) => (kind === 'income' ? c.kind === 'income' : kind === 'transfer' ? c.kind === 'transfer' : c.kind === 'expense'));
+      const needsAccount = kind === 'transfer' || kind === 'refund' || kind === 'interest';
       body = (
         <>
-          <SegmentedControl label="Type" value={kind as 'expense' | 'income' | 'transfer'} onChange={(x) => set('kind', x)} options={[{ value: 'expense', label: 'Money out' }, { value: 'income', label: 'Money in' }, { value: 'transfer', label: 'Transfer' }]} />
+          <SegmentedControl label="Type" value={kind as 'expense' | 'income' | 'transfer' | 'refund' | 'interest'} onChange={(x) => set('kind', x)} options={[{ value: 'expense', label: 'Money out' }, { value: 'income', label: 'Money in' }, { value: 'transfer', label: 'Transfer' }, { value: 'refund', label: 'Refund' }, { value: 'interest', label: 'Interest or fee' }]} />
           <div className="form-grid">
             <MoneyInput label="Amount" required value={v('amount')} onChange={(raw) => set('amount', raw)} />
             <TextInput label="Description" required value={v('description')} onChange={(x) => set('description', x)} placeholder="e.g. Grocery store" />
             <DateInput label="Date" required value={v('date')} onChange={(x) => set('date', x)} />
-            {kind !== 'transfer' && <Select label="Category" value={v('categoryId')} onChange={(x) => set('categoryId', x)} options={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder="No category" />}
-            {accountField('accountId', kind === 'transfer' ? 'From account' : 'Account', kind === 'transfer' ? 'Where the money leaves.' : 'Linking an account keeps its balance up to date.')}
+             {kind !== 'transfer' && kind !== 'interest' && <Select label="Category" value={v('categoryId')} onChange={(x) => set('categoryId', x)} options={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder="No category" />}
+            {accountField('accountId', kind === 'transfer' ? 'From account' : kind === 'refund' ? 'Refunded to' : kind === 'interest' ? 'Charged to' : 'Account', kind === 'transfer' ? 'Where the money leaves.' : kind === 'refund' ? 'The card or account the refund goes back to.' : kind === 'interest' ? 'The card, loan or account that charged it.' : 'Linking an account keeps its balance up to date.', undefined, needsAccount || accounts.length > 0)}
             {kind === 'transfer' && accountField('transferAccountId', 'To account', 'Where the money goes. Paying a credit card? Choose the card here.')}
           </div>
           {kind === 'transfer' && <p className="muted small">Transfers and card payments move money you already have. They are never counted as spending or income.</p>}
+          {kind === 'refund' && <p className="muted small">A refund lowers your spending for its category and goes back on the account.</p>}
+          {kind === 'interest' && <p className="muted small">Interest and fees raise what you owe (or lower the balance). They are not counted as everyday spending.</p>}
           {kind === 'expense' && <Toggle checked={Boolean(values.pending)} onChange={(x) => set('pending', x)} label="Still pending" help="Pending money is set aside in safe-to-spend until it clears." />}
         </>
       );
@@ -255,7 +259,7 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
             <Select label="Account" required value={v('accountId')} onChange={(x) => { const a = accounts.find((aa) => aa.id === x); setValues((s) => ({ ...s, accountId: x, amount: a ? moneyStr(currentBalance(a, data.transactions)) : '' })); }} options={accountOptions()} placeholder="Choose an account" />
             <MoneyInput label={account && isLiability(account) ? 'Amount owed now' : 'Balance now'} required value={v('amount')} onChange={(raw) => set('amount', raw)} help="Copy it from your bank app or statement." />
           </div>
-          {account && <p className="muted small">Currently shown here: {money(currentBalance(account, data.transactions))}. Saving replaces it and marks it as checked today.</p>}
+          {account && <p className="muted small">Steady shows {money(currentBalance(account, data.transactions))}. If your bank shows something different, the difference is saved as a balance adjustment entry (not spending), and the account is marked as checked today.</p>}
         </>
       );
       break;

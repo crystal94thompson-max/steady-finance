@@ -8,17 +8,11 @@ import { monthKeyOf } from '../finance/period';
 import { today } from '../lib/dates';
 import { currentBalance } from '../finance/ledger';
 import { spendingTrend } from '../finance/charts';
-import type { FinanceData } from '../finance/data';
+import { loadFinanceData } from '../finance/data';
 
 beforeEach(resetDb);
 
-async function load(): Promise<FinanceData> {
-  const [accounts, categories, transactions, bills, billPayments, subscriptions, incomeSources, debts, debtPayments, goals, goalContributions, reminders] = await Promise.all([
-    db.accounts.toArray(), db.categories.toArray(), db.transactions.toArray(), db.bills.toArray(), db.billPayments.toArray(), db.subscriptions.toArray(),
-    db.incomeSources.toArray(), db.debts.toArray(), db.debtPayments.toArray(), db.goals.toArray(), db.goalContributions.toArray(), db.reminders.toArray(),
-  ]);
-  return { accounts, categories, transactions, bills, billPayments, subscriptions, incomeSources, debts, debtPayments, goals, goalContributions, reminders };
-}
+const load = loadFinanceData;
 
 it('demo data fills every dashboard section without shifting the entered balances, and is fully removable', async () => {
   await enableDemoMode();

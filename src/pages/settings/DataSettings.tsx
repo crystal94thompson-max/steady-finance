@@ -29,6 +29,8 @@ import { useSettings } from '../../state/SettingsContext';
 import { useToast } from '../../state/ToastContext';
 
 const TABLE_OPTIONS = RECORD_TABLES.filter((t) => t !== 'paycheckPlans').map((t) => ({ value: t, label: ENTITIES[t].plural.replace(/^./, (c) => c.toUpperCase()) }));
+/** Balance checks and snapshots are created by the app itself, so they are exported but not imported. */
+const IMPORT_OPTIONS = TABLE_OPTIONS.filter((o) => o.value !== 'reconciliations' && o.value !== 'balanceSnapshots');
 
 function formatTimestamp(iso: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -287,8 +289,11 @@ function CsvCard() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const entity = ENTITIES[importTable];
+  const [includeDuplicates, setIncludeDuplicates] = useState(false);
+  const importCount = preview ? preview.validCount - (includeDuplicates ? 0 : preview.duplicateCount) : 0;
   const closePreview = () => {
     setPreview(null);
+    setIncludeDuplicates(false);
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -320,7 +325,7 @@ function CsvCard() {
             The first row should hold column names. Recognised columns for {entity.plural}: {entity.fields.filter((f) => !f.hidden).map((f) => `${f.label}${f.required ? ' (required)' : ''}`).join(', ')}. You will see a preview before anything is saved.
           </p>
           <div className="form-grid">
-            <Select label="Import into" showOptional={false} value={importTable} options={TABLE_OPTIONS} onChange={(v) => setImportTable(v as RecordTableName)} />
+            <Select label="Import into" showOptional={false} value={importTable} options={IMPORT_OPTIONS} onChange={(v) => setImportTable(v as RecordTableName)} />
           </div>
           <div className="file-input">
             <label className="btn btn-secondary btn-md" htmlFor="csv-file">Choose CSV file…</label>
@@ -357,11 +362,11 @@ function CsvCard() {
             <Button
               variant="primary"
               busy={busy}
-              disabled={!preview || preview.validCount === 0 || preview.missingRequired.length > 0}
+              disabled={!preview || importCount === 0 || preview.missingRequired.length > 0}
               onClick={async () => {
                 setBusy(true);
                 try {
-                  const count = await commitCsvImport(preview!);
+                  const count = await commitCsvImport(preview!, { includeDuplicates });
                   notify(`Imported ${count} ${count === 1 ? entity.singular : entity.plural}. A recovery point was saved first.`);
                   closePreview();
                 } finally {
@@ -369,7 +374,7 @@ function CsvCard() {
                 }
               }}
             >
-              Import {preview?.validCount ?? 0} {preview?.validCount === 1 ? 'row' : 'rows'}
+              Import {importCount} {importCount === 1 ? 'row' : 'rows'}
             </Button>
           </>
         }
@@ -384,6 +389,17 @@ function CsvCard() {
               <Notice tone={preview.invalidCount ? 'warning' : 'success'} title={`${preview.validCount} ready to import${preview.invalidCount ? `, ${preview.invalidCount} will be skipped` : ''}`}>
                 {preview.invalidCount ? 'Rows with problems are listed below and will not be imported. You can fix them in the file and import again.' : 'Everything looks good.'}
               </Notice>
+            )}
+            {preview.duplicateCount > 0 && (
+              <div className="stack-sm">
+                <Notice tone="info" title={`${preview.duplicateCount} ${preview.duplicateCount === 1 ? 'row looks' : 'rows look'} like ${preview.duplicateCount === 1 ? 'a duplicate' : 'duplicates'}`}>
+                  {includeDuplicates ? 'They will be imported as well.' : 'They match something already saved (or an earlier row), so they will be skipped.'}
+                  <ul className="plain-list small">
+                    {preview.rows.filter((r) => r.duplicateOf).slice(0, 20).map((r) => <li key={r.rowNumber}>Row {r.rowNumber} matches {r.duplicateOf}.</li>)}
+                  </ul>
+                </Notice>
+                <Toggle label="Import these rows anyway" checked={includeDuplicates} onChange={setIncludeDuplicates} help="Only if you are sure they are separate entries, like two identical purchases on the same day." />
+              </div>
             )}
             <div>
               <p className="small"><strong>Columns found</strong></p>

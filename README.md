@@ -26,8 +26,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 87 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 13 browser tests in Chromium, incl. axe accessibility
+npm test             # 123 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 14 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -51,7 +51,49 @@ The unit tests cover every calculation:
 - obligations and priorities
 - charts, periods and routines
 - quick actions and undo
-- the version 1 → 2 database upgrade
+- the version 1 → 2 → 3 database upgrades
+
+For Phase 3 (accounts), the tests also check:
+- balances for every transaction type (purchase, income, transfer, refund, interest,
+  adjustment), for both assets and money owed
+- transfers and card repayments are never counted as spending
+- reconciliation, including undo and the first balance of an unfinished account
+- account creation, "save and finish later" and resume, groups and reordering, archiving
+  (history kept), daily snapshots, persistence after reopening the database
+- net worth and its monthly history, and that the dashboard agrees with the Accounts page
+- validation of type-specific fields, and CSV column aliases and duplicate detection
+- in the browser: the setup wizard, a card repayment from the dashboard, a balance check,
+  account details, groups, archive, reload, and axe with every account dialog open
+
+## Accounts (Phase 3)
+
+- **Twelve account types**: checking, savings, cash, credit card, personal loan, auto loan,
+  student loan, line of credit, retirement, investment, buy now pay later, and custom.
+  `finance/accountTypes.ts` lists, for each type, its label, family, whether it is money
+  owed, which fields apply, how often its balance should be checked, and default icon,
+  colour and purpose. Forms only show the fields that apply.
+- **Guided setup** asks one question per screen, with sensible defaults: type, nickname,
+  bank (can skip), balance today (or "I'll add it later"), type details (can skip), purpose,
+  then review. "Save and finish later" is on every screen. Unfinished accounts show a
+  "Finish setup" badge, and setup resumes at the first missing answer.
+- **Cards that all look the same**: icon, nickname, type and bank, balance (or "Owed"),
+  available balance or credit left, when it was last checked (flagged if out of date), and
+  the same actions in the same order: Check balance, Edit, Move up/down, Archive.
+- **Organisation**: custom groups first, then fixed type families. Sections collapse and
+  stay collapsed. A balance can be hidden until you choose to show it. Checking and cash
+  accounts can be left out of "available to spend". Each account has a purpose (bills,
+  spending, emergency savings, a specific goal…).
+- **Ledger**: balance = starting balance + every cleared entry dated on or after the start
+  date. Pending entries lower the available balance only. "Check balance" compares with the
+  bank; any difference becomes a visible *balance adjustment* entry, plus a reconciliation
+  record and a balance snapshot. All of it can be undone.
+- **Transfers are one record** with a from-account and a to-account, so a card repayment
+  moves money between two accounts and can never be counted as an expense twice.
+- **Net worth**: what you own minus what you owe, with cash and savings, investments and
+  retirement shown separately. Available credit is shown on its own and is never part of
+  net worth or of cash. There is a 12-month trend worked out from the ledger, with a table view.
+- **No bank logins**: nothing asks for or stores credentials. Bank syncing can be added later
+  as another source of transactions, using the same import and duplicate checks.
 
 ## The dashboard (Phase 2)
 
@@ -139,11 +181,14 @@ src/
     repository.ts       Generic create/edit/archive/restore/delete (+undo, link safety, history)
     settings.ts         Typed settings with defaults and forward-compatible deep merge
     backup.ts           Backup/restore (plain or encrypted), recovery points, erase
-    csv.ts              CSV export/import with header mapping, preview and row errors
+    csv.ts              CSV export/import with header mapping, preview, row errors and duplicates
+    migrations.ts       Data upgrades (version 3: anchored balances → transaction ledger)
     activity.ts         Change history for accountability
   lib/                  Pure logic: money, dates, recurrence, calculations, query, agenda, crypto
   finance/              Dashboard logic: ledger, overview, safe-to-spend, obligations, charts,
-                        priorities, routines, quick actions (one transaction each, with undo)
+                        priorities, routines, quick actions (one transaction each, with undo);
+                        accountTypes, accounts (create/reconcile/archive/groups/snapshots),
+                        accountView (sections, card summaries, running ledger), netWorth
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -181,7 +226,7 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** module pages currently use the generic `RecordManager` plus a

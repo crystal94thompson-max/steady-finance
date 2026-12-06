@@ -1,5 +1,6 @@
 import { FREQUENCIES, FREQUENCY_LABELS } from '../lib/recurrence';
 import type { RecordTableName } from './types';
+import { ACCOUNT_COLORS, ACCOUNT_ICONS, ACCOUNT_TYPE_ORDER, ACCOUNT_TYPES, fieldApplies, PURPOSE_LABELS, type AccountDetailField } from '../finance/accountTypes';
 
 /**
  * Entity definitions are the single source of truth for every record type.
@@ -39,6 +40,12 @@ export interface FieldDef {
   primary?: boolean;
   /** Not editable in the generic form (managed by a specialised screen). */
   hidden?: boolean;
+  /** Only relevant when this returns true (e.g. credit limit for credit cards). Otherwise hidden, not validated, and stored empty. */
+  when?: (values: Record<string, unknown>) => boolean;
+  /** Other CSV column names that mean this field. */
+  aliases?: string[];
+  /** A blank date becomes today (used where a date is always needed but rarely changed). */
+  blankIsToday?: boolean;
 }
 
 export interface EntityDef {
@@ -57,15 +64,16 @@ const opts = (pairs: Record<string, string>): FieldOption[] => Object.entries(pa
 
 export const FREQUENCY_OPTIONS = FREQUENCIES.map((value) => ({ value, label: FREQUENCY_LABELS[value] }));
 
-export const ACCOUNT_TYPE_OPTIONS = opts({
-  checking: 'Checking',
-  savings: 'Savings',
-  cash: 'Cash',
-  credit_card: 'Credit card',
-  loan: 'Loan',
-  line_of_credit: 'Line of credit',
-  investment: 'Investment',
-  other: 'Other',
+export const ACCOUNT_TYPE_OPTIONS: FieldOption[] = ACCOUNT_TYPE_ORDER.map((value) => ({ value, label: ACCOUNT_TYPES[value].label }));
+const applies = (field: AccountDetailField) => (v: Record<string, unknown>) => fieldApplies(v.type as string, field);
+
+export const TRANSACTION_KIND_OPTIONS = opts({
+  expense: 'Money out (purchase)',
+  income: 'Money in',
+  transfer: 'Transfer or repayment',
+  refund: 'Refund',
+  interest: 'Interest or fee charged',
+  adjustment: 'Balance adjustment',
 });
 
 const notesField: FieldDef = { key: 'notes', label: 'Notes', type: 'textarea', searchable: true };
@@ -77,14 +85,76 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     plural: 'accounts',
     titleField: 'name',
     defaultSort: { field: 'name', direction: 'asc' },
+    validate: (v) => {
+      const errors: Record<string, string> = {};
+      if (typeof v.creditLimitCents === 'number' && v.creditLimitCents < 0) errors.creditLimitCents = 'Enter the limit as a positive amount.';
+      if (typeof v.minimumPaymentCents === 'number' && v.minimumPaymentCents < 0) errors.minimumPaymentCents = 'Enter a positive amount.';
+      if (v.purpose === 'goal' && !v.goalId) errors.goalId = 'Choose the goal, or pick a different purpose.';
+      return errors;
+    },
     fields: [
-      { key: 'name', label: 'Account name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Everyday checking' },
-      { key: 'type', label: 'Type', type: 'select', required: true, options: ACCOUNT_TYPE_OPTIONS, defaultValue: 'checking', column: true, filterable: true },
-      { key: 'balanceCents', label: 'Current balance', shortLabel: 'Balance', type: 'money', required: true, help: 'What your bank shows now. For credit cards and loans, enter the amount owed. Entries you add afterwards adjust it automatically.' },
-      { key: 'institution', label: 'Bank or provider', shortLabel: 'Bank', type: 'text', column: true, searchable: true, primary: true },
-      { key: 'balanceAsOf', label: 'Balance checked on', type: 'date' },
+      { key: 'name', label: 'Account nickname', shortLabel: 'Account', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Everyday checking', aliases: ['Account name', 'Name'] },
+      { key: 'type', label: 'Account type', shortLabel: 'Type', type: 'select', required: true, options: ACCOUNT_TYPE_OPTIONS, defaultValue: 'checking', column: true, filterable: true, aliases: ['Type'] },
+      { key: 'customIsLiability', label: 'This is money I owe', type: 'boolean', defaultValue: false, primary: true, when: applies('customIsLiability'), help: 'Turn on for a debt, so its balance counts as owed.' },
+      { key: 'openingBalanceCents', label: 'Starting balance', type: 'money', primary: true, aliases: ['Current balance', 'Balance', 'Opening balance'], help: 'The balance on the start date. For a new account, use today’s balance. For cards and loans, enter what you owe. Leave blank to finish later.' },
+      { key: 'openingDate', label: 'Start date', type: 'date', defaultValue: '@today', blankIsToday: true, primary: true, help: 'Entries dated on or after this day change the balance.' },
+      { key: 'institution', label: 'Financial institution', shortLabel: 'Institution', type: 'text', column: true, searchable: true, primary: true, when: applies('institution'), aliases: ['Bank or provider', 'Bank'] },
+      { key: 'creditLimitCents', label: 'Credit limit', type: 'money', primary: true, when: applies('creditLimitCents') },
+      { key: 'minimumPaymentCents', label: 'Minimum payment', type: 'money', primary: true, when: applies('minimumPaymentCents') },
+      { key: 'paymentDueDate', label: 'Next payment due', type: 'date', primary: true, when: applies('paymentDueDate') },
+      { key: 'aprBps', label: 'Interest rate (%)', type: 'percent', min: 0, max: 100, when: applies('aprBps'), help: 'APR for cards and loans, APY for savings. Optional.' },
+      { key: 'purpose', label: 'What this account is for', shortLabel: 'Purpose', type: 'select', options: opts(PURPOSE_LABELS), filterable: true },
+      { key: 'goalId', label: 'Savings goal', type: 'reference', ref: 'goals', when: (v) => v.purpose === 'goal' },
+      { key: 'groupId', label: 'Group', type: 'reference', ref: 'accountGroups', filterable: true, help: 'Optional. Groups are made on the Accounts page.' },
+      { key: 'excludeFromAvailable', label: 'Leave out of “available to spend”', type: 'boolean', defaultValue: false, when: applies('excludeFromAvailable'), help: 'For example, an account kept only for bills.' },
       { key: 'includeInNetWorth', label: 'Include in net worth', type: 'boolean', defaultValue: true },
+      { key: 'hideBalance', label: 'Hide this balance until I choose to show it', type: 'boolean', defaultValue: false },
+      { key: 'icon', label: 'Icon', type: 'select', options: opts(ACCOUNT_ICONS) },
+      { key: 'color', label: 'Colour', type: 'select', options: opts(ACCOUNT_COLORS) },
+      { key: 'balanceAsOf', label: 'Balance last confirmed', type: 'date', hidden: true },
+      { key: 'sortOrder', label: 'Order', type: 'integer', hidden: true },
+      { key: 'draft', label: 'Setup not finished', type: 'boolean', hidden: true, defaultValue: false },
       notesField,
+    ],
+  },
+  accountGroups: {
+    table: 'accountGroups',
+    singular: 'account group',
+    plural: 'account groups',
+    titleField: 'name',
+    defaultSort: { field: 'sortOrder', direction: 'asc' },
+    fields: [
+      { key: 'name', label: 'Group name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Household' },
+      { key: 'sortOrder', label: 'Order', type: 'integer', hidden: true, defaultValue: 0 },
+    ],
+  },
+  reconciliations: {
+    table: 'reconciliations',
+    singular: 'reconciliation',
+    plural: 'reconciliations',
+    titleField: 'date',
+    defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', required: true, column: true, filterable: true },
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true },
+      { key: 'statementBalanceCents', label: 'Balance at the bank', type: 'money', required: true, column: true },
+      { key: 'ledgerBalanceCents', label: 'Balance in Steady', type: 'money', required: true, column: true },
+      { key: 'adjustmentCents', label: 'Adjustment', type: 'money', required: true, column: true },
+      { key: 'adjustmentTransactionId', label: 'Adjustment entry', type: 'reference', ref: 'transactions', hidden: true },
+      notesField,
+    ],
+  },
+  balanceSnapshots: {
+    table: 'balanceSnapshots',
+    singular: 'balance snapshot',
+    plural: 'balance snapshots',
+    titleField: 'date',
+    defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', required: true, column: true, filterable: true },
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true },
+      { key: 'balanceCents', label: 'Balance', type: 'money', required: true, column: true },
+      { key: 'source', label: 'Recorded because', type: 'select', required: true, options: opts({ opening: 'Account added', reconcile: 'Balance checked', daily: 'Daily record', archive: 'Account archived', migration: 'App update' }), column: true },
     ],
   },
   categories: {
@@ -109,22 +179,25 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     defaultSort: { field: 'date', direction: 'desc' },
     validate: (v) => {
       const errors: Record<string, string> = {};
+      if (typeof v.amountCents === 'number') {
+        if (v.kind === 'adjustment' && v.amountCents === 0) errors.amountCents = 'An adjustment needs an amount that is not zero.';
+        if (v.kind !== 'adjustment' && v.amountCents <= 0) errors.amountCents = 'Enter an amount greater than zero. The type sets the direction.';
+      }
       if (v.kind === 'transfer') {
         if (!v.accountId) errors.accountId = 'Choose the account the money leaves.';
         if (v.transferAccountId && v.transferAccountId === v.accountId) errors.transferAccountId = 'Choose a different account to move money to.';
-      } else if (v.transferAccountId) {
-        errors.transferAccountId = 'Only transfers have a “to” account. Change the type to Transfer or clear this.';
       }
+      if (['refund', 'interest', 'adjustment'].includes(String(v.kind)) && !v.accountId) errors.accountId = 'Choose the account this belongs to.';
       return errors;
     },
     fields: [
       { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
       { key: 'description', label: 'Description', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Grocery store' },
-      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0, help: 'Enter a positive amount.' },
-      { key: 'kind', label: 'Type', type: 'select', required: true, options: opts({ expense: 'Money out', income: 'Money in', transfer: 'Transfer' }), defaultValue: 'expense', column: true, filterable: true },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, help: 'Enter a positive amount. For a balance adjustment, use a minus sign to lower the balance.' },
+      { key: 'kind', label: 'Type', type: 'select', required: true, options: TRANSACTION_KIND_OPTIONS, defaultValue: 'expense', column: true, filterable: true },
       { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories', column: true, filterable: true, primary: true },
-      { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', column: true, filterable: true, help: 'For a transfer or card payment, the account the money leaves.' },
-      { key: 'transferAccountId', label: 'To account (transfers only)', type: 'reference', ref: 'accounts', help: 'For a transfer or credit card payment: where the money goes.' },
+      { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', column: true, filterable: true, primary: true, help: 'For a card purchase, choose the card. For a transfer, the account the money leaves.' },
+      { key: 'transferAccountId', label: 'To account', type: 'reference', ref: 'accounts', when: (v) => v.kind === 'transfer', primary: true, help: 'Where the money goes. Paying a credit card or loan? Choose it here. Leave blank if it goes to an account you do not track.' },
       { key: 'status', label: 'Status', type: 'select', options: opts({ cleared: 'Cleared', pending: 'Pending' }), defaultValue: 'cleared', filterable: true, help: 'Pending means it has not left the account yet.' },
       notesField,
     ],

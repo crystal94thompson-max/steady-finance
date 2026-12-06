@@ -23,21 +23,21 @@ const T0 = '2026-12-01T09:00:00.000Z';
 const LATER = '2026-12-02T09:00:00.000Z';
 const base = (id: string, extra: object = {}) => ({ id, createdAt: T0, updatedAt: T0, archived: 0 as const, archivedAt: null, isDemo: 0 as const, ...extra });
 
-const checking = (balance = 100_000, extra: Partial<Account> = {}): Account => ({ ...base('chk'), name: 'Checking', type: 'checking', balanceCents: balance, balanceAsOf: '2026-12-01', balanceUpdatedAt: T0, includeInNetWorth: true, ...extra });
-const card = (owed = 20_000): Account => ({ ...base('card'), name: 'Card', type: 'credit_card', balanceCents: owed, balanceAsOf: '2026-12-01', balanceUpdatedAt: T0, includeInNetWorth: true });
-const savingsAcct = (balance = 50_000): Account => ({ ...base('sav'), name: 'Savings', type: 'savings', balanceCents: balance, balanceAsOf: '2026-12-01', balanceUpdatedAt: T0, includeInNetWorth: true });
+const checking = (balance = 100_000, extra: Partial<Account> = {}): Account => ({ ...base('chk'), name: 'Checking', type: 'checking', openingBalanceCents: balance, openingDate: '2026-12-01', balanceAsOf: '2026-12-01', includeInNetWorth: true, ...extra });
+const card = (owed = 20_000): Account => ({ ...base('card'), name: 'Card', type: 'credit_card', openingBalanceCents: owed, openingDate: '2026-12-01', balanceAsOf: '2026-12-01', includeInNetWorth: true });
+const savingsAcct = (balance = 50_000): Account => ({ ...base('sav'), name: 'Savings', type: 'savings', openingBalanceCents: balance, openingDate: '2026-12-01', balanceAsOf: '2026-12-01', includeInNetWorth: true });
 const tx = (id: string, extra: Partial<Transaction>): Transaction => ({ ...base(id, { createdAt: LATER }), date: '2026-12-02', description: id, amountCents: 1000, kind: 'expense', status: 'cleared', accountId: 'chk', ...extra });
 const bill = (id: string, extra: Partial<Bill> = {}): Bill => ({ ...base(id), name: id, amountCents: 10_000, isVariableAmount: false, frequency: 'monthly', dueDate: '2026-12-10', autopay: false, isEssential: true, accountId: 'chk', ...extra });
 const income = (extra: Partial<IncomeSource> = {}): IncomeSource => ({ ...base('job'), name: 'Job', amountCents: 150_000, isVariableAmount: false, frequency: 'biweekly', nextPayDate: '2026-12-11', accountId: 'chk', ...extra });
 const data = (extra: Partial<FinanceData>): FinanceData => ({ ...EMPTY_FINANCE_DATA, ...extra });
 
 describe('ledger', () => {
-  it('applies cleared entries made after the balance was confirmed', () => {
+  it('balance = opening balance + cleared entries dated on or after the opening date', () => {
     const acct = checking();
     const txs = [
       tx('spend', { amountCents: 2_500 }),
       tx('pay', { kind: 'income', amountCents: 10_000 }),
-      tx('before', { createdAt: '2026-11-30T00:00:00.000Z', date: '2026-11-30', amountCents: 99_999 }), // already in bank balance
+      tx('before', { createdAt: '2026-11-30T00:00:00.000Z', date: '2026-11-30', amountCents: 99_999 }), // before the opening date: already in it
       tx('pending', { status: 'pending', amountCents: 700 }),
       tx('old-import', { date: '2026-10-01', amountCents: 5_000 }), // historical import, dated before
     ];
@@ -235,8 +235,8 @@ describe('quick actions (database)', () => {
   beforeEach(resetDb);
 
   async function seed() {
-    const acct = await repo('accounts').create({ name: 'Checking', type: 'checking', balanceCents: 100_000, includeInNetWorth: true });
-    const cardAcct = await repo('accounts').create({ name: 'Card', type: 'credit_card', balanceCents: 30_000, includeInNetWorth: true });
+    const acct = await repo('accounts').create({ name: 'Checking', type: 'checking', openingBalanceCents: 100_000, openingDate: '2026-12-01', includeInNetWorth: true });
+    const cardAcct = await repo('accounts').create({ name: 'Card', type: 'credit_card', openingBalanceCents: 30_000, openingDate: '2026-12-01', includeInNetWorth: true });
     return { acct, cardAcct };
   }
 
@@ -289,7 +289,7 @@ describe('quick actions (database)', () => {
 
   it('a savings contribution updates the goal and moves money between accounts', async () => {
     const { acct } = await seed();
-    const sav = await repo('accounts').create({ name: 'Savings', type: 'savings', balanceCents: 0, includeInNetWorth: true });
+    const sav = await repo('accounts').create({ name: 'Savings', type: 'savings', openingBalanceCents: 0, openingDate: '2026-12-01', includeInNetWorth: true });
     const goal = await repo('goals').create({ name: 'Fund', goalType: 'emergency', targetCents: 100_000, savedCents: 1_000, priority: 'high', accountId: sav.id });
     await addSavingsContribution({ goalId: goal.id, date: '2026-12-05', amountCents: 2_500, fromAccountId: acct.id });
     expect((await db.goals.get(goal.id))?.savedCents).toBe(3_500);
@@ -308,16 +308,20 @@ describe('quick actions (database)', () => {
     await expect(addTransaction({ ...input, kind: 'transfer', transferAccountId: acct.id })).rejects.toThrow(/different account/);
   });
 
-  it('updating a balance moves the anchor so earlier entries are not counted twice', async () => {
+  it('updating a balance reconciles it: the difference is saved as an adjustment entry, and can be undone', async () => {
     const { acct } = await seed();
-    await addTransaction({ date: new Date().toISOString().slice(0, 10), description: 'Lunch', amountCents: '10', kind: 'expense', accountId: acct.id });
-    let all = await db.transactions.toArray();
-    expect(currentBalance((await db.accounts.get(acct.id))!, all)).toBe(99_000);
+    const day = new Date().toISOString().slice(0, 10);
+    await addTransaction({ date: day, description: 'Lunch', amountCents: '10', kind: 'expense', accountId: acct.id });
+    const balance = async () => currentBalance((await db.accounts.get(acct.id))!, await db.transactions.toArray());
+    expect(await balance()).toBe(99_000);
     const undo = await updateAccountBalance(acct.id, 80_000);
-    all = await db.transactions.toArray();
-    expect(currentBalance((await db.accounts.get(acct.id))!, all)).toBe(80_000);
+    expect(await balance()).toBe(80_000);
+    const adjustment = (await db.transactions.toArray()).find((t) => t.kind === 'adjustment')!;
+    expect(adjustment.amountCents).toBe(-19_000);
+    expect(await db.reconciliations.count()).toBe(1);
     await undoAction(undo);
-    expect(currentBalance((await db.accounts.get(acct.id))!, all)).toBe(99_000);
+    expect(await balance()).toBe(99_000);
+    expect(await db.reconciliations.count()).toBe(0);
   });
 
   it('records a subscription charge once per renewal', async () => {
@@ -328,7 +332,7 @@ describe('quick actions (database)', () => {
   });
 });
 
-describe('database upgrade from Phase 1', () => {
+describe('database upgrades', () => {
   it('opens a version 1 database with its data intact', async () => {
     db.close();
     await Dexie.delete(DB_NAME);
@@ -340,9 +344,45 @@ describe('database upgrade from Phase 1', () => {
 
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(2);
-    expect((await upgraded.accounts.get('a1'))?.name).toBe('Old account');
+    expect(upgraded.verno).toBe(3);
+    const account = (await upgraded.accounts.get('a1'))!;
+    expect(account.name).toBe('Old account');
+    expect(currentBalance(account, [])).toBe(4200);
     expect(await upgraded.debtPayments.count()).toBe(0);
+    upgraded.close();
+    await db.open();
+  });
+
+  it('version 2 → 3 keeps every balance exactly the same and renames old types', async () => {
+    db.close();
+    await Dexie.delete(DB_NAME);
+    const v2 = new Dexie(DB_NAME);
+    v2.version(2).stores({ accounts: 'id, name, type, archived, isDemo', transactions: 'id, date, accountId, transferAccountId, categoryId, kind, linkedId, archived, isDemo', settings: 'key' });
+    await v2.open();
+    const anchor = { balanceAsOf: '2026-12-01', balanceUpdatedAt: T0, includeInNetWorth: true };
+    await v2.table('accounts').bulkAdd([
+      { ...base('chk'), name: 'Checking', type: 'checking', balanceCents: 100_000, ...anchor },
+      { ...base('card'), name: 'Card', type: 'credit_card', balanceCents: 20_000, ...anchor },
+      { ...base('loan'), name: 'Loan', type: 'loan', balanceCents: 500_000, ...anchor },
+    ]);
+    await v2.table('transactions').bulkAdd([
+      // Entered before the balance was confirmed: already part of it.
+      { ...base('t-before'), date: '2026-12-01', description: 'Before', amountCents: 5_000, kind: 'expense', status: 'cleared', accountId: 'chk' },
+      { ...base('t-spend', { createdAt: LATER }), date: '2026-12-02', description: 'After', amountCents: 2_000, kind: 'expense', status: 'cleared', accountId: 'chk' },
+      { ...base('t-pay', { createdAt: LATER }), date: '2026-12-03', description: 'Card payment', amountCents: 3_000, kind: 'transfer', status: 'cleared', accountId: 'chk', transferAccountId: 'card' },
+      { ...base('t-old', { createdAt: LATER }), date: '2026-11-01', description: 'Old import', amountCents: 9_999, kind: 'expense', status: 'cleared', accountId: 'chk' },
+    ]);
+    v2.close();
+
+    const upgraded = new SteadyDatabase();
+    await upgraded.open();
+    const txs = await upgraded.transactions.toArray();
+    const get = async (id: string) => (await upgraded.accounts.get(id))!;
+    expect(currentBalance(await get('chk'), txs)).toBe(100_000 - 2_000 - 3_000);
+    expect(currentBalance(await get('card'), txs)).toBe(20_000 - 3_000);
+    expect(currentBalance(await get('loan'), txs)).toBe(500_000);
+    expect((await get('loan')).type).toBe('personal_loan');
+    expect(await upgraded.balanceSnapshots.count()).toBe(3);
     upgraded.close();
     await db.open();
   });

@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
+import { migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -9,10 +10,13 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
+  accountGroups!: Table<RecordTables['accountGroups'], string>;
+  reconciliations!: Table<RecordTables['reconciliations'], string>;
+  balanceSnapshots!: Table<RecordTables['balanceSnapshots'], string>;
   categories!: Table<RecordTables['categories'], string>;
   transactions!: Table<RecordTables['transactions'], string>;
   bills!: Table<RecordTables['bills'], string>;
@@ -54,6 +58,15 @@ export class SteadyDatabase extends Dexie {
       debtPayments: 'id, debtId, date, dueDate, [debtId+dueDate], transactionId, archived, isDemo',
       goalContributions: 'id, goalId, date, transactionId, archived, isDemo',
     });
+    // Phase 3: transaction-based balances, account groups, reconciliation and balance history.
+    this.version(3)
+      .stores({
+        accounts: 'id, name, type, groupId, archived, isDemo',
+        accountGroups: 'id, name, sortOrder, archived, isDemo',
+        reconciliations: 'id, accountId, date, [accountId+date], adjustmentTransactionId, archived, isDemo',
+        balanceSnapshots: 'id, accountId, date, [accountId+date], source, archived, isDemo',
+      })
+      .upgrade((tx) => migrateToTransactionLedger(tx));
   }
 }
 
@@ -61,6 +74,9 @@ export const db = new SteadyDatabase();
 
 export const RECORD_TABLES = [
   'accounts',
+  'accountGroups',
+  'reconciliations',
+  'balanceSnapshots',
   'categories',
   'transactions',
   'bills',

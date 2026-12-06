@@ -1,10 +1,14 @@
 import type {
-  Account, Bill, BillPayment, Category, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, Reminder, Subscription, Transaction,
+  Account, AccountGroup, BalanceSnapshot, Bill, BillPayment, Category, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, Reconciliation, Reminder, Subscription, Transaction,
 } from '../db/types';
+import { db } from '../db/database';
 
 /** Everything the dashboard calculations read. Loaded together so totals always agree. */
 export interface FinanceData {
   accounts: Account[];
+  accountGroups: AccountGroup[];
+  reconciliations: Reconciliation[];
+  balanceSnapshots: BalanceSnapshot[];
   categories: Category[];
   transactions: Transaction[];
   bills: Bill[];
@@ -19,10 +23,19 @@ export interface FinanceData {
 }
 
 export const EMPTY_FINANCE_DATA: FinanceData = {
-  accounts: [], categories: [], transactions: [], bills: [], billPayments: [], subscriptions: [],
+  accounts: [], accountGroups: [], reconciliations: [], balanceSnapshots: [], categories: [], transactions: [], bills: [], billPayments: [], subscriptions: [],
   incomeSources: [], debts: [], debtPayments: [], goals: [], goalContributions: [], reminders: [],
 };
 
 export function active<T extends { archived: number }>(rows: T[]): T[] {
   return rows.filter((r) => !r.archived);
+}
+
+/** Reads every table in FinanceData at once (used by the live dashboard hook and by tests). */
+export async function loadFinanceData(): Promise<FinanceData> {
+  const [accounts, accountGroups, reconciliations, balanceSnapshots, categories, transactions, bills, billPayments, subscriptions, incomeSources, debts, debtPayments, goals, goalContributions, reminders] = await Promise.all([
+    db.accounts.toArray(), db.accountGroups.toArray(), db.reconciliations.toArray(), db.balanceSnapshots.toArray(), db.categories.toArray(), db.transactions.toArray(), db.bills.toArray(), db.billPayments.toArray(), db.subscriptions.toArray(),
+    db.incomeSources.toArray(), db.debts.toArray(), db.debtPayments.toArray(), db.goals.toArray(), db.goalContributions.toArray(), db.reminders.toArray(),
+  ]);
+  return { accounts, accountGroups, reconciliations, balanceSnapshots, categories, transactions, bills, billPayments, subscriptions, incomeSources, debts, debtPayments, goals, goalContributions, reminders };
 }

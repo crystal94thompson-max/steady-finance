@@ -48,6 +48,7 @@ export function coerceField(field: FieldDef, raw: unknown): { value: unknown; er
   }
 
   if (isBlank(raw)) {
+    if (field.blankIsToday) return { value: today() };
     // Fixed defaults (e.g. "Money out") fill blanks; a date is never guessed.
     const fallback = field.defaultValue === '@today' ? undefined : resolveDefault(field);
     if (fallback !== undefined && fallback !== null) return { value: fallback };
@@ -108,8 +109,20 @@ export function validateRecord(entity: EntityDef, input: Record<string, unknown>
     values[field.key] = value;
     if (error) errors[field.key] = error;
   }
+  // Fields that do not apply (e.g. a credit limit on a checking account) are cleared, never checked.
+  for (const field of entity.fields) {
+    if (field.when && !field.when(values)) {
+      values[field.key] = field.type === 'boolean' ? false : null;
+      delete errors[field.key];
+    }
+  }
   if (entity.validate) {
     for (const [key, message] of Object.entries(entity.validate(values))) if (!errors[key]) errors[key] = message;
   }
   return { ok: Object.keys(errors).length === 0, values, errors };
+}
+
+/** Whether a field applies to the current values (fields without a condition always apply). */
+export function fieldIsRelevant(field: FieldDef, values: Record<string, unknown>): boolean {
+  return !field.when || field.when(values);
 }

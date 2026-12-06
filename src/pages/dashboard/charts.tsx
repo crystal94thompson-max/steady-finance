@@ -19,7 +19,7 @@ export const SERIES_VAR: Record<AllocationPart['key'] | 'rest', string> = {
 
 interface Tip { x: number; y: number; content: ReactNode }
 
-function useTooltip() {
+export function useTooltip() {
   const plotRef = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const show = (target: Element, content: ReactNode) => {
@@ -27,7 +27,10 @@ function useTooltip() {
     if (!plot) return;
     const a = plot.getBoundingClientRect();
     const b = target.getBoundingClientRect();
-    setTip({ x: b.left - a.left + b.width / 2, y: b.top - a.top, content });
+    // Keep the tooltip inside the plot so it is never cut off at either edge.
+    const half = Math.min(120, a.width / 2);
+    const x = Math.min(Math.max(b.left - a.left + b.width / 2, half), a.width - half);
+    setTip({ x, y: b.top - a.top, content });
   };
   const handlers = (content: ReactNode) => ({
     onMouseEnter: (e: React.MouseEvent) => show(e.currentTarget, content),

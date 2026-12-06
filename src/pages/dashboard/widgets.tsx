@@ -7,7 +7,6 @@ import { Amount, DueBadge, EmptyState, Notice, ProgressBar, StatCard, StatusBadg
 import { SegmentedControl } from '../../components/fields';
 import { Icon } from '../../components/Icon';
 import { ACCOUNT_TYPE_OPTIONS } from '../../db/entities';
-import { isLiability } from '../../finance/ledger';
 import { completeReminder, undoAction } from '../../finance/actions';
 import type { FinanceData } from '../../finance/data';
 import { GROUP_LABELS, type Obligation, type ObligationGroup } from '../../finance/obligations';
@@ -318,7 +317,7 @@ export function Overview({ overview, isCurrentMonth }: { overview: MonthlyOvervi
   return (
     <div className="stack">
       <div className="grid grid-stats">
-        <StatCard icon="wallet" label="Available in your accounts" value={o.hasSpendableAccounts ? <Amount cents={o.availableCash} /> : '—'} hint={o.hasSpendableAccounts ? (isCurrentMonth ? 'Checking and cash, right now' : 'Checking and cash, right now (not by month)') : add('/accounts', 'Add a checking or cash account')} />
+        <StatCard icon="wallet" label="Available in your accounts" value={o.hasSpendableAccounts ? <Amount cents={o.availableCash} /> : '—'} hint={o.hasSpendableAccounts ? <>{isCurrentMonth ? 'Checking and cash, right now' : 'Checking and cash, right now (not by month)'}{o.creditAvailable !== null && <> · <Amount cents={o.creditAvailable} /> credit available, not included</>}</> : add('/accounts', 'Add a checking or cash account')} />
         <StatCard icon="paycheck" label="Expected income" value={o.income.hasSources || o.income.received > 0 ? <Amount cents={o.income.expected} /> : '—'} hint={o.income.hasSources ? <><Amount cents={o.income.stillExpected} /> still to come</> : add('/paycheck', 'Add your income')} />
         <StatCard icon="check" label="Income received" value={<Amount cents={o.income.received} />} hint="Paychecks and other money in, logged this month" />
         <StatCard icon="receipt" label="Bills" value={o.bills.count > 0 ? <Amount cents={o.bills.total} /> : '—'} hint={o.bills.count > 0 ? <><Amount cents={o.bills.paid} /> paid · <Amount cents={o.bills.remaining} /> to go</> : add('/bills', 'Add your bills')} />
@@ -338,8 +337,10 @@ export function Overview({ overview, isCurrentMonth }: { overview: MonthlyOvervi
             {o.accounts.map((a) => (
               <li key={a.id}>
                 <button type="button" className="link-button" onClick={() => showDetails({ table: 'accounts', id: a.id })}>{a.name}</button>
-                <span className="muted small">{ACCOUNT_TYPE_LABEL[a.type] ?? a.type}{a.balanceAsOf ? ` · checked ${relativeDays(a.balanceAsOf)}` : ''}</span>
-                <span className="account-balance"><Amount cents={a.balanceCents} />{isLiability(a) && <span className="muted small"> owed</span>}</span>
+                <span className="muted small">{ACCOUNT_TYPE_LABEL[a.type] ?? a.type}{a.balanceKnown && a.balanceAsOf ? ` · checked ${relativeDays(a.balanceAsOf)}` : ''}{a.spendable ? '' : a.type === 'checking' || a.type === 'cash' ? ' · not in available' : ''}</span>
+                <span className="account-balance">
+                  {!a.balanceKnown ? <span className="muted small">Not added yet</span> : a.hideBalance ? <span className="muted small">Hidden</span> : <><Amount cents={a.balanceCents} />{a.liability && <span className="muted small"> owed</span>}</>}
+                </span>
               </li>
             ))}
           </ul>
