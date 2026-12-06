@@ -4,7 +4,7 @@ import { BillScheduleSync } from './app/BillScheduleSync';
 import { SubscriptionPriceSync } from './app/SubscriptionPriceSync';
 import { maybeNotify, runStartupTasks } from './app/startup';
 import { AppShell } from './layout/AppShell';
-import { CalendarPage } from './pages/CalendarPage';
+import { CalendarPage } from './pages/calendar/CalendarPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { LockScreen } from './pages/LockScreen';
 import { AccountsPage } from './pages/accounts/AccountsPage';

@@ -13,6 +13,7 @@ import './styles/spending.css';
 import './styles/paycheck.css';
 import './styles/debt.css';
 import './styles/savings.css';
+import './styles/calendar.css';
 
 // Ask the browser to keep our data even when storage is low (silently ignored if unsupported).
 void requestPersistentStorage().catch(() => undefined);

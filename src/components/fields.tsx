@@ -54,7 +54,7 @@ export function TextInput({ value, onChange, placeholder, type = 'text', autoCom
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
-  type?: 'text' | 'password' | 'search' | 'email' | 'url';
+  type?: 'text' | 'password' | 'search' | 'email' | 'url' | 'time';
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'decimal';
   /** Id of a <datalist> with suggestions. */

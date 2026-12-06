@@ -47,6 +47,8 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     bufferEnvelope: createId(),
     bnpl: createId(),
     medical: createId(),
+    weeklyRoutine: createId(),
+    routineSteps: [createId(), createId(), createId()],
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
@@ -224,6 +226,26 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       // Assigned amounts: money already in Sample Savings, given to a goal. No transfer is created.
       { ...demo, goalId: ids.emergency, date: d(-4), amountCents: 10_000, accountId: null, transactionId: null, kind: 'regular', effectCents: 10_000, method: 'assigned', createdTransaction: false, cycle: 1 },
       ...[3, 12, 30].map((slot, i) => ({ ...demo, id: ids.challengeContributions[i], goalId: ids.vacation, date: d(-15 + i * 5), amountCents: slot * 200, accountId: null, transactionId: null, kind: 'challenge' as const, effectCents: slot * 200, method: 'assigned' as const, createdTransaction: false, cycle: 1, challengeId: ids.challenge, challengeEntryId: ids.challengeEntries[i] })),
+    ],
+    // Routines with a run already started (one step ticked), and two custom events.
+    financialRoutines: [
+      {
+        ...demo, id: ids.weeklyRoutine, name: 'Sample weekly money review', kind: 'weekly', weekday: new Date(`${d(2)}T12:00:00`).getDay(), monthDay: null, incomeSourceId: null,
+        steps: [{ id: ids.routineSteps[0], label: 'Review category spending' }, { id: ids.routineSteps[1], label: 'Reconcile account balances' }, { id: ids.routineSteps[2], label: 'Prepare for upcoming bills' }],
+        startDate: d(-30), frequency: null, customEvery: null, customUnit: null, status: 'active', pausedUntil: null, reminderOffsets: null, sortOrder: 0, color: null,
+      },
+      {
+        ...demo, name: 'Sample payday routine', kind: 'payday', weekday: null, monthDay: null, incomeSourceId: ids.job,
+        steps: [{ id: createId(), label: 'Confirm income received' }, { id: createId(), label: 'Complete paycheck allocations' }, { id: createId(), label: 'Review funding priorities' }],
+        startDate: d(-30), frequency: null, customEvery: null, customUnit: null, status: 'active', pausedUntil: null, reminderOffsets: null, sortOrder: 1, color: null,
+      },
+    ],
+    routineRuns: [
+      { ...demo, routineId: ids.weeklyRoutine, scheduledDate: d(2), dueDate: d(2), done: [ids.routineSteps[0]], completedAt: null, skipped: false },
+    ],
+    calendarEvents: [
+      { ...demo, title: 'Sample: renew car registration', date: d(18), frequency: 'yearly', customEvery: null, customUnit: null, endDate: null, direction: 'none', amountCents: null, accountId: null, categoryId: null, color: null, reminderOffsets: [7, 1], inForecast: false, isTask: true },
+      { ...demo, title: 'Sample: tax refund (estimate)', date: d(27), frequency: 'once', customEvery: null, customUnit: null, endDate: null, direction: 'in', amountCents: 42_000, accountId: ids.checking, categoryId: null, color: null, reminderOffsets: null, inForecast: false, isTask: false, notes: 'Not counted in the cash-flow projection until it arrives.' },
     ],
     reminders: [
       { ...demo, title: 'Sample: review subscriptions', dueDate: d(1), frequency: 'monthly', isRequired: false, done: false },

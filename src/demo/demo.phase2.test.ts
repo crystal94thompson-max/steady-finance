@@ -27,10 +27,13 @@ it('demo data fills every dashboard section without shifting the entered balance
   expect(data.savingsChallenges).toHaveLength(1);
   expect(data.challengeEntries).toHaveLength(3);
   expect(data.savingsRules).toHaveLength(1);
+  expect(data.financialRoutines).toHaveLength(2);
+  expect(data.routineRuns).toHaveLength(1);
+  expect(data.calendarEvents).toHaveLength(2);
   const overview = computeOverview(data, monthKeyOf(today()));
   expect(overview.availableCash).toBe(184_250);
   expect(computeSafeToSpend(data, today()).status).not.toBe('empty');
   expect(spendingTrend(data, monthKeyOf(today())).filter((p) => p.amount > 0).length).toBeGreaterThanOrEqual(5);
   await disableDemoMode();
-  for (const table of ['transactions', 'billPayments', 'debtPayments', 'debtInstallments', 'debtStrategies', 'debtMilestones', 'goalContributions', 'goals', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules', 'accounts']) expect(await db.table(table).count()).toBe(0);
+  for (const table of ['transactions', 'billPayments', 'debtPayments', 'debtInstallments', 'debtStrategies', 'debtMilestones', 'goalContributions', 'goals', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules', 'financialRoutines', 'routineRuns', 'calendarEvents', 'accounts']) expect(await db.table(table).count()).toBe(0);
 });
