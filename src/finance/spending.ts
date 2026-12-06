@@ -297,9 +297,9 @@ export function budgetStatus(category: Category, input: BudgetInput, options: Bu
   const used = actual + pending;
   const isCurrent = today >= period.start && today <= period.end;
   const elapsed = isCurrent ? daysBetween(period.start, today) + 1 : periodDays(period);
-  const projected = isCurrent ? Math.round((used / elapsed) * periodDays(period)) : used;
+  const projected = Math.max(0, isCurrent ? Math.round((used / elapsed) * periodDays(period)) : used);
   const warnAtBps = category.warnAtBps ?? options.warnAtBps;
-  const usedFraction = budgeted > 0 ? used / budgeted : 0;
+  const usedFraction = budgeted > 0 ? Math.max(0, used) / budgeted : 0;
   const level: BudgetLevel = budgeted <= 0 ? (used > 0 && base > 0 ? 'over' : 'none') : used > budgeted ? 'over' : usedFraction * 10_000 >= warnAtBps ? 'warn' : 'ok';
   return {
     category, period, baseCents: base, rolloverCents: rollover, adjustmentsCents: adjustments, budgetedCents: budgeted, actualCents: actual, pendingCents: pending,
@@ -558,7 +558,7 @@ export interface RuleSuggestion {
 export function suggestRules(transactions: Transaction[], rules: CategoryRule[], dismissed: string[], minCount = 3): RuleSuggestion[] {
   const groups = new Map<string, Map<string, number>>();
   for (const t of transactions) {
-    if (t.archived || t.needsReview || t.kind !== 'expense' || !t.categoryId || t.splitGroupId) continue;
+    if (t.archived || t.needsReview || t.kind !== 'expense' || !t.categoryId || t.splitGroupId || t.linkedTable) continue;
     const key = normalizeMerchant(t.description);
     if (key.length < 3) continue;
     const g = groups.get(key) ?? new Map<string, number>();

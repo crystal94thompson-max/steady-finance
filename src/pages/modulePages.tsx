@@ -9,19 +9,7 @@ import { PaycheckBills } from './bills/PaycheckBills';
 
 export { BillsPage } from './bills/BillsPage';
 export { SubscriptionsPage } from './subscriptions/SubscriptionsPage';
-
-export function SpendingPage() {
-  return (
-    <ModulePage moduleId="spending">
-      <CollapsibleSection title="Transactions" storageId="spending-transactions">
-        <RecordManager table="transactions" emptyIcon="cart" emptyText="Record money in or out. Only the date, description and amount are needed." />
-      </CollapsibleSection>
-      <CollapsibleSection title="Categories" storageId="spending-categories" defaultOpen={false} optional>
-        <RecordManager table="categories" emptyIcon="list" emptyText="Categories group your spending, like Groceries or Transport. Add only the ones you find useful." />
-      </CollapsibleSection>
-    </ModulePage>
-  );
-}
+export { SpendingPage } from './spending/SpendingPage';
 
 export function PaycheckPage() {
   return (

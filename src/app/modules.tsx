@@ -43,9 +43,10 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'spending', path: '/spending', label: 'Spending', icon: 'cart', mobileTab: true, tables: ['transactions', 'categories'],
-    description: 'Money in and out, and the categories you group it into.',
-    planned: ['Two-tap quick entry', 'Category budgets with calm progress bars', 'Bank CSV import with saved column mapping', 'Weekly spending check-in'],
+    id: 'spending', path: '/spending', label: 'Spending', icon: 'cart', mobileTab: true,
+    tables: ['transactions', 'categories', 'budgetAdjustments', 'categoryRules', 'purchaseIdeas', 'spendingChallenges'],
+    description: 'Everyday spending, category budgets and a gentle weekly review. One shared ledger: transfers and card repayments are never counted as purchases.',
+    planned: [],
   },
   {
     id: 'paycheck', path: '/paycheck', label: 'Paycheck Planner', icon: 'paycheck', tables: ['incomeSources', 'paycheckPlans'],

@@ -50,19 +50,24 @@ interface BaseInputProps {
   className?: string;
 }
 
-export function TextInput({ value, onChange, placeholder, type = 'text', autoComplete, inputMode, ...shell }: BaseInputProps & {
+export function TextInput({ value, onChange, placeholder, type = 'text', autoComplete, inputMode, list, onBlur, ...shell }: BaseInputProps & {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   type?: 'text' | 'password' | 'search' | 'email' | 'url';
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'decimal';
+  /** Id of a <datalist> with suggestions. */
+  list?: string;
+  onBlur?: () => void;
 }) {
   return (
     <Field {...shell}>
       {({ inputId, describedBy }) => (
         <input
           id={inputId}
+          list={list}
+          onBlur={onBlur}
           name={shell.name}
           className="input"
           type={type}

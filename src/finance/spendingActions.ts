@@ -484,7 +484,7 @@ export async function moveBudget(input: { fromCategoryId?: string | null; toCate
 
 // ---------------------------------------------------------------- purchases to think about
 
-export async function savePurchaseIdea(input: Partial<PurchaseIdea> & { item: string; priceCents: Cents | null; waitHours: number }, id?: string): Promise<PurchaseIdea> {
+export async function savePurchaseIdea(input: Omit<Partial<PurchaseIdea>, 'priceCents'> & { item: string; priceCents: Cents | null; waitHours: number }, id?: string): Promise<PurchaseIdea> {
   if (!input.item.trim()) throw new Error('What are you thinking of buying?');
   if (input.priceCents === null || input.priceCents < 0) throw new Error('Enter the price, like 49.99.');
   if (!Number.isFinite(input.waitHours) || input.waitHours < 0) throw new Error('Choose a waiting period.');
