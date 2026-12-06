@@ -5,24 +5,11 @@ import type { Column } from '../components/DataTable';
 import type { AnyRecord, Debt, Goal } from '../db/types';
 import { monthlyInterest, progress } from '../lib/calculations';
 import { ModulePage } from './ModulePlaceholder';
-import { PaycheckBills } from './bills/PaycheckBills';
 
 export { BillsPage } from './bills/BillsPage';
 export { SubscriptionsPage } from './subscriptions/SubscriptionsPage';
 export { SpendingPage } from './spending/SpendingPage';
-
-export function PaycheckPage() {
-  return (
-    <ModulePage moduleId="paycheck">
-      <CollapsibleSection title="Income" storageId="paycheck-income">
-        <RecordManager table="incomeSources" emptyIcon="paycheck" emptyText="Add where your money comes from and when it arrives. This will power the paycheck plan." />
-      </CollapsibleSection>
-      <CollapsibleSection title="Bills by paycheck" storageId="paycheck-bills">
-        <PaycheckBills />
-      </CollapsibleSection>
-    </ModulePage>
-  );
-}
+export { PaycheckPage } from './paycheck/PaycheckPage';
 
 export function DebtPage() {
   const interestColumn: Column<AnyRecord> = {

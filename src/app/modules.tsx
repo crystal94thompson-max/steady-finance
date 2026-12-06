@@ -49,9 +49,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'paycheck', path: '/paycheck', label: 'Paycheck Planner', icon: 'paycheck', tables: ['incomeSources', 'paycheckPlans'],
-    description: 'Give every paycheck a plan before it arrives.',
-    planned: ['Step-by-step plan for each paycheck', 'Amounts set aside for goals and debts', 'A checklist to follow on payday'],
+    id: 'paycheck', path: '/paycheck', label: 'Paycheck Planner', icon: 'paycheck', tables: ['incomeSources', 'paychecks', 'paycheckAllocations', 'envelopes', 'allocationAdjustments', 'allocationTemplates'],
+    description: 'Give every dollar of each paycheck a job: bills first, then essentials, savings and the rest.',
+    planned: [],
   },
   {
     id: 'debt', path: '/debt', label: 'Debt Management', icon: 'scale', tables: ['debts', 'debtPayments'],

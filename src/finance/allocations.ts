@@ -562,7 +562,9 @@ export function applyTemplate(template: Pick<AllocationTemplate, 'lines'>, data:
   const out: SuggestionLine[] = [];
   const used = new Set<string>();
   for (const t of template.lines) {
-    const matches = needs.filter((n) => n.targetType === t.targetType && (n.targetId ?? null) === (t.targetId ?? null) && !used.has(n.id));
+    // A line for a whole group ("Bills due: what is needed") takes every item in that group.
+    const wholeGroup = t.mode === 'need' && t.targetType === 'none' && !t.targetId;
+    const matches = needs.filter((n) => !used.has(n.id) && (wholeGroup ? n.group === t.group : n.targetType === t.targetType && (n.targetId ?? null) === (t.targetId ?? null)));
     const must = MUST_FUND.has(t.group);
     const base: Omit<SuggestionLine, 'amountCents' | 'needCents'> = {
       id: `tpl:${t.id}`, group: t.group, targetType: t.targetType, targetId: t.targetId, dueKey: null, dueDate: null, label: t.label, must, reduced: false, reason: 'From the template',

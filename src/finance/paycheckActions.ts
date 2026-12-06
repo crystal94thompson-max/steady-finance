@@ -376,3 +376,64 @@ export function allocatedByGroup(allocations: PaycheckAllocation[]): Partial<Rec
 }
 
 export { findPaycheck };
+
+// ---------------------------------------------------------------- envelope records
+
+export type EnvelopeInput = Pick<Envelope, 'name' | 'purpose' | 'essential' | 'targetCents' | 'targetPer' | 'categoryIds'> & Partial<Pick<Envelope, 'debtId' | 'accountId' | 'color' | 'startDate' | 'notes'>>;
+
+/** Create or change an envelope. An envelope holds no balance of its own: only reservations. */
+export async function saveEnvelope(input: EnvelopeInput & { id?: string }, today: ISODate): Promise<{ envelope: Envelope; undo: UndoInfo }> {
+  if (!input.name.trim()) throw new Error('Give the envelope a name.');
+  if (input.targetCents != null && (!Number.isInteger(input.targetCents) || input.targetCents < 0)) throw new Error('Enter the target as an amount, or leave it blank.');
+  return tx(async (created, previous) => {
+    const others = (await db.envelopes.toArray()).filter((e) => !e.archived && e.id !== input.id);
+    if (others.some((e) => e.name.trim().toLowerCase() === input.name.trim().toLowerCase())) throw new Error(`There is already an envelope called ${input.name.trim()}.`);
+    const taken = input.categoryIds.filter((c) => others.some((e) => e.categoryIds.includes(c)));
+    if (taken.length) throw new Error('A category can belong to one envelope only. Untick the ones another envelope already uses.');
+    const fields = {
+      name: input.name.trim(), purpose: input.purpose, essential: input.essential, targetCents: input.targetCents, targetPer: input.targetPer, categoryIds: input.categoryIds,
+      debtId: input.purpose === 'extra_debt' ? input.debtId ?? null : null, accountId: input.accountId ?? null, color: input.color ?? null, notes: input.notes ?? '',
+    };
+    const existing = input.id ? await db.envelopes.get(input.id) : undefined;
+    const envelope = existing
+      ? await change<Envelope>('envelopes', existing, { ...fields, startDate: input.startDate || existing.startDate }, previous)
+      : await insert<Envelope>('envelopes', { ...fields, sortOrder: await nextEnvelopeOrder(), startDate: input.startDate || today }, created);
+    await logActivity({ action: existing ? 'update' : 'create', table: 'envelopes', recordId: envelope.id, label: `${existing ? 'Changed' : 'Added'} envelope: ${envelope.name}` });
+    return { envelope, undo: { label: existing ? 'Undid the envelope change' : 'Removed the new envelope', created, previous } };
+  });
+}
+
+/** Put an envelope away. It must be empty first, so no reserved money is lost track of. */
+export async function archiveEnvelope(id: string, today: ISODate): Promise<UndoInfo> {
+  const data = await loadFinanceData();
+  const status = envelopeStatuses(data, today).find((s) => s.envelope.id === id);
+  if (!status) throw new Error('That envelope could not be found.');
+  if (status.remainingCents > 0) throw new Error(`${status.envelope.name} still holds ${(status.remainingCents / 100).toFixed(2)}. Move it to another envelope first.`);
+  return tx(async (created, previous) => {
+    const envelope = (await db.envelopes.get(id))!;
+    await change<Envelope>('envelopes', envelope, { archived: 1, archivedAt: new Date().toISOString() } as Partial<Envelope>, previous);
+    // Plans on paychecks that have not arrived would otherwise point at nothing.
+    const transactions = await db.transactions.toArray();
+    for (const a of (await db.paycheckAllocations.toArray()).filter((x) => !x.archived && x.targetType === 'envelope' && x.targetId === id)) {
+      const paycheck = await db.paychecks.get(a.paycheckId);
+      if (paycheck && !paycheckTransaction({ transactions }, paycheck, paycheck.incomeSourceId, paycheck.expectedDate)) {
+        previous.push({ table: 'paycheckAllocations', record: { ...a } });
+        await db.paycheckAllocations.delete(a.id);
+      }
+    }
+    await logActivity({ action: 'archive', table: 'envelopes', recordId: id, label: `Put away envelope: ${envelope.name}` });
+    return { label: 'Brought the envelope back', created, previous };
+  });
+}
+
+/** Put a template away. Income that used it as its default stops using it. */
+export async function archiveTemplate(id: string): Promise<UndoInfo> {
+  return tx(async (created, previous) => {
+    const template = await db.allocationTemplates.get(id);
+    if (!template) throw new Error('That template could not be found.');
+    await change<AllocationTemplate>('allocationTemplates', template, { archived: 1, archivedAt: new Date().toISOString() } as Partial<AllocationTemplate>, previous);
+    for (const s of (await db.incomeSources.toArray()).filter((x) => x.templateId === id)) await change<IncomeSource>('incomeSources', s, { templateId: null }, previous);
+    await logActivity({ action: 'archive', table: 'allocationTemplates', recordId: id, label: `Put away template: ${template.name}` });
+    return { label: 'Brought the template back', created, previous };
+  });
+}
