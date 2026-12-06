@@ -21,13 +21,15 @@ interface RecordManagerProps {
   extraColumns?: Column<AnyRecord>[];
   emptyIcon?: IconName;
   emptyText?: ReactNode;
+  /** Save through a module's own action instead of writing the record directly. */
+  onSubmit?: (values: Record<string, unknown>, record: AnyRecord | null | undefined) => Promise<AnyRecord>;
 }
 
 /**
  * Complete list + add/edit/archive/delete for any record table, generated from its entity definition.
  * Module pages can use it as-is or wrap it with specialised views.
  */
-export function RecordManager({ table, extraColumns = [], emptyIcon = 'sparkle', emptyText }: RecordManagerProps) {
+export function RecordManager({ table, extraColumns = [], emptyIcon = 'sparkle', emptyText, onSubmit }: RecordManagerProps) {
   const entity = getEntity(table);
   const rows = useRecords(table) as AnyRecord[] | undefined;
   const { date } = useSettings();
@@ -194,8 +196,8 @@ export function RecordManager({ table, extraColumns = [], emptyIcon = 'sparkle',
         }
       />
 
-      <RecordFormModal entity={entity} open={adding} onClose={() => setAdding(false)} />
-      <RecordFormModal entity={entity} record={editing} open={Boolean(editing)} onClose={() => setEditing(null)} />
+      <RecordFormModal entity={entity} open={adding} onClose={() => setAdding(false)} onSubmit={onSubmit} />
+      <RecordFormModal entity={entity} record={editing} open={Boolean(editing)} onClose={() => setEditing(null)} onSubmit={onSubmit} />
 
       <ConfirmDialog
         open={Boolean(deleting)}

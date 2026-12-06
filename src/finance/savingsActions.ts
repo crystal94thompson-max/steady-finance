@@ -419,7 +419,7 @@ export async function setChallengeStatus(id: string, status: SavingsChallenge['s
  * the challenge's goal too. Choosing an envelope on screen never records anything; only this does.
  */
 export async function completeChallengeSlot(input: {
-  challengeId: string; slot: number | null; date: ISODate; amountCents?: Cents | null; record: boolean; method?: GoalEntryMethod; accountId?: string | null; transactionIds?: string[]; allowDuplicate?: boolean;
+  challengeId: string; slot: number | null; date: ISODate; amountCents?: Cents | null; record: boolean; method?: GoalEntryMethod; accountId?: string | null; transactionIds?: string[];
 }): Promise<UndoInfo & { entry: ChallengeEntry; finished: boolean; milestones: GoalMilestone[] }> {
   return tx(async (created, previous) => {
     const ch = await db.savingsChallenges.get(input.challengeId);
@@ -440,7 +440,8 @@ export async function completeChallengeSlot(input: {
     let saved = entry;
     if (input.record && ch.goalId) {
       const { entry: contribution } = await applyGoalEntry({
-        goalId: ch.goalId, kind: 'challenge', date: input.date, amountCents: amount, method: input.method, accountId: input.accountId, challengeId: ch.id, challengeEntryId: entry.id, allowDuplicate: input.allowDuplicate,
+        // Each envelope can only be done once (checked above), so equal amounts on one day are not duplicates.
+        goalId: ch.goalId, kind: 'challenge', date: input.date, amountCents: amount, method: input.method, accountId: input.accountId, challengeId: ch.id, challengeEntryId: entry.id, allowDuplicate: true,
       }, created, previous);
       saved = { ...entry, contributionId: contribution.id };
       await db.challengeEntries.put(saved);

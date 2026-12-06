@@ -47,6 +47,7 @@ describe('app', () => {
     window.location.hash = '#/savings';
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'Savings & Goals' });
+    await user.click(await screen.findByRole('button', { name: /All goals as a table/ }));
 
     // Add
     await user.click(await screen.findByRole('button', { name: 'Add your first goal' }));
@@ -94,6 +95,7 @@ describe('app', () => {
     await repo('goals').create({ name: 'Beta laptop', targetCents: 100, savedCents: 0, goalType: 'other', priority: 'medium' } as never);
     window.location.hash = '#/savings';
     render(<App />);
+    await user.click(await screen.findByRole('button', { name: /All goals as a table/ }));
     await screen.findByRole('cell', { name: /Alpha trip/ });
     await user.type(screen.getByRole('searchbox', { name: 'Search goals' }), 'beta');
     await waitFor(() => expect(screen.queryByRole('cell', { name: /Alpha trip/ })).not.toBeInTheDocument());

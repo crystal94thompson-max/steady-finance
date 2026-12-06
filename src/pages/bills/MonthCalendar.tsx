@@ -9,7 +9,7 @@ export interface CalendarEntry {
   label: string;
   /** Short note such as "Paid" or "Payday". */
   note?: string;
-  kind: 'bill' | 'subscription' | 'debt' | 'payday' | 'reminder' | 'trial' | 'deadline';
+  kind: 'bill' | 'subscription' | 'debt' | 'payday' | 'reminder' | 'trial' | 'deadline' | 'savings';
   done?: boolean;
   onOpen?: () => void;
 }
