@@ -177,6 +177,24 @@ export interface AppSettings {
   bills: BillsPrefs;
   subscriptions: SubscriptionsPrefs;
   spending: SpendingPrefs;
+  paycheck: PaycheckPrefs;
+}
+
+export type PaycheckView = 'paychecks' | 'envelopes' | 'funding' | 'forecast' | 'templates' | 'simulator' | 'income';
+export type ForecastRange = 'next' | '30' | '90' | 'custom';
+
+export interface PaycheckPrefs {
+  view: PaycheckView;
+  /** Order money is suggested in. Bills and debt payments that are due are always suggested in full. */
+  priorityOrder: Array<'bills' | 'debts' | 'essentials' | 'savings' | 'discretionary' | 'extra_debt' | 'buffer'>;
+  /** Paychecks to look ahead when splitting bills that are due later. */
+  splitLookaheadDays: number;
+  forecastRange: ForecastRange;
+  forecastDays: number;
+  /** A gentle payday note on the dashboard. Off by default. */
+  remindPayday: boolean;
+  /** Payday routine shows one step at a time. */
+  focusMode: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -216,6 +234,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     filters: { search: '', categoryId: '', accountId: '', status: '', necessity: '', planned: '', tag: '', range: 'this-month', showAll: false },
     warnAtBps: 8000, waitOptions: [24, 48, 168, 720], defaultWaitHours: 48, showWaitList: true, showChallenges: true,
     remindToLog: false, remindWeeklyReview: false, notifyBudgets: false, weeklyReview: { week: '', done: [] }, dismissedRules: [],
+  },
+  paycheck: {
+    view: 'paychecks', priorityOrder: ['bills', 'debts', 'essentials', 'savings', 'discretionary', 'extra_debt', 'buffer'],
+    splitLookaheadDays: 45, forecastRange: '30', forecastDays: 60, remindPayday: false, focusMode: true,
   },
   routines: {
     weekly: {

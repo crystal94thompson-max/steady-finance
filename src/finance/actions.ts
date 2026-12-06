@@ -2,6 +2,7 @@ import { logActivity } from '../db/activity';
 import { db } from '../db/database';
 import { ENTITIES } from '../db/entities';
 import { buildRecord, repo } from '../db/repository';
+import { incomeSchedule } from './income';
 import type { Account, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, LinkedTable, Transaction } from '../db/types';
 import { validateRecord } from '../db/validation';
 import { addDays, addMonths, type ISODate } from '../lib/dates';
@@ -31,7 +32,7 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'activity'];
+const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'paychecks', 'paycheckAllocations', 'envelopes', 'allocationAdjustments', 'allocationTemplates', 'activity'];
 
 export function actionTables() {
   return ACTION_TABLES.map((t) => db.table(t));
@@ -105,7 +106,8 @@ export async function logPaycheck(input: { incomeSourceId?: string | null; sched
         linkedTable: 'incomeSources', linkedId: source.id, linkedDate: scheduled,
       }), created);
       if (scheduled === source.nextPayDate) {
-        await change<IncomeSource>('incomeSources', source, { nextPayDate: nextOccurrence(source.nextPayDate, source.frequency, addDays(source.nextPayDate, 1)) ?? source.nextPayDate }, previous);
+        const schedule = incomeSchedule(source);
+        if (schedule) await change<IncomeSource>('incomeSources', source, { nextPayDate: nextOccurrence(source.nextPayDate, schedule, addDays(source.nextPayDate, 1)) ?? source.nextPayDate }, previous);
       }
     } else {
       if (!input.allowDuplicate && (await findDuplicateTransaction({ date: input.date, amountCents: input.amountCents, kind: 'income', description, accountId: input.accountId ?? null }))) {

@@ -93,6 +93,20 @@ export const NECESSITY_OPTIONS = opts({ essential: 'Essential', discretionary: '
 export const PLANNED_OPTIONS = opts({ planned: 'Planned', unplanned: 'Unplanned' });
 export const CATEGORY_COLOR_OPTIONS = opts({ blue: 'Blue', green: 'Green', purple: 'Purple', ochre: 'Ochre', blush: 'Blush', sage: 'Sage', slate: 'Slate', charcoal: 'Charcoal' });
 export const PRIORITY_OPTIONS = opts({ high: 'High', medium: 'Medium', low: 'Low' });
+export const INCOME_TYPE_OPTIONS = opts({
+  employment: 'Regular job', military: 'Military pay', bonus: 'Bonus', additional: 'Additional job', household: 'Household contribution', reimbursement: 'Reimbursement', other: 'Other income',
+});
+/** Pay schedules: everything except "custom" uses its own wording; irregular income is a separate switch. */
+export const INCOME_FREQUENCY_OPTIONS = ALL_FREQUENCY_OPTIONS;
+export const ALLOCATION_GROUP_OPTIONS = opts({
+  bills: 'Bills', debts: 'Debt payments', essentials: 'Essential living costs', savings: 'Savings and goals', discretionary: 'Personal and flexible spending',
+  extra_debt: 'Extra debt repayment', buffer: 'Financial buffer', other: 'Other',
+});
+export const ENVELOPE_PURPOSE_OPTIONS = opts({
+  groceries: 'Groceries', transportation: 'Transportation', household: 'Household', personal: 'Personal spending', buffer: 'Financial buffer',
+  extra_debt: 'Extra debt repayment', sinking: 'Sinking fund', other: 'Other',
+});
+export const ENVELOPE_TARGET_OPTIONS = opts({ paycheck: 'Each paycheck', month: 'Each month', total: 'A total to build up' });
 
 const notesField: FieldDef = { key: 'notes', label: 'Notes', type: 'textarea', searchable: true };
 
@@ -452,9 +466,14 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     defaultSort: { field: 'nextPayDate', direction: 'asc' },
     fields: [
       { key: 'name', label: 'Income name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Main job' },
-      { key: 'amountCents', label: 'Take-home amount', shortLabel: 'Amount', type: 'money', required: true, column: true, min: 0, help: 'The amount that lands in your account.' },
-      { key: 'frequency', label: 'How often', type: 'select', required: true, options: FREQUENCY_OPTIONS, defaultValue: 'biweekly', column: true, filterable: true },
-      { key: 'nextPayDate', label: 'Next payday', type: 'date', required: true, column: true },
+      { key: 'incomeType', label: 'Kind of income', shortLabel: 'Kind', type: 'select', options: INCOME_TYPE_OPTIONS, defaultValue: 'employment', primary: true, column: true, filterable: true },
+      { key: 'amountCents', label: 'Take-home amount', shortLabel: 'Amount', type: 'money', required: true, column: true, min: 0, help: 'The amount that lands in your account. For irregular income, a typical amount (or 0).' },
+      { key: 'irregular', label: 'No fixed schedule', type: 'boolean', defaultValue: false, primary: true, help: 'Turn on for irregular income. You add each expected payment yourself; nothing is assumed.' },
+      { key: 'frequency', label: 'How often', type: 'select', required: true, options: INCOME_FREQUENCY_OPTIONS, defaultValue: 'biweekly', column: true, filterable: true, when: (v) => !v.irregular },
+      { key: 'customEvery', label: 'Repeats every', type: 'integer', min: 1, max: 365, primary: true, when: (v) => !v.irregular && v.frequency === 'custom' },
+      { key: 'customUnit', label: 'Unit', type: 'select', options: opts({ days: 'Days', weeks: 'Weeks', months: 'Months' }), defaultValue: 'weeks', primary: true, when: (v) => !v.irregular && v.frequency === 'custom' },
+      { key: 'nextPayDate', label: 'Next payday', type: 'date', required: true, column: true, when: (v) => !v.irregular },
+      { key: 'templateId', label: 'Allocation template', type: 'reference', ref: 'allocationTemplates', help: 'Suggested each payday. You can change it every time.' },
       { key: 'isVariableAmount', label: 'Amount changes each time', type: 'boolean', defaultValue: false },
       { key: 'accountId', label: 'Deposited to account', type: 'reference', ref: 'accounts', filterable: true },
       notesField,
@@ -595,6 +614,95 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'subcategoryId', label: 'Subcategory', type: 'reference', ref: 'categories' },
       { key: 'necessity', label: 'Essential or discretionary', type: 'select', options: NECESSITY_OPTIONS },
       { key: 'enabled', label: 'On', type: 'boolean', defaultValue: true, column: true },
+    ],
+  },
+  paychecks: {
+    table: 'paychecks',
+    singular: 'paycheck',
+    plural: 'paychecks',
+    titleField: 'expectedDate',
+    defaultSort: { field: 'expectedDate', direction: 'desc' },
+    fields: [
+      { key: 'incomeSourceId', label: 'Income', type: 'reference', ref: 'incomeSources', column: true, filterable: true },
+      { key: 'name', label: 'Name (one-off income)', type: 'text', searchable: true, when: (v) => !v.incomeSourceId },
+      { key: 'expectedDate', label: 'Expected date', type: 'date', required: true, column: true },
+      { key: 'expectedCents', label: 'Expected amount', type: 'money', min: 0, column: true, help: 'Blank = the usual amount for this income.' },
+      { key: 'actualDate', label: 'Date received', type: 'date', column: true, hidden: true },
+      { key: 'actualCents', label: 'Amount received', type: 'money', min: 0, column: true, hidden: true },
+      { key: 'accountId', label: 'Deposited to', type: 'reference', ref: 'accounts' },
+      { key: 'transactionId', label: 'Income entry', type: 'text', hidden: true },
+      { key: 'finalizedAt', label: 'Finished', type: 'text', hidden: true },
+      { key: 'reconciledAt', label: 'Reconciled', type: 'text', hidden: true },
+      { key: 'routine', label: 'Routine progress', type: 'text', hidden: true },
+      { key: 'skipped', label: 'Did not come', type: 'boolean', defaultValue: false },
+      notesField,
+    ],
+  },
+  paycheckAllocations: {
+    table: 'paycheckAllocations',
+    singular: 'allocation',
+    plural: 'allocations',
+    titleField: 'label',
+    defaultSort: { field: 'dueDate', direction: 'asc' },
+    fields: [
+      { key: 'paycheckId', label: 'Paycheck', type: 'reference', ref: 'paychecks', required: true, column: true },
+      { key: 'label', label: 'For', type: 'text', required: true, column: true, searchable: true },
+      { key: 'group', label: 'Group', type: 'select', options: ALLOCATION_GROUP_OPTIONS, defaultValue: 'other', column: true, filterable: true },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, min: 0, column: true },
+      { key: 'targetType', label: 'Kind', type: 'text', hidden: true },
+      { key: 'targetId', label: 'Target', type: 'text', hidden: true },
+      { key: 'dueKey', label: 'Due date key', type: 'text', hidden: true },
+      { key: 'dueDate', label: 'Due', type: 'date', column: true },
+      { key: 'source', label: 'How it was made', type: 'text', hidden: true },
+      { key: 'settledAt', label: 'Done', type: 'text', hidden: true },
+    ],
+  },
+  envelopes: {
+    table: 'envelopes',
+    singular: 'envelope',
+    plural: 'envelopes',
+    titleField: 'name',
+    defaultSort: { field: 'sortOrder', direction: 'asc' },
+    fields: [
+      { key: 'name', label: 'Envelope name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Groceries' },
+      { key: 'purpose', label: 'What it is for', type: 'select', options: ENVELOPE_PURPOSE_OPTIONS, defaultValue: 'other', primary: true, column: true, filterable: true },
+      { key: 'essential', label: 'Essential', type: 'boolean', defaultValue: false, primary: true, help: 'Essential envelopes are funded before flexible spending.' },
+      { key: 'targetCents', label: 'Target', type: 'money', min: 0, primary: true, column: true, help: 'Optional.' },
+      { key: 'targetPer', label: 'Target is for', type: 'select', options: ENVELOPE_TARGET_OPTIONS, defaultValue: 'month', primary: true },
+      { key: 'categoryIds', label: 'Spending categories', type: 'text', hidden: true },
+      { key: 'debtId', label: 'Debt it pays down', type: 'reference', ref: 'debts', when: (v) => v.purpose === 'extra_debt', help: 'Extra payments to this debt come out of the envelope.' },
+      { key: 'accountId', label: 'Kept in account', type: 'reference', ref: 'accounts', help: 'For your information only. No balance or entry is created.' },
+      { key: 'color', label: 'Colour', type: 'select', options: CATEGORY_COLOR_OPTIONS },
+      { key: 'sortOrder', label: 'Order', type: 'integer', hidden: true },
+      { key: 'startDate', label: 'Counts spending from', type: 'date', blankIsToday: true, help: 'Spending in its categories from this date on comes out of the envelope.' },
+      notesField,
+    ],
+  },
+  allocationAdjustments: {
+    table: 'allocationAdjustments',
+    singular: 'envelope move',
+    plural: 'envelope moves',
+    titleField: 'reason',
+    defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'fromEnvelopeId', label: 'From envelope', type: 'reference', ref: 'envelopes', required: true, column: true },
+      { key: 'toEnvelopeId', label: 'To envelope', type: 'reference', ref: 'envelopes', required: true, column: true },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, min: 0, column: true },
+      { key: 'reason', label: 'Reason', type: 'text', searchable: true },
+    ],
+  },
+  allocationTemplates: {
+    table: 'allocationTemplates',
+    singular: 'allocation template',
+    plural: 'allocation templates',
+    titleField: 'name',
+    defaultSort: { field: 'name', direction: 'asc' },
+    fields: [
+      { key: 'name', label: 'Template name', type: 'text', required: true, column: true, searchable: true },
+      { key: 'incomeSourceId', label: 'For income', type: 'reference', ref: 'incomeSources', column: true },
+      { key: 'lines', label: 'Lines', type: 'text', hidden: true },
+      notesField,
     ],
   },
 };

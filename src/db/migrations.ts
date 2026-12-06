@@ -138,3 +138,34 @@ export async function migrateSpendingV6(tx: DexieTransaction): Promise<void> {
     order += 1;
   });
 }
+
+/**
+ * Version 7: income sources get a type; plans from the old paycheck-plan table become paycheck
+ * records with their allocations (as reservations). The old table is left as it was.
+ */
+export async function migratePaycheckV7(tx: DexieTransaction): Promise<void> {
+  await tx.table('incomeSources').toCollection().modify((s: Record<string, unknown>) => {
+    if (!s.incomeType) s.incomeType = 'employment';
+    if (s.irregular === undefined) s.irregular = false;
+  });
+  const plans = (await tx.table('paycheckPlans').toArray()) as Array<Record<string, unknown>>;
+  for (const plan of plans) {
+    const now = new Date().toISOString();
+    const base = { createdAt: now, updatedAt: now, archived: plan.archived ?? 0, archivedAt: plan.archivedAt ?? null, isDemo: plan.isDemo ?? 0, notes: '' };
+    const paycheckId = `pc-${String(plan.id)}`;
+    await tx.table('paychecks').put({
+      ...base, id: paycheckId, incomeSourceId: plan.incomeSourceId ?? null, expectedDate: plan.payDate, expectedCents: plan.amountCents ?? null,
+      finalizedAt: plan.status === 'done' ? now : null, notes: String(plan.notes ?? ''),
+    });
+    const allocations = Array.isArray(plan.allocations) ? (plan.allocations as Array<Record<string, unknown>>) : [];
+    for (const a of allocations) {
+      const target = a.target as { table?: string; id?: string } | null | undefined;
+      const targetType = target?.table === 'bills' ? 'bill' : target?.table === 'debts' ? 'debt' : target?.table === 'goals' ? 'goal' : 'none';
+      const group = targetType === 'bill' ? 'bills' : targetType === 'debt' ? 'debts' : targetType === 'goal' ? 'savings' : 'other';
+      await tx.table('paycheckAllocations').put({
+        ...base, id: `pa-${String(plan.id)}-${String(a.id)}`, paycheckId, group, targetType, targetId: target?.id ?? null, dueKey: null, dueDate: null,
+        label: String(a.label ?? 'Allocation'), amountCents: Number(a.amountCents) || 0, source: 'manual', settledAt: a.done ? now : null,
+      });
+    }
+  }
+}

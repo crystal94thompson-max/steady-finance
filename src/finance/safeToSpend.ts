@@ -1,6 +1,6 @@
 import { addDays, daysBetween, daysInMonth, fromISODate, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
-import { nextOccurrence } from '../lib/recurrence';
+import { nextScheduledPayday } from './income';
 import { billFunding } from './billFunding';
 import { coveredKeys, openBillsThrough } from './recurring';
 import { chargeAmount, chargeDates, isCharging } from './subscriptions';
@@ -8,11 +8,12 @@ import { active, type FinanceData } from './data';
 import { balanceAgeDays, currentBalance, hasKnownBalance, isBalanceStale, isLiability, isSpendable, pendingOutflow } from './ledger';
 import { inMonth, monthKeyOf } from './period';
 import { budgetStatus, hasBudget } from './spending';
+import { allocationStates, envelopeStatuses } from './allocations';
 
 export type SafeToSpendStatus = 'complete' | 'estimate' | 'incomplete' | 'empty';
 
 export interface SafeLine {
-  key: 'cash' | 'pending' | 'bills' | 'reserved' | 'debts' | 'savings' | 'subscriptions' | 'essentials';
+  key: 'cash' | 'pending' | 'bills' | 'reserved' | 'debts' | 'savings' | 'subscriptions' | 'essentials' | 'envelopes';
   label: string;
   /** Positive amounts add, negative amounts are set aside. */
   amount: Cents;
@@ -54,9 +55,17 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
 
   // Horizon: until the day before the next payday (or the end of the month if no payday is set).
   const tomorrow = addDays(today, 1);
+  // Future income is never counted as money you have; it only sets how far ahead to look.
   const paydays = active(data.incomeSources)
-    .map((s) => ({ s, date: nextOccurrence(s.nextPayDate, s.frequency, tomorrow) }))
-    .filter((p): p is { s: (typeof p)['s']; date: string } => Boolean(p.date))
+    .map((s) => {
+      const scheduled = nextScheduledPayday(s, tomorrow);
+      const expected = (data.paychecks ?? []).filter((p) => !p.archived && !p.skipped && p.incomeSourceId === s.id && p.expectedDate >= tomorrow).map((p) => p.expectedDate).sort()[0] ?? null;
+      const date = [scheduled, expected].filter((d): d is string => Boolean(d)).sort()[0] ?? null;
+      const stored = date ? (data.paychecks ?? []).find((p) => !p.archived && p.incomeSourceId === s.id && p.expectedDate === date) : undefined;
+      if (stored?.skipped) return { s, date: null, amount: 0 };
+      return { s, date, amount: stored?.expectedCents ?? s.amountCents };
+    })
+    .filter((p): p is { s: (typeof p)['s']; date: string; amount: number } => Boolean(p.date))
     .sort((a, b) => a.date.localeCompare(b.date));
   const next = paydays[0];
   const monthEnd = `${monthKeyOf(today)}-${String(daysInMonth(fromISODate(today).getFullYear(), fromISODate(today).getMonth())).padStart(2, '0')}`;
@@ -90,6 +99,15 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
   const reservedItems: SafeLine['items'] = billFunding(data, today)
     .filter((f) => f.item.date > until && f.reservedCents > 0 && paidFromCash(f.item.accountId))
     .map((f) => ({ label: f.item.title, amount: -f.reservedCents, date: f.item.date }));
+  // Paycheck allocations for later debt payments and subscriptions (bills are counted just above),
+  // and other set-aside money. Plans on paychecks that have not arrived are not money yet, so they are left out.
+  const states = allocationStates(data, today);
+  for (const st of states.values()) {
+    const a = st.allocation;
+    if (st.reservedCents <= 0) continue;
+    if ((a.targetType === 'debt' || a.targetType === 'subscription') && a.dueDate && a.dueDate > until) reservedItems.push({ label: a.label, amount: -st.reservedCents, date: a.dueDate });
+    if (a.targetType === 'none') reservedItems.push({ label: a.label, amount: -st.reservedCents });
+  }
 
   // 4. Scheduled debt payments by the horizon (a debt that a bill stands for is counted with the bills).
   const covered = coveredKeys(data.bills);
@@ -111,6 +129,15 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
     const remaining = Math.max(0, goal.monthlyContributionCents - contributed);
     if (remaining > 0) savingsItems.push({ label: goal.name, amount: -remaining });
   }
+  // Money set aside from paychecks for a goal and not moved yet. The larger of that and the
+  // monthly plan is kept back, never both.
+  for (const goal of active(data.goals)) {
+    const held = sumCents([...states.values()].filter((st) => st.allocation.targetType === 'goal' && st.allocation.targetId === goal.id).map((st) => st.reservedCents));
+    if (held <= 0) continue;
+    const item = savingsItems.find((i) => i.label === goal.name);
+    if (!item) savingsItems.push({ label: goal.name, amount: -held });
+    else if (held > -item.amount) item.amount = -held;
+  }
 
   // 6. Subscriptions renewing by the horizon, charged to cash.
   const subItems: SafeLine['items'] = [];
@@ -125,7 +152,12 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
   const essentialItems: SafeLine['items'] = [];
   // Each essential budget is looked at in its own period (week, paycheck, month…). Spending that is
   // already counted above (bill and subscription payments) is in `spent`, so nothing is reserved twice.
-  for (const category of active(data.categories).filter((c) => c.isEssential && !c.parentId && hasBudget(c))) {
+  // Envelopes: money given to them from paychecks that arrived, less what was spent from them.
+  const envelopes = envelopeStatuses(data, today, states);
+  const envelopeItems: SafeLine['items'] = envelopes.filter((e) => e.remainingCents > 0).map((e) => ({ label: e.envelope.name, amount: -e.remainingCents }));
+  // A budget category with an envelope is covered by the envelope.
+  const inEnvelope = new Set(envelopes.flatMap((e) => e.envelope.categoryIds ?? []));
+  for (const category of active(data.categories).filter((c) => c.isEssential && !c.parentId && hasBudget(c) && !inEnvelope.has(c.id))) {
     const status = budgetStatus(category, data, { today, weekStartsOn: options.weekStartsOn ?? 0, warnAtBps: 8000 });
     const remaining = Math.max(0, status.remainingCents);
     const periodLeft = daysBetween(today, status.period.end) + 1;
@@ -143,6 +175,7 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
     line('savings', 'Savings still to set aside this month', savingsItems),
     line('subscriptions', 'Subscriptions renewing before then', subItems),
     line('essentials', 'Essential spending still needed', essentialItems),
+    line('envelopes', 'Set aside in envelopes', envelopeItems),
   ];
   const amount = sumCents(lines.map((l) => l.amount));
 
@@ -159,6 +192,6 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
     lines,
     missing,
     warnings: [...new Set(warnings)],
-    projected: next ? { date: next.date, amount: next.s.amountCents, name: next.s.name } : null,
+    projected: next ? { date: next.date, amount: next.amount, name: next.s.name } : null,
   };
 }

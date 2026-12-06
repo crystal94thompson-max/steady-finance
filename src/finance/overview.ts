@@ -1,6 +1,7 @@
 import { occurrencesBetween } from '../lib/recurrence';
 import { sumCents, type Cents } from '../lib/money';
 import { coveredKeys, recurringItems } from './recurring';
+import { incomeSchedule, paycheckTransaction } from './income';
 import { active, type FinanceData } from './data';
 import { availableBalance, creditAvailable, currentBalance, everydaySpendingAmount, hasKnownBalance, isIncomeReceived, isSpendable, SAVINGS_ACCOUNT_TYPES, isLiability } from './ledger';
 import { inMonth, monthRange, type MonthKey } from './period';
@@ -58,7 +59,12 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
   const monthTx = transactions.filter((t) => inMonth(t.date, month));
   const received = sumCents(monthTx.filter(isIncomeReceived).map((t) => t.amountCents));
   const linkedReceived = sumCents(monthTx.filter((t) => isIncomeReceived(t) && t.linkedTable === 'incomeSources').map((t) => t.amountCents));
-  const stillExpected = sumCents(incomeSources.flatMap((s) => occurrencesBetween(s.nextPayDate, s.frequency, start, end).map(() => s.amountCents)));
+  const stillExpected = sumCents(incomeSources.flatMap((s) => {
+    const schedule = incomeSchedule(s);
+    if (schedule) return occurrencesBetween(s.nextPayDate, schedule, start, end).map(() => s.amountCents);
+    // Irregular: the expected paychecks you added this month that have not arrived.
+    return (data.paychecks ?? []).filter((p) => !p.archived && !p.skipped && p.incomeSourceId === s.id && p.expectedDate >= start && p.expectedDate <= end && !paycheckTransaction(data, p, s.id, p.expectedDate)).map((p) => p.expectedCents ?? s.amountCents);
+  }));
 
   // Bills: every due date this month, from the shared recurring list. Paid amounts and what is
   // still owed come from the same due date, so nothing is counted twice; skipped ones are left out.

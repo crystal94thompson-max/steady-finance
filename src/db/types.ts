@@ -395,13 +395,118 @@ export interface CategoryRule extends BaseRecord {
   enabled: boolean;
 }
 
+export type IncomeType = 'employment' | 'military' | 'bonus' | 'additional' | 'household' | 'reimbursement' | 'other';
+
 export interface IncomeSource extends BaseRecord {
   name: string;
   amountCents: Cents; // typical take-home amount
   isVariableAmount: boolean;
   frequency: Frequency;
+  /** For frequency "custom": every N days, weeks or months. */
+  customEvery?: number | null;
+  customUnit?: 'days' | 'weeks' | 'months' | null;
+  /** No fixed schedule: paydays come only from expected paychecks you add. */
+  irregular?: boolean;
+  incomeType?: IncomeType;
   nextPayDate: ISODate;
   accountId?: string | null;
+  /** Allocation template suggested for this income's paychecks. */
+  templateId?: string | null;
+}
+
+/**
+ * One paycheck (an occurrence of an income source, or a one-off). Stored once you do something
+ * with it: plan, receive, add notes. The money itself is the linked income transaction, so a
+ * paycheck never adds to an account balance on its own.
+ */
+export interface Paycheck extends BaseRecord {
+  incomeSourceId: string | null;
+  /** For one-off income with no source. */
+  name?: string;
+  expectedDate: ISODate;
+  /** Null = the income source's usual amount. */
+  expectedCents: Cents | null;
+  actualDate?: ISODate | null;
+  actualCents?: Cents | null;
+  accountId?: string | null;
+  transactionId?: string | null;
+  /** Set when you have finished assigning it (payday routine, last step). */
+  finalizedAt?: string | null;
+  /** Set when you have checked every reservation against what really happened. */
+  reconciledAt?: string | null;
+  /** Payday routine progress, so you can stop and come back. */
+  routine?: { step: number; done: string[] } | null;
+  /** It did not come (or will not): left out of plans and forecasts. */
+  skipped?: boolean;
+}
+
+export type AllocationGroup = 'bills' | 'debts' | 'essentials' | 'savings' | 'discretionary' | 'extra_debt' | 'buffer' | 'other';
+export type AllocationTargetType = 'bill' | 'subscription' | 'debt' | 'goal' | 'envelope' | 'none';
+
+/** Money from a paycheck reserved for one purpose. A reservation, never a transaction. */
+export interface PaycheckAllocation extends BaseRecord {
+  paycheckId: string;
+  group: AllocationGroup;
+  targetType: AllocationTargetType;
+  targetId: string | null;
+  /** The recurring due date this is for (bill, subscription or debt payment key). */
+  dueKey: string | null;
+  dueDate: ISODate | null;
+  label: string;
+  amountCents: Cents;
+  source: 'suggested' | 'template' | 'manual' | 'split';
+  /** Savings: moved to the goal. Other purposes: marked as done by you. */
+  settledAt?: string | null;
+}
+
+export type EnvelopePurpose = 'groceries' | 'transportation' | 'household' | 'personal' | 'buffer' | 'extra_debt' | 'sinking' | 'other';
+
+/** A virtual envelope: money set aside for a purpose. Its balance is worked out, never stored as an account. */
+export interface Envelope extends BaseRecord {
+  name: string;
+  purpose: EnvelopePurpose;
+  essential: boolean;
+  targetCents: Cents | null;
+  /** What the target is for: each paycheck, each month, or a total to build up. */
+  targetPer: 'paycheck' | 'month' | 'total';
+  /** Spending in these categories comes out of the envelope. */
+  categoryIds: string[];
+  /** Extra payments to this debt come out of the envelope. */
+  debtId?: string | null;
+  /** Where the money sits (for your information; no balance is created). */
+  accountId?: string | null;
+  color?: string | null;
+  sortOrder: number;
+  /** Spending from this date on counts against the envelope. */
+  startDate: ISODate;
+}
+
+/** Money moved from one envelope to another, kept as history. */
+export interface AllocationAdjustment extends BaseRecord {
+  date: ISODate;
+  fromEnvelopeId: string;
+  toEnvelopeId: string;
+  amountCents: Cents;
+  reason: string;
+}
+
+export interface TemplateLine {
+  id: string;
+  group: AllocationGroup;
+  targetType: AllocationTargetType;
+  targetId: string | null;
+  label: string;
+  /** fixed amount, percent of the paycheck, what is needed now (follows bills and budgets), or whatever is left. */
+  mode: 'fixed' | 'percent' | 'need' | 'rest';
+  amountCents: Cents | null;
+  percentBps: number | null;
+}
+
+/** A reusable way to split a paycheck. Lines are applied in order (that is the priority). */
+export interface AllocationTemplate extends BaseRecord {
+  name: string;
+  incomeSourceId: string | null;
+  lines: TemplateLine[];
 }
 
 export interface Allocation {
@@ -505,6 +610,11 @@ export interface RecordTables {
   purchaseIdeas: PurchaseIdea;
   spendingChallenges: SpendingChallenge;
   categoryRules: CategoryRule;
+  paychecks: Paycheck;
+  paycheckAllocations: PaycheckAllocation;
+  envelopes: Envelope;
+  allocationAdjustments: AllocationAdjustment;
+  allocationTemplates: AllocationTemplate;
 }
 
 export type RecordTableName = keyof RecordTables;

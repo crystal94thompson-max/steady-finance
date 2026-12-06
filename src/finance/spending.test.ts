@@ -2,7 +2,7 @@
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { previewCsvImport } from '../db/csv';
-import { db, DB_NAME, SteadyDatabase } from '../db/database';
+import { db, DB_NAME, SCHEMA_VERSION, SteadyDatabase } from '../db/database';
 import { repo } from '../db/repository';
 import type { Account, BudgetAdjustment, Category, IncomeSource, SpendingChallenge, Transaction } from '../db/types';
 import { resetDb } from '../test/resetDb';
@@ -434,7 +434,7 @@ describe('version 5 → 6 upgrade', () => {
     v5.close();
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(6);
+    expect(upgraded.verno).toBe(SCHEMA_VERSION);
     expect(await upgraded.categories.get('food')).toMatchObject({ budgetCents: 45_000, budgetPeriod: 'monthly', parentId: null });
     expect(await upgraded.categories.get('fun')).toMatchObject({ budgetCents: null, budgetPeriod: 'monthly' });
     expect(await upgraded.transactions.get('t1')).toMatchObject({ amountCents: 1_000, categoryId: 'food' });

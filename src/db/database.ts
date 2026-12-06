@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
-import { migrateSpendingV6, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
+import { migrateSpendingV6, migratePaycheckV7, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -37,6 +37,11 @@ export class SteadyDatabase extends Dexie {
   purchaseIdeas!: Table<RecordTables['purchaseIdeas'], string>;
   spendingChallenges!: Table<RecordTables['spendingChallenges'], string>;
   categoryRules!: Table<RecordTables['categoryRules'], string>;
+  paychecks!: Table<RecordTables['paychecks'], string>;
+  paycheckAllocations!: Table<RecordTables['paycheckAllocations'], string>;
+  envelopes!: Table<RecordTables['envelopes'], string>;
+  allocationAdjustments!: Table<RecordTables['allocationAdjustments'], string>;
+  allocationTemplates!: Table<RecordTables['allocationTemplates'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -105,6 +110,16 @@ export class SteadyDatabase extends Dexie {
         categoryRules: 'id, categoryId, archived, isDemo',
       })
       .upgrade((tx) => migrateSpendingV6(tx));
+    // Phase 7: paycheck occurrences, allocations (reservations), envelopes, envelope moves and templates.
+    this.version(7)
+      .stores({
+        paychecks: 'id, incomeSourceId, expectedDate, transactionId, archived, isDemo',
+        paycheckAllocations: 'id, paycheckId, targetType, targetId, dueKey, archived, isDemo',
+        envelopes: 'id, purpose, archived, isDemo',
+        allocationAdjustments: 'id, date, fromEnvelopeId, toEnvelopeId, archived, isDemo',
+        allocationTemplates: 'id, incomeSourceId, archived, isDemo',
+      })
+      .upgrade((tx) => migratePaycheckV7(tx));
   }
 }
 
@@ -135,6 +150,11 @@ export const RECORD_TABLES = [
   'purchaseIdeas',
   'spendingChallenges',
   'categoryRules',
+  'paychecks',
+  'paycheckAllocations',
+  'envelopes',
+  'allocationAdjustments',
+  'allocationTemplates',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

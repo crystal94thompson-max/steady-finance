@@ -317,7 +317,7 @@ describe('paycheck allocation, reminders and reports', () => {
     await ensureBillOccurrences('2026-12-12');
     const data = await loadFinanceData();
     const [f] = billFunding(data, '2026-12-12');
-    expect(f.shares).toEqual([{ paydayDate: '2026-12-11', amountCents: 60_000, arrived: true }, { paydayDate: '2026-12-25', amountCents: 60_000, arrived: false }]);
+    expect(f.shares).toMatchObject([{ paydayDate: '2026-12-11', amountCents: 60_000, arrived: true }, { paydayDate: '2026-12-25', amountCents: 60_000, arrived: false }]);
     expect(f).toMatchObject({ reservedCents: 60_000, stillToReserveCents: 60_000, fullyFunded: false });
     expect(fundingSummary([f])).toMatchObject({ reservedCents: 60_000, total: 1, fullyFunded: 0 });
     const plans = paycheckPlans(data, '2026-12-12');

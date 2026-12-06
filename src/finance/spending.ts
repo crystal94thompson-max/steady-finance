@@ -3,6 +3,7 @@ import { addDays, daysBetween, today as todayISO, type ISODate } from '../lib/da
 import { sumCents, type Cents } from '../lib/money';
 import { nthOccurrence } from '../lib/recurrence';
 import { monthRange, weekStart } from './period';
+import { incomeSchedule, paysPerYear } from './income';
 import { spendingAmount } from './ledger';
 
 /**
@@ -73,7 +74,7 @@ export interface PeriodContext {
 
 /** The paycheck that starts each "paycheck" budget period: the chosen one, else the first active one. */
 export function paycheckSource(category: Pick<Category, 'budgetIncomeSourceId'>, incomeSources: IncomeSource[]): IncomeSource | undefined {
-  const active = incomeSources.filter((s) => !s.archived && s.frequency !== 'once');
+  const active = incomeSources.filter((s) => !s.archived && s.frequency !== 'once' && incomeSchedule(s) !== null);
   return active.find((s) => s.id === category.budgetIncomeSourceId) ?? active.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
 }
 
@@ -94,12 +95,13 @@ export function periodFor(category: Pick<Category, 'budgetPeriod' | 'budgetEvery
     case 'paycheck': {
       const source = paycheckSource(category, ctx.incomeSources);
       if (!source) return monthRange(date.slice(0, 7));
+      const schedule = incomeSchedule(source)!;
       let n = 0;
       // Step to the payday on or before `date`, then the period runs to the day before the next payday.
-      while (nthOccurrence(source.nextPayDate, source.frequency, n) > date && n > -2000) n -= 1;
-      while (nthOccurrence(source.nextPayDate, source.frequency, n + 1) <= date && n < 2000) n += 1;
-      const start = nthOccurrence(source.nextPayDate, source.frequency, n);
-      return { start, end: addDays(nthOccurrence(source.nextPayDate, source.frequency, n + 1), -1) };
+      while (nthOccurrence(source.nextPayDate, schedule, n) > date && n > -2000) n -= 1;
+      while (nthOccurrence(source.nextPayDate, schedule, n + 1) <= date && n < 2000) n += 1;
+      const start = nthOccurrence(source.nextPayDate, schedule, n);
+      return { start, end: addDays(nthOccurrence(source.nextPayDate, schedule, n + 1), -1) };
     }
     default:
       return monthRange(date.slice(0, 7));
@@ -125,8 +127,7 @@ export function monthlyBudgetEquivalent(category: Category, ctx: Pick<PeriodCont
     case 'paycheck': {
       const source = paycheckSource(category, ctx.incomeSources);
       if (!source) return amount;
-      const perYear: Record<string, number> = { weekly: 52, biweekly: 26, semimonthly: 24, every4weeks: 13, monthly: 12, quarterly: 4, yearly: 1 };
-      return Math.round((amount * (perYear[source.frequency] ?? 12)) / 12);
+      return Math.round((amount * paysPerYear(source)) / 12);
     }
     default: return amount;
   }

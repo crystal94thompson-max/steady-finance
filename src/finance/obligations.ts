@@ -2,6 +2,7 @@ import { dueStatus, type DueStatus } from '../lib/calculations';
 import { addDays, type ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
 import { occurrencesBetween } from '../lib/recurrence';
+import { incomeSchedule, paycheckTransaction } from './income';
 import { active, type FinanceData } from './data';
 import { isOpen, recurringItems } from './recurring';
 
@@ -84,7 +85,12 @@ export function buildObligations(data: FinanceData, today: ISODate, options: { w
     });
   }
   for (const income of active(data.incomeSources)) {
-    for (const date of occurrencesBetween(income.nextPayDate, income.frequency, income.nextPayDate, lookahead)) {
+    const schedule = incomeSchedule(income);
+    // Irregular income: only the expected paychecks you added that have not arrived yet.
+    const dates = schedule
+      ? occurrencesBetween(income.nextPayDate, schedule, income.nextPayDate, lookahead)
+      : (data.paychecks ?? []).filter((p) => !p.archived && !p.skipped && p.incomeSourceId === income.id && p.expectedDate <= lookahead && !paycheckTransaction(data, p, income.id, p.expectedDate)).map((p) => p.expectedDate);
+    for (const date of dates) {
       items.push({
         key: `pay-${income.id}-${date}`, kind: 'payday', group: 'paydays', title: income.name, date, amountCents: income.amountCents,
         status: date < today ? 'overdue' : dueStatus(date, today), autopay: false, required: date <= today, sourceTable: 'incomeSources', sourceId: income.id,
