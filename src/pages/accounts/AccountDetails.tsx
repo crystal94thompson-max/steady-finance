@@ -72,6 +72,8 @@ function DetailsBody({ account, accounts, transactions, reconciliations, snapsho
   if (account.aprBps != null) facts.push(['Interest rate', formatBps(account.aprBps)]);
   if (account.institution) facts.push(['Bank or provider', account.institution]);
   if (setAside > 0) facts.push(['Set aside in the paycheck planner', `${moneyText(setAside)} (still in this balance)`]);
+  const asDebt = data?.debts.find((d) => !d.archived && d.accountId === account.id);
+  if (asDebt) facts.push(['Repayment', `Tracked as the debt “${asDebt.name}” in Debt Management, using this balance`]);
   if (summary.purposeLabel) facts.push(['Purpose', summary.purposeLabel]);
   facts.push(['Started tracking', date(account.openingDate)]);
   if (summary.balanceKnown) facts.push(['Last checked', date(summary.lastConfirmed)]);

@@ -3,6 +3,7 @@ import { Amount, EmptyState, ProgressBar } from '../components/display';
 import { billReports } from '../finance/billReports';
 import { GROUP_LABELS } from '../finance/allocations';
 import { paycheckReport } from '../finance/paycheckReports';
+import { debtReport } from '../finance/debtReports';
 import { useFinanceData } from '../hooks/useFinanceData';
 import { formatBps } from '../lib/money';
 import { today as todayISO } from '../lib/dates';
@@ -25,6 +26,7 @@ export function ReportsPage() {
   const r = billReports(data, today);
   const m = r.thisMonth;
   const pay = paycheckReport(data, today);
+  const debt = debtReport(data, today);
   const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return (
     <ModulePage moduleId="reports">
@@ -116,6 +118,24 @@ export function ReportsPage() {
             </>
           )}
         </Card>
+        {debt.count > 0 && (
+          <Card title="Debt" description="What is owed, what was repaid in the last three months, and the estimate from the plan you follow.">
+            <dl className="bill-funding">
+              <div><dt>Owed now</dt><dd><Amount cents={debt.owedCents} /></dd></div>
+              <div><dt>Repaid, 3 months</dt><dd><Amount cents={debt.repaidCents} /></dd></div>
+              <div><dt>Interest and fees, 3 months</dt><dd><Amount cents={debt.costCents} /></dd></div>
+            </dl>
+            <ProgressBar value={debt.progress} label={`${Math.round(debt.progress * 100)}% of starting debt paid off`} />
+            <table className="report-table">
+              <caption className="visually-hidden">Debt by kind</caption>
+              <thead><tr><th scope="col">Kind</th><th scope="col" className="num">Owed</th><th scope="col" className="num">Required a month</th></tr></thead>
+              <tbody>
+                {debt.groups.map((g) => <tr key={g.label}><td>{g.label}</td><td className="num"><Amount cents={g.balanceCents} /></td><td className="num"><Amount cents={g.requiredCents} /></td></tr>)}
+              </tbody>
+            </table>
+            <p className="small">{debt.debtFreeMonth ? `Estimated debt-free: ${monthName(debt.debtFreeMonth)} (an estimate).` : 'No debt-free estimate with the current payments.'}{debt.unclassifiedCents ? ' Interest is counted from split payments and charges; some payments are not split yet.' : ''}</p>
+          </Card>
+        )}
       </div>
     </ModulePage>
   );

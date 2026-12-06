@@ -16,6 +16,11 @@ import {
 } from './debtMath';
 import { currentBalance } from './ledger';
 import { recurringItems } from './recurring';
+import { debtEvents, debtReminders } from './debtReminders';
+import { debtReport } from './debtReports';
+import { obligationFunding } from './allocations';
+import { buildObligations } from './obligations';
+import { DEFAULT_SETTINGS, type AppSettings } from '../db/settings';
 import { spendingRows } from './spending';
 
 const TODAY = '2026-12-01';
@@ -368,6 +373,54 @@ describe('debt records, plans and history', () => {
     expect(data.debtPayments).toEqual([expect.objectContaining({ kind: 'minimum', amountCents: 20_000, installmentId: expect.any(String) })]);
     expect(data.debtStrategies).toEqual([expect.objectContaining({ name: 'Mine', active: true })]);
     expect(debtViews(data, TODAY)[0]).toMatchObject({ balanceCents: 60_000, nextInstallment: expect.objectContaining({ seq: 2 }) });
+  });
+});
+
+describe('reminders, calendar, paycheck planner and reports', () => {
+  const settings = (debt: Partial<AppSettings['debt']> = {}): AppSettings => ({ ...DEFAULT_SETTINGS, debt: { ...DEFAULT_SETTINGS.debt, ...debt } });
+
+  it('reminds before payments as set, always shows overdue ones, and can sum them up', async () => {
+    await debt({ name: 'Loan', nextDueDate: '2026-12-03' });
+    await debt({ name: 'Card', debtType: 'credit_card', nextDueDate: '2026-12-02', minimumPaymentCents: 2_500 } as Partial<Debt>);
+    await debt({ name: 'Old', nextDueDate: '2026-11-28', minimumPaymentCents: 1_000 });
+    await debt({ name: 'Auto', nextDueDate: '2026-12-02', autopay: true } as Partial<Debt>);
+    await debt({ name: 'Promo', debtType: 'credit_card', nextDueDate: '2027-02-01', aprBps: 2_400, promoAprBps: 0, promoEndDate: '2026-12-20' } as Partial<Debt>);
+    const data = await loadFinanceData();
+    const obligations = buildObligations(data, TODAY);
+    const titles = (s: AppSettings) => debtReminders(data, s, TODAY, obligations).map((t) => t.title);
+    expect(titles(settings())).toEqual(expect.arrayContaining(['Make the Old payment', 'Make the Loan payment', 'Make the Card payment', 'The promotional rate on Promo ends in 19 days']));
+    expect(titles(settings()).some((t) => t.includes('Auto'))).toBe(false);
+    expect(titles(settings({ remindPayments: false, remindPromo: false }))).toEqual(['Make the Old payment']);
+    const summed = titles(settings({ summary: true }));
+    expect(summed).toContain('2 debt payments coming up');
+    expect(summed).not.toContain('Make the Loan payment');
+    expect(titles(settings({ remindRoutine: true }))).toContain('Monthly debt check-in');
+    expect(titles(settings({ remindRoutine: true, routine: { month: '2026-12', step: 5, done: ['projection'], extraCents: null } }))).not.toContain('Monthly debt check-in');
+  });
+
+  it('puts promotional rate endings, last installments and estimated payoff dates on the calendar', async () => {
+    await debt({ name: 'Promo card', debtType: 'credit_card', balanceCents: 30_000, minimumPaymentCents: 10_000, aprBps: 2_400, promoAprBps: 0, promoEndDate: '2026-12-20' } as Partial<Debt>);
+    await createBnplPurchase({ name: 'Chair', provider: 'klarna', purchaseCents: 20_000, count: 2, firstDate: '2026-12-10', every: 'biweekly' });
+    const events = debtEvents(await loadFinanceData(), '2026-12-01', '2027-03-31', TODAY);
+    expect(events.map((e) => e.label)).toEqual(['Promotional rate ends: Promo card', 'Last payment: Chair', 'Estimated paid off: Promo card']);
+    expect(events.find((e) => e.label.startsWith('Estimated'))).toMatchObject({ estimate: true, date: '2027-03-01' });
+  });
+
+  it('gives payment plan installments to the paycheck planner, counted once', async () => {
+    await createBnplPurchase({ name: 'Chair', provider: 'klarna', purchaseCents: 20_000, count: 2, firstDate: '2026-12-10', every: 'biweekly', incomeSourceId: null });
+    const data = await loadFinanceData();
+    const due = obligationFunding(data, TODAY, TODAY, '2026-12-31');
+    expect(due.filter((f) => f.item.source === 'debt').map((f) => [f.item.date, f.item.amountDueCents])).toEqual([['2026-12-10', 10_000], ['2026-12-24', 10_000]]);
+  });
+
+  it('reports what is owed, repaid and the cost of borrowing without guessing unsplit payments', async () => {
+    const d = await debt();
+    await recordDebtEntry({ debtId: d.id, kind: 'minimum', date: '2026-11-15', amountCents: 5_000, interestCents: 900 });
+    await recordDebtEntry({ debtId: d.id, kind: 'extra', date: '2026-11-20', amountCents: 2_000 });
+    await recordDebtEntry({ debtId: d.id, kind: 'fee', date: '2026-11-21', amountCents: 300 });
+    const r = debtReport(await loadFinanceData(), TODAY);
+    expect(r).toMatchObject({ count: 1, owedCents: 93_300, repaidCents: 7_000, costCents: 1_200, unclassifiedCents: 2_000 });
+    expect(r.groups).toEqual([{ label: 'Loans and payment plans', balanceCents: 93_300, requiredCents: 5_000 }]);
   });
 });
 

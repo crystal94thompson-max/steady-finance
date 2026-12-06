@@ -3,6 +3,7 @@ import { addDays, daysBetween, type ISODate } from '../lib/dates';
 import type { FinanceData } from './data';
 import { buildObligations, type Obligation } from './obligations';
 import { paycheckViews } from './income';
+import { debtReminders } from './debtReminders';
 import { balanceAgeDays, hasKnownBalance, isBalanceStale, isSpendable } from './ledger';
 import { weekStart } from './period';
 import { budgetStatuses, reviewInbox, WEEKLY_REVIEW_ITEMS } from './spending';
@@ -106,7 +107,8 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
   const tasks: PriorityTask[] = [];
   const soon = settings.reminders.dueSoonDays;
 
-  for (const item of buildObligations(data, today)) {
+  const obligations = buildObligations(data, today);
+  for (const item of obligations) {
     const days = daysBetween(today, item.date);
     const when = days < 0 ? `was due ${Math.abs(days)} ${Math.abs(days) === 1 ? 'day' : 'days'} ago` : days === 0 ? 'is due today' : `is due in ${days} ${days === 1 ? 'day' : 'days'}`;
     if (item.kind === 'bill') {
@@ -117,8 +119,8 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
       }
       tasks.push({ id: item.key, title: item.partial ? `Pay the rest of ${item.title}` : `Pay ${item.title}`, detail: `This bill ${when}.`, tier: days < 0 ? 1 : days === 0 ? 2 : 4, date: item.date, action: { type: 'billPayment', prefill: billPrefill(item) } });
     } else if (item.kind === 'debt') {
-      if (days > soon) continue;
-      tasks.push({ id: item.key, title: `Make the ${item.title}`, detail: `The minimum payment ${when}.`, tier: days < 0 ? 1 : days === 0 ? 2 : 4, date: item.date, action: { type: 'debtPayment', prefill: { debtId: item.sourceId } } });
+      // Debt payments, promotional rates and the monthly check-in follow the debt settings (below).
+      continue;
     } else if (item.kind === 'payday' && days <= 0) {
       tasks.push({ id: item.key, title: `Log your ${item.title} paycheck`, detail: days === 0 ? 'Payday is today.' : `Payday was ${item.date}. Log it once the money arrives.`, tier: 3, date: item.date, action: { type: 'paycheck', prefill: { incomeSourceId: item.sourceId, scheduledDate: item.date } } });
     } else if (item.kind === 'reminder' && days <= 0) {
@@ -151,6 +153,7 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
   const spending = spendingReminder(data, settings, today);
   if (spending) tasks.push(spending);
   tasks.push(...paydayReminders(data, settings, today));
+  tasks.push(...debtReminders(data, settings, today, obligations));
 
   const skipped = settings.dashboard.skipped.date === today ? settings.dashboard.skipped.ids : [];
   return tasks

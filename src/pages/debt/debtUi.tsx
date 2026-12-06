@@ -143,8 +143,16 @@ function EntryForm({ data, debtId: initialDebt, initialKind, amountCents, onDone
   const view = views.find((v) => v.debt.id === debtId);
   const [kind, setKind] = useState<DebtEntryKind>(initialKind);
   const isPayment = PAYMENT_KINDS.has(kind);
-  const suggested = amountCents ?? (kind === 'minimum' && view ? (view.nextInstallment?.remainingCents ?? view.requiredCents) : null);
+  const suggestFor = (v: DebtView | undefined, k: DebtEntryKind) => (k === 'minimum' && v ? (v.nextInstallment?.remainingCents ?? v.requiredCents) : null);
+  const suggested = amountCents ?? suggestFor(view, kind);
   const [amount, setAmount] = useState(suggested ? centsToDecimalString(suggested) : '');
+  // The amount follows the debt and entry type until you type your own.
+  const [amountTyped, setAmountTyped] = useState(false);
+  const refill = (nextDebt: string, nextKind: DebtEntryKind) => {
+    if (amountTyped) return;
+    const s = suggestFor(views.find((x) => x.debt.id === nextDebt), nextKind);
+    setAmount(s ? centsToDecimalString(s) : '');
+  };
   const [when, setWhen] = useState(today);
   const [direction, setDirection] = useState<'up' | 'down'>('down');
   const [accountId, setAccountId] = useState(view?.debt.paymentAccountId ?? '');
@@ -199,9 +207,9 @@ function EntryForm({ data, debtId: initialDebt, initialKind, amountCents, onDone
         </Notice>
       )}
       <div className="form-grid">
-        <Select label="Debt" required value={debtId} onChange={(v) => { setDebtId(v); setInstallmentId(''); }} options={choices.map((v) => ({ value: v.debt.id, label: v.debt.name }))} />
-        <Select label="What happened" required value={kind} onChange={(v) => setKind(v as DebtEntryKind)} options={[...PAYMENT_ENTRY_OPTIONS, ...OTHER_ENTRY_OPTIONS]} />
-        <MoneyInput label="Amount" required value={amount} onChange={setAmount} help={view && kind === 'minimum' ? `Required this month: ${money(view.requiredCents)}.` : undefined} />
+        <Select label="Debt" required value={debtId} onChange={(v) => { setDebtId(v); setInstallmentId(''); refill(v, kind); const pa = views.find((x) => x.debt.id === v)?.debt.paymentAccountId; if (pa) setAccountId(pa); }} options={choices.map((v) => ({ value: v.debt.id, label: v.debt.name }))} />
+        <Select label="What happened" required value={kind} onChange={(v) => { setKind(v as DebtEntryKind); refill(debtId, v as DebtEntryKind); }} options={[...PAYMENT_ENTRY_OPTIONS, ...OTHER_ENTRY_OPTIONS]} />
+        <MoneyInput label="Amount" required value={amount} onChange={(v) => { setAmount(v); setAmountTyped(true); }} help={view && kind === 'minimum' ? `Required this month: ${money(view.requiredCents)}.` : undefined} />
         <DateInput label="Date" required value={when} onChange={setWhen} />
         {kind === 'adjustment' && (
           <SegmentedControl label="The balance should go" value={direction} onChange={setDirection} options={[{ value: 'down', label: 'Down' }, { value: 'up', label: 'Up' }]} />

@@ -4,6 +4,7 @@ import { Card } from '../components/Card';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { SegmentedControl } from '../components/fields';
 import { RecordManager } from '../components/RecordManager';
+import { debtEvents } from '../finance/debtReminders';
 import { paycheckViews } from '../finance/income';
 import { coveredKeys, recurringItems } from '../finance/recurring';
 import { subscriptionEvents } from '../finance/subscriptions';
@@ -31,6 +32,8 @@ function MonthView() {
     // Free trials ending, last days to cancel and end dates (renewals are already in the list above).
     ...subscriptionEvents(data.subscriptions, start, end, coveredKeys(data.bills)).filter((e) => e.kind === 'trial' || e.kind === 'deadline' || e.kind === 'ends')
       .map((e) => ({ key: e.key, date: e.date, kind: (e.kind === 'trial' ? 'trial' : 'deadline') as CalendarEntry['kind'], label: e.label })),
+    // Promotional rates ending, last installments and estimated payoff dates (estimates are labelled).
+    ...debtEvents(data, start, end, today).map((e) => ({ key: e.key, date: e.date, kind: 'debt' as const, label: e.label, note: e.estimate ? 'Estimate' : undefined })),
     // Paydays: received ones show what arrived; the rest are expected (a plan, not money yet).
     ...paycheckViews(data, start, end).map((p) => ({
       key: `pay-${p.key}`, date: p.expectedDate, kind: 'payday' as const, done: p.received,
@@ -45,10 +48,10 @@ function MonthView() {
         <li><span className="cal-entry cal-subscription"><span>Subscription</span></span></li>
         <li><span className="cal-entry cal-trial"><span>Free trial ends</span></span></li>
         <li><span className="cal-entry cal-deadline"><span>Last day to cancel</span></span></li>
-        <li><span className="cal-entry cal-debt"><span>Debt payment</span></span></li>
+        <li><span className="cal-entry cal-debt"><span>Debt payment or date</span></span></li>
         <li><span className="cal-entry cal-payday"><span>Payday</span></span></li>
       </ul>
-      <MonthCalendar entries={entries} month={month} onMonthChange={setMonth} caption="Bills, subscriptions, free trials, cancellation deadlines, debt payments and paydays" />
+      <MonthCalendar entries={entries} month={month} onMonthChange={setMonth} caption="Bills, subscriptions, free trials, cancellation deadlines, debt payments and dates, and paydays" />
     </div>
   );
 }

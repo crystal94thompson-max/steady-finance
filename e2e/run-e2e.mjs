@@ -980,6 +980,115 @@ await test('paycheck planner: income, rent split, plan, receive, envelopes, remi
   await context.close();
 });
 
+await test('debt: add a card, type-aware form, payment plan, payment once, split, reverse, plan, what-if, calendar, check-in', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '3000');
+  const plus = (n) => page.evaluate((k) => { const d = new Date(); d.setDate(d.getDate() + k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  await page.goto(`${BASE}#/debt`);
+  await page.getByText('No debts yet').waitFor();
+  const tabs = page.getByRole('navigation', { name: 'Debt views' });
+
+  // Only the fields that apply to the type are shown.
+  await page.getByRole('button', { name: 'Add a debt' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Add a debt' });
+  await form.getByLabel(/^Debt name/).fill('Store card');
+  await form.getByRole('textbox', { name: /^Amount owed now/ }).fill('600');
+  await form.getByRole('textbox', { name: /^Minimum payment/ }).fill('40');
+  await form.getByRole('textbox', { name: /^Credit limit/ }).fill('2000');
+  await form.getByLabel(/^Interest rate/).fill('24');
+  await form.getByLabel(/^Next payment due/).fill(await plus(5));
+  await form.getByLabel(/^Type/).selectOption('personal');
+  assert.equal(await form.getByRole('textbox', { name: /^Credit limit/ }).count(), 0);
+  await form.getByLabel(/^Type/).selectOption('credit_card');
+  await form.getByRole('button', { name: 'Add debt' }).click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('$600.00').first().waitFor();
+
+  // A payment plan: its installments go on the calendar.
+  await tabs.getByRole('button', { name: 'Pay later', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a payment plan' }).click();
+  const plan = page.getByRole('dialog', { name: 'Add a payment plan' });
+  await plan.getByLabel(/^What you bought/).fill('Lamp');
+  await plan.getByRole('textbox', { name: /^Purchase amount/ }).fill('200');
+  await plan.getByLabel(/^First payment date/).fill(await plus(2));
+  await plan.getByRole('button', { name: 'Add the plan' }).click();
+  await plan.waitFor({ state: 'hidden' });
+  await page.getByRole('cell', { name: '4 of 4' }).waitFor();
+
+  // Record the minimum from a tracked account; a second identical entry is caught.
+  await page.getByRole('button', { name: 'Record a payment' }).first().click();
+  let entry = page.getByRole('dialog', { name: 'Record a debt entry' });
+  await entry.getByLabel(/^Debt/).selectOption({ label: 'Store card' });
+  assert.equal(await entry.getByRole('textbox', { name: /^Amount/ }).inputValue(), '40.00');
+  await entry.getByLabel(/^Paid from/).selectOption({ label: 'Everyday' });
+  await entry.getByRole('button', { name: 'Record it' }).click();
+  await entry.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Record a payment' }).first().click();
+  entry = page.getByRole('dialog', { name: 'Record a debt entry' });
+  await entry.getByLabel(/^Debt/).selectOption({ label: 'Store card' });
+  await entry.getByLabel(/^What happened/).selectOption('extra');
+  await entry.getByRole('textbox', { name: /^Amount/ }).fill('40');
+  await entry.getByRole('button', { name: 'Record it' }).click();
+  await entry.getByText('This may already be recorded').waitFor();
+  await entry.getByRole('button', { name: 'Keep editing' }).click();
+  await entry.getByRole('button', { name: 'Cancel' }).click();
+  await tabs.getByRole('button', { name: 'Debts', exact: true }).click();
+  await page.getByRole('article', { name: 'Store card' }).getByText('$560.00').first().waitFor();
+
+  // The paying account went down once, as a payment (not a second expense).
+  await page.goto(`${BASE}#/accounts`);
+  await page.getByRole('article', { name: 'Everyday' }).getByText('$2,960.00').first().waitFor();
+  await page.goto(`${BASE}#/debt`);
+
+  // Split it later, then reverse it: the balance goes back.
+  await tabs.getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByRole('button', { name: /^Split minimum payment of \$40\.00/ }).click();
+  const split = page.getByRole('dialog', { name: 'Split a payment' });
+  await split.getByRole('textbox', { name: /^Interest/ }).fill('10');
+  await split.getByRole('button', { name: 'Save the split' }).click();
+  await split.waitFor({ state: 'hidden' });
+  await page.getByText(/\$10\.00 interest/).waitFor();
+  await page.getByRole('button', { name: /^Reverse minimum payment of \$40\.00/ }).click();
+  await page.getByText('Minimum payment (reversed)').waitFor();
+  await tabs.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByText('$800.00').first().waitFor();
+
+  // Compare methods and follow one; what-ifs are labelled and change nothing.
+  await tabs.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('table').filter({ hasText: 'Minimums only' }).waitFor();
+  await page.getByLabel('Method', { exact: true }).selectOption('snowball');
+  await page.getByRole('textbox', { name: 'Extra each payment' }).fill('50');
+  await page.getByRole('button', { name: 'Follow this plan' }).click();
+  await page.getByText('Now following: My plan (smallest balance first).').waitFor();
+  await tabs.getByRole('button', { name: 'What if', exact: true }).click();
+  await page.getByText('Hypothetical').waitFor();
+  await page.getByRole('button', { name: 'Add one-time money' }).click();
+  await page.getByRole('textbox', { name: 'One-time 1: amount' }).fill('300');
+  await page.getByText(/sooner and/).waitFor();
+
+  // Persists, and the installments are on the calendar.
+  await page.reload();
+  await tabs.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByText('Now following: My plan (smallest balance first).').waitFor();
+  await page.goto(`${BASE}#/calendar`);
+  await page.getByText(/Lamp payment 1 of 4/).first().waitFor();
+
+  // Monthly check-in: one step at a time, saved.
+  await page.goto(`${BASE}#/debt`);
+  await page.getByRole('button', { name: 'Monthly check-in' }).click();
+  let routine = page.getByRole('dialog', { name: /^Monthly debt check-in/ });
+  await routine.getByRole('button', { name: 'Done, next step' }).click();
+  await routine.getByRole('button', { name: 'Done, next step' }).click();
+  await routine.getByRole('button', { name: 'Save and come back later' }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Monthly check-in' }).click();
+  routine = page.getByRole('dialog', { name: /^Monthly debt check-in/ });
+  assert.equal(await routine.getByRole('button', { name: /Check last month/ }).getAttribute('aria-current'), 'step');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -1192,6 +1301,28 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await axeCheck(`[${theme}] template editor`);
     await page.keyboard.press('Escape');
     await payTabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+
+    // Debt: every view, the entry form, the statement check and the monthly check-in.
+    await page.goto(`${BASE}#/debt`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    const debtTabs = page.getByRole('navigation', { name: 'Debt views' });
+    for (const view of ['Overview', 'Debts', 'Plan', 'What if', 'Pay later', 'Credit used', 'Milestones', 'History']) {
+      await debtTabs.getByRole('button', { name: view, exact: true }).click();
+      await axeCheck(`[${theme}] debt ${view.toLowerCase()}`);
+    }
+    await page.getByRole('button', { name: 'Record a payment' }).first().click();
+    await page.getByRole('dialog', { name: 'Record a debt entry' }).waitFor();
+    await axeCheck(`[${theme}] debt entry form`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Monthly check-in' }).click();
+    await page.getByRole('dialog', { name: /^Monthly debt check-in/ }).waitFor();
+    await axeCheck(`[${theme}] debt check-in`);
+    await page.getByRole('button', { name: /^Check statement for/ }).first().click();
+    await page.getByRole('dialog', { name: /with your statement/ }).waitFor();
+    await axeCheck(`[${theme}] debt statement check`);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await debtTabs.getByRole('button', { name: 'Overview', exact: true }).click();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);

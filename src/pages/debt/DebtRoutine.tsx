@@ -108,6 +108,10 @@ function RoutineBody({ data, model, actions, onPayExtra, onClose }: { data: Fina
       <>
         <MoneyInput label="Extra available this month" value={extra} onChange={setExtra} help={model.projection.extraMonthlyCents ? `Your plan counts on about ${money(model.projection.extraMonthlyCents)} a month.` : 'Your plan has no extra each month.'} />
         <p className="small muted">Only count money that is left after bills, essentials and savings. A bonus or refund can go here too.</p>
+        {(() => {
+          const fund = data.goals.find((g) => !g.archived && g.goalType === 'emergency');
+          return fund ? <p className="small">Your {fund.name} has {money(fund.savedCents)} of {money(fund.targetCents)}. Keeping a cushion there can help avoid new debt when something unexpected comes up.</p> : null;
+        })()}
       </>
     );
   } else if (s.id === 'allocate') {

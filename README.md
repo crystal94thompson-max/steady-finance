@@ -16,6 +16,11 @@ cognitive load (built with ADHD and autism in mind).
 - **Phase 6**: the spending tracker and category budgets: quick entry, splits and refunds,
   CSV import into a review inbox, custom categories, budgets per week, paycheck, month or
   custom period, insights, and two optional tools (a pause before buying, no-spend challenges).
+- **Phase 7**: the paycheck planner and zero-based budgeting: expected and received pay,
+  a plan for every paycheck, envelopes, split bills, a forecast, templates and a what-if.
+- **Phase 8**: debt management and a repayment planner: every kind of debt, payments linked
+  to your accounts, payment plans, repayment methods compared, a what-if simulator, credit
+  used, milestones and a monthly check-in.
 
 ## Run it
 
@@ -33,8 +38,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 223 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 19 browser tests in Chromium, incl. axe accessibility
+npm test             # 250 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 20 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -42,6 +47,20 @@ after reload, overdue bills surface on the Dashboard, demo mode adds/removes onl
 encrypted backup → erase → restore, CSV export/import with preview, app lock, theme/text-size
 persistence, mobile layout (no sideways scrolling, stacked cards, menu), and WCAG 2.2 AA
 checks with axe on every page in light and dark mode. Screenshots land in `e2e/screenshots/`.
+
+For Phase 8 debt management, the browser test adds a card (the form shows only the fields
+for its type), adds a buy now, pay later plan, records a payment from a tracked account and
+checks the account goes down once, checks that the same payment again is caught, splits it
+into principal and interest later, reverses it, follows a repayment plan, tries a what-if with
+a one-time payment, reloads, finds the installments on the calendar, and leaves the monthly
+check-in partway and finds it where it was left. Every debt view, the entry form, the
+statement check and the check-in pass axe in light and dark mode. Unit tests cover loan
+payments and payoff time, promotional rates, every repayment method (required payments
+always first), extra and one-time payments, target dates, part payments toward a due date,
+installment schedules, charges, fees, refunds and adjustments, reversals of created and
+linked entries, statement checks, card debts using the card's ledger, utilization counted
+once, milestones that stay reached, reminders, calendar dates, the paycheck planner,
+reports, persistence and the version 7 → 8 upgrade.
 
 For the Phase 7 Paycheck Planner, the browser test adds a job and a rent bill split across two
 paychecks, plans the first paycheck before it arrives (rent is suggested in half and marked as
@@ -127,6 +146,73 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Debt management and repayment planner (Phase 8)
+
+- **Every kind of debt.** Credit cards, lines of credit, personal, car and student loans,
+  mortgages, Affirm, Afterpay, Klarna and other payment plans, medical debt, and custom debts.
+  The form shows only the fields that apply to the type: a credit limit for cards, a term and
+  principal for loans, the merchant for a payment plan, a promotional rate where one can exist.
+  Each debt can have a lender, starting and current balance, rate, minimum and planned payment,
+  due date, start date, autopay (a note only), the paycheck that covers it, the account
+  payments come from, the date the balance was last checked, notes and a status (active,
+  paused, paid off, closed).
+- **One balance, never two.** A card or loan that is also an account in Steady takes its
+  balance from that account's ledger. Recording a payment to it is a **transfer** from the
+  paying account (never spending); a charge, fee, interest or refund becomes one entry on
+  the card. A debt that is not an account keeps its own balance. A payment can **link** a
+  bank entry that is already in your accounts instead of adding a second one (an imported
+  "card payment" expense becomes the transfer it really was). A bill marked as the same
+  payment as a debt lowers the debt once.
+- **Entries and history.** Minimum, extra, principal-only and interest payments, fees,
+  interest charged, new charges, refunds and balance adjustments. A part payment counts
+  toward the due date until it is fully paid. When you do not know the principal and interest
+  split, leave it: the payment is "not split yet" until you split it from your statement.
+  Reversing an entry removes the transaction it created (or unlinks one it only linked) and
+  keeps the reversed entry visible in the history. **Check statement** saves any difference as
+  an adjustment and marks earlier entries as checked. Rate changes and balances are kept as
+  history.
+- **Overview.** Owed now and at the start, repaid, interest paid, required this month and
+  extra in your plan, overall and per-debt progress, an estimated debt-free date, cards and
+  credit lines kept apart from loans and payment plans, and **available credit shown apart
+  from cash**. Focus mode shows only the one debt extra money goes to first.
+- **Repayment plan.** Smallest balance first, highest rate first, your own order, minimums
+  only, or by a target date (the extra needed each month is worked out). Every debt always
+  gets its required payment first; only extra money (plus payments freed up when a debt is
+  paid off) follows the order. Methods are compared side by side (debt-free date, time,
+  interest, monthly amount) without changing anything; you choose one to follow.
+- **What if?** Clearly labelled hypothetical and never applied: change the extra amount, how
+  often you pay (monthly, every two weeks, weekly), the method and order, rates, a target
+  date, and add one-time money (bonus, tax refund, military retention bonus, other) to a
+  chosen debt or wherever the method puts it. What-ifs can be saved and reopened.
+- **Buy now, pay later.** Each purchase with its amount, plan interest, installment schedule,
+  payments left, next due date, what is still owed and the last payment date. Installments
+  appear in the calendar, on the Dashboard and in the paycheck planner, each counted once.
+- **Credit used.** Per card and combined, from revolving balances and limits (a card tracked as
+  both an account and a debt counts once), with monthly history. Information only: Steady
+  does not predict credit scores or promise changes to them.
+- **Milestones.** First $500 and $1,000 repaid, 25%, 50% and 75% paid off, each debt paid
+  off and debt-free, plus your own. They are measured on what you have repaid and kept once
+  reached, even if new debt is added. A short note when one is reached is optional.
+- **Monthly check-in.** Six steps, one at a time: review balances, confirm required payments,
+  check last month's payments, extra money this month, put the extra to work, and the updated
+  estimate. Your place is saved for the month.
+- **Reminders and calendar.** Payment reminders (how many days before, overdue always shown,
+  autopay only checked if overdue, or one summary line), promotional rates ending, and the
+  monthly check-in, all optional. The calendar also shows promotional rate endings, last
+  installments and estimated payoff dates (labelled as estimates). Steady never makes a payment.
+- **Estimates are labelled.** Projections use monthly interest (balance × rate ÷ 12), a
+  promotional rate until it ends, today's minimum payments, installment schedules, and the
+  monthly average of extra paid every two weeks or weekly, with no new charges. These
+  assumptions are listed next to every projection.
+- **Everywhere else.** Reports add a debt summary (owed, repaid and interest and fees in the
+  last three months, by kind, and the debt-free estimate). A card's account details show the
+  debt it is tracked as. The paycheck planner's set-aside amounts appear on each debt. The
+  check-in mentions your emergency fund when you have one.
+- **Data.** Schema version 8 adds rate history, installments, balance history, repayment
+  plans, saved what-ifs and milestones; debt entries gain a kind, the change to the balance,
+  the principal, interest and fee parts, and whether they were checked. The upgrade keeps
+  every debt and payment and records how each earlier payment changed the balance.
 
 ## Paycheck Planner and zero-based budgeting (Phase 7)
 
