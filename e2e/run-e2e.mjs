@@ -585,6 +585,113 @@ await test('bills with sample data: reports, calendar, paycheck plan and screens
   await context.close();
 });
 
+await test('subscriptions: wizard, fees, charge with price increase, review, cancellation, simulator, mobile', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '1000');
+  await page.goto(`${BASE}#/subscriptions`);
+  await page.getByRole('heading', { level: 1, name: 'Subscriptions' }).waitFor();
+
+  // Guided setup: only name, price and renewal are needed.
+  await page.getByRole('button', { name: 'Add a subscription' }).first().click();
+  const wizard = page.getByRole('dialog', { name: 'Add a subscription' });
+  await wizard.getByLabel('Service name').fill('Tune Stream');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('Price').fill('10');
+  await wizard.getByLabel(/Taxes and fees/).fill('1.50');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/Next renewal/).fill('2030-01-15');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('Paid from').selectOption({ label: 'Everyday' });
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Save subscription' }).click();
+  await page.getByRole('button', { name: 'Tune Stream', exact: true }).waitFor();
+  // Price plus fees is the charge; it is the monthly total.
+  await page.getByText('$11.50').first().waitFor();
+
+  // A higher charge is flagged; saving it as the new price is a choice.
+  await page.getByRole('button', { name: 'Record charge: Tune Stream' }).click();
+  const charge = page.getByRole('dialog', { name: 'Record a subscription charge' });
+  await charge.getByLabel('Amount charged').fill('13.80');
+  await charge.getByText(/more than expected \(\+20%\)/).waitFor();
+  await charge.getByRole('switch', { name: /Save \$13\.80 as the new Tune Stream price/ }).click();
+  await charge.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Charge recorded, with the new price.').waitFor();
+  // The same renewal cannot be recorded twice.
+  await page.getByRole('button', { name: 'Tune Stream', exact: true }).click();
+  const details = page.getByRole('dialog', { name: 'Tune Stream' });
+  await details.getByText('+20%').waitFor();
+  await details.getByText('Feb 15, 2030').first().waitFor();
+
+  // Planning a cancellation does not cancel it.
+  await details.getByRole('button', { name: 'Plan cancellation' }).click();
+  await details.getByLabel('Early cancellation fee').fill('5');
+  await details.getByLabel('Confirmation number').fill('XYZ-9');
+  await details.getByRole('button', { name: 'Save plan' }).click();
+  await page.getByText(/Cancellation planned for Tune Stream/).waitFor();
+  await details.getByText('Cancellation scheduled').first().waitFor();
+  // Confirming needs an explicit tick.
+  await details.getByRole('button', { name: 'I canceled it' }).click();
+  const confirmBtn = details.getByRole('button', { name: 'Mark as canceled' });
+  assert.equal(await confirmBtn.isDisabled(), true);
+  await details.getByRole('checkbox', { name: /I have canceled it with Tune Stream/ }).check();
+  await confirmBtn.click();
+  await page.getByText(/Tune Stream marked as canceled/).waitFor();
+  await page.keyboard.press('Escape');
+  // Canceled ones are hidden by default but kept.
+  await page.getByRole('button', { name: 'Tune Stream', exact: true }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('switch', { name: 'Show canceled and ended' }).click();
+  await page.getByRole('button', { name: 'Tune Stream', exact: true }).waitFor();
+
+  // Persists after reload.
+  await page.reload();
+  await page.getByRole('button', { name: 'Tune Stream', exact: true }).waitFor();
+  await page.getByRole('switch', { name: 'Show canceled and ended' }).click();
+
+  // Review: answering "rarely used" changes nothing; "Cancel" only marks it for thinking.
+  await page.getByRole('button', { name: 'Add a subscription' }).first().click();
+  await wizard.getByLabel('Service name').fill('Photo Cloud');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('Price').fill('3');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/How often/).selectOption('custom');
+  await wizard.getByLabel('Every').fill('6');
+  await wizard.getByLabel('Unit').selectOption('weeks');
+  await wizard.getByLabel(/Next renewal/).fill('2030-01-10');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Skip' }).click();
+  await wizard.getByRole('button', { name: 'Save subscription' }).click();
+  await page.getByRole('button', { name: 'Photo Cloud', exact: true }).waitFor();
+  await page.getByText('every 6 weeks').waitFor();
+  await page.getByRole('button', { name: 'Monthly review' }).click();
+  const review = page.getByRole('dialog', { name: 'Monthly subscription review' });
+  await review.getByRole('heading', { name: 'Photo Cloud' }).waitFor();
+  await review.getByRole('radiogroup', { name: 'How much do you use it?' }).getByRole('radio', { name: 'Rarely used', exact: true }).click();
+  await review.getByRole('radiogroup', { name: 'What would you like to do?' }).getByRole('radio', { name: 'Cancel', exact: true }).click();
+  await review.getByRole('button', { name: 'Save and next' }).click();
+  await page.getByText(/Nothing is canceled until you cancel it with the service/).waitFor();
+  await review.getByRole('button', { name: 'Close' }).click();
+  await page.getByText('Thinking about canceling').first().waitFor();
+
+  // The simulator never changes records.
+  await page.getByRole('button', { name: 'What if…' }).click();
+  const sim = page.getByRole('dialog', { name: 'What if…' });
+  await sim.getByLabel('Try for Photo Cloud').selectOption('cancel');
+  await sim.getByText('First year, after fees').waitFor();
+  await sim.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Record charge: Photo Cloud' }).waitFor();
+
+  // Mobile: no sideways scrolling.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByRole('button', { name: 'Photo Cloud', exact: true }).waitFor();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
+  await page.screenshot({ path: `${SHOTS}/mobile-subscriptions.png`, fullPage: true });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -702,6 +809,39 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await axeCheck(`[${theme}] bills focus mode`);
     await page.getByRole('switch', { name: /Focus mode/ }).click();
     await page.getByRole('radio', { name: 'List', exact: true }).waitFor();
+    // Subscriptions states: each view, filters, details, review, simulator, wizard, charge form.
+    await page.goto(`${BASE}#/subscriptions`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.getByRole('heading', { level: 1, name: 'Subscriptions' }).waitFor();
+    for (const view of ['Cards', 'Calendar', 'List']) {
+      await page.getByRole('radio', { name: view, exact: true }).click();
+      await axeCheck(`[${theme}] subscriptions ${view.toLowerCase()} view`);
+    }
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await axeCheck(`[${theme}] subscription filters`);
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await page.getByRole('button', { name: 'Sample Video Streaming', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Sample Video Streaming' }).waitFor();
+    await page.getByRole('button', { name: 'Plan cancellation' }).click();
+    await axeCheck(`[${theme}] subscription details and cancellation plan`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Monthly review' }).click();
+    await page.getByRole('dialog', { name: 'Monthly subscription review' }).waitFor();
+    await axeCheck(`[${theme}] subscription review`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'What if…' }).click();
+    await page.getByRole('dialog', { name: 'What if…' }).waitFor();
+    await page.getByLabel('Try for Sample Video Streaming').selectOption('cancel');
+    await axeCheck(`[${theme}] subscription simulator`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Add a subscription' }).click();
+    await page.getByRole('dialog', { name: 'Add a subscription' }).waitFor();
+    await axeCheck(`[${theme}] subscription wizard`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Record charge: Sample Video Streaming' }).click();
+    await page.getByRole('dialog', { name: 'Record a subscription charge' }).waitFor();
+    await axeCheck(`[${theme}] subscription charge form`);
+    await page.keyboard.press('Escape');
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);

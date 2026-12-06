@@ -9,6 +9,10 @@ cognitive load (built with ADHD and autism in mind).
 - **Phase 2**: the main financial dashboard. It has a monthly overview, a safe-to-spend
   calculator, quick actions, upcoming obligations, charts, today's priorities, focus mode,
   reset routines, and a customisable layout.
+- **Phase 3**: accounts, reconciliation, groups and net worth.
+- **Phase 4**: bills, their due dates and payments, paycheck set-aside and reminders.
+- **Phase 5**: subscriptions: costs over a year, price history, a gentle monthly review,
+  a cancellation workflow, a "what if" simulator and subscription reminders.
 
 ## Run it
 
@@ -80,6 +84,71 @@ For Phase 4 (bills), the tests also check:
 - the version 3 → 4 upgrade keeps every bill payment
 - in the browser: guided setup, part payment, reversal, all views, reports, calendar,
   paycheck plan, phone layout, and axe with every bill view and dialog open
+
+For Phase 5 (subscriptions), the tests also check:
+- monthly and yearly costs (with taxes and fees) for weekly, monthly, quarterly, yearly and
+  custom schedules, and which statuses still charge (paused, canceled, ended and "does not
+  renew" never do; a scheduled cancellation stops after the last expected charge)
+- the price history (first price, edits from any form picked up once, percentage changes),
+  unexpected increases, and matching spending entries to a subscription by name
+- a charge is recorded once per renewal, can link an entry already added, saves a higher
+  amount as the new price only when asked, and ends a free trial; undo restores everything
+- the cancellation workflow: planning it never marks it canceled; confirming keeps all its
+  history, records a fee, and closes the follow-up reminder; it can be started again
+- the monthly review saves one entry per month and never cancels anything; projected and
+  actual savings are kept apart; the simulator never changes a record
+- the reminder summary (combined or one notice each), filters, and that a subscription a
+  bill covers is counted once in the recurring list, safe-to-spend and yearly costs
+- the version 4 → 5 upgrade keeps every subscription and starts its price history
+- in the browser: guided setup, a charge with a price increase, planning and confirming a
+  cancellation, the review, the simulator, reload, the phone layout, and axe with every
+  subscription view and dialog open
+
+## Subscriptions (Phase 5)
+
+- **Each subscription** has a name, price, taxes and fees, how often it renews (weekly,
+  every 2 weeks, monthly, every 3 months, yearly, or every N days/weeks/months), the next
+  renewal, a status, and optional details: plan, start date, renews by itself, free-trial
+  end, last day to cancel, cancellation fee, account page, how much it is used, payment
+  account, category, icon, reminder days and notes. Only the name, price, schedule, next
+  renewal and status are required.
+- **Statuses**: Active, Free trial, Paused, Thinking about canceling, Cancellation scheduled,
+  Canceled, Ended. Canceled and ended subscriptions keep their charges, prices and reviews,
+  and can be started again.
+- **Costs** (`finance/subscriptions.ts`, pure functions): each charge is price plus taxes and
+  fees; monthly and yearly equivalents; totals for subscriptions that still charge; the next
+  30 days; what was paid (from recorded charges) overall and by month; cost by category.
+- **Savings are shown two ways and never mixed**: *saved so far* counts charges that did not
+  happen after a confirmed cancellation, less any fee; *could save* is an estimate for the
+  next 12 months for ones you are thinking about canceling or have planned to cancel.
+- **Price history** (`subscriptionPrices`): every price with the date it started and the
+  percentage change. A changed price from any form is added automatically. When a charge
+  or a spending entry is higher than expected, Steady says so and offers to save the new
+  price; nothing changes unless you choose it.
+- **Cancellation** (`finance/subscriptionActions.ts`): mark it as "thinking about
+  canceling", plan the cancellation (last day to cancel, fee, last expected charge,
+  confirmation number, a follow-up reminder), and compare the fee with the charges it
+  avoids. It is marked canceled **only when you confirm** you canceled it with the service.
+  Steady never contacts a service, cancels anything or makes a payment.
+- **Monthly review**, one subscription at a time: used recently? still valuable? does
+  another do the same? would a cheaper plan do? keep, cheaper plan, pause or cancel? Every
+  question can be skipped. Steady never suggests canceling based on use; choosing "Cancel"
+  only marks it as "thinking about canceling".
+- **Views**: list (grouped by category, status or use, with collapsible groups), cards and a
+  calendar of renewals, yearly payments, free-trial ends, last days to cancel and end dates.
+  Filters: category, status, price range, renewal window, account and use. Quick edit for
+  price, renewal, use and account; an optional guided setup; the full form.
+- **"What if…" simulator**: stop or switch plans for any set of subscriptions and see the
+  monthly, yearly and first-year (after fees) difference. It keeps everything in memory and
+  never saves.
+- **Reminders**: renewals, free trials ending and last days to cancel, each with its own days
+  ahead. Shown as one summary, or as one device notification per subscription if preferred
+  (Settings → Reminders).
+- **Connected everywhere through the shared recurring list**: the dashboard (coming up,
+  priorities for trials and cancellation deadlines, an optional Subscriptions section),
+  safe-to-spend, the Financial Calendar, the paycheck plan (renewals before the next
+  payday), account details (subscriptions charged there), bill reports (yearly costs) and
+  quick actions. A bill marked as the same payment means it is counted once.
 
 ## Bills (Phase 4)
 
@@ -242,7 +311,7 @@ src/
     settings.ts         Typed settings with defaults and forward-compatible deep merge
     backup.ts           Backup/restore (plain or encrypted), recovery points, erase
     csv.ts              CSV export/import with header mapping, preview, row errors and duplicates
-    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences)
+    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences; v5: subscription details and price history)
     activity.ts         Change history for accountability
   lib/                  Pure logic: money, dates, recurrence, calculations, query, agenda, crypto
   finance/              Dashboard logic: ledger, overview, safe-to-spend, obligations, charts,
@@ -251,7 +320,10 @@ src/
                         accountView (sections, card summaries, running ledger), netWorth;
                         billSchedule (pure dates/status), bills (occurrences, payments,
                         reversals, checklist), recurring (shared obligations list),
-                        billFunding (paycheck set-aside), billReminders, billReports, billView
+                        billFunding (paycheck set-aside), billReminders, billReports, billView;
+                        subscriptions (pure costs, savings, prices, events, simulator),
+                        subscriptionActions (charges, prices, cancellation, reviews),
+                        subscriptionReminders
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -289,11 +361,11 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** some module pages still use the generic `RecordManager` plus a
-  "Coming in the next phase" list. Specialised views (payoff plans, subscription reviews)
+  "Coming in the next phase" list. Specialised views (such as payoff plans)
   can be built on the same repository, the shared recurring list and the calculation
   libraries without changing the data layer.
 
