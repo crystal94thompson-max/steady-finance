@@ -27,6 +27,22 @@ export interface DashboardPrefs {
   skipped: { date: string; ids: string[] };
 }
 
+export type BillView = 'list' | 'cards' | 'calendar' | 'checklist';
+export type BillGroupBy = 'dueDate' | 'category' | 'account' | 'paycheck' | 'status' | 'autopay';
+export type BillFilter = 'all' | 'unpaid' | 'upcoming' | 'overdue' | 'completed';
+
+export interface BillsPrefs {
+  view: BillView;
+  groupBy: BillGroupBy;
+  filter: BillFilter;
+  /** Show only the next unpaid bill. */
+  focusMode: boolean;
+  /** Date ('YYYY-MM-DD') the combined reminder summary was last shown as a notification. */
+  lastSummaryDate: string;
+  /** Reminder summary hidden until this date. */
+  summarySnoozedUntil: string;
+}
+
 export interface AccountsPrefs {
   /** Section keys ("group:<id>" or "family:<family>") that are collapsed on the Accounts page. */
   collapsed: string[];
@@ -73,6 +89,7 @@ export interface AppSettings {
   dashboard: DashboardPrefs;
   routines: { weekly: RoutineState; monthly: RoutineState };
   accounts: AccountsPrefs;
+  bills: BillsPrefs;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -101,6 +118,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingDismissed: false,
   dashboard: { order: [], hidden: [], collapsed: [], focusMode: false, month: null, skipped: { date: '', ids: [] } },
   accounts: { collapsed: [], showNetWorth: true },
+  bills: { view: 'list', groupBy: 'dueDate', filter: 'all', focusMode: false, lastSummaryDate: '', summarySnoozedUntil: '' },
   routines: {
     weekly: {
       items: [

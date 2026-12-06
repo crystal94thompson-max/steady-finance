@@ -4,9 +4,10 @@ import { Notice } from '../../components/display';
 import { DateInput, MoneyInput, Select, TextInput, Toggle, SegmentedControl } from '../../components/fields';
 import { Modal } from '../../components/Modal';
 import {
-  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordBillPayment, recordDebtPayment, recordSubscriptionCharge,
+  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment, recordSubscriptionCharge,
   undoAction, updateAccountBalance, type UndoInfo,
 } from '../../finance/actions';
+import { recordBillPayment } from '../../finance/bills';
 import { active, type FinanceData } from '../../finance/data';
 import { currentBalance, isLiability, SPENDABLE_ACCOUNT_TYPES } from '../../finance/ledger';
 import type { ActionRequest, QuickActionType } from '../../finance/priorities';

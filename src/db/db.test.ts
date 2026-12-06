@@ -187,8 +187,8 @@ describe('CSV', () => {
     const acct = await repo('accounts').create(account('Checking'));
     await repo('bills').create({ name: '=Rent', amountCents: 120000, isVariableAmount: false, frequency: 'monthly', dueDate: '2026-12-01', accountId: acct.id, autopay: true, isEssential: true });
     const csv = await exportTableCsv('bills');
-    expect(csv.split('\r\n')[0]).toContain('Bill name,Amount,Next due date,How often');
-    expect(csv).toContain("'=Rent,1200.00,2026-12-01,monthly,yes,yes,no,Checking");
+    expect(csv.split('\r\n')[0]).toContain('Bill name,Expected amount,Next due date,How often');
+    expect(csv).toContain("'=Rent,1200.00,2026-12-01,monthly,,,yes,Checking,no,yes");
 
     await db.bills.clear();
     const preview = await previewCsvImport('bills', csv);

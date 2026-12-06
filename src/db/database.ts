@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
-import { migrateToTransactionLedger } from './migrations';
+import { migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -20,7 +20,9 @@ export class SteadyDatabase extends Dexie {
   categories!: Table<RecordTables['categories'], string>;
   transactions!: Table<RecordTables['transactions'], string>;
   bills!: Table<RecordTables['bills'], string>;
+  billOccurrences!: Table<RecordTables['billOccurrences'], string>;
   billPayments!: Table<RecordTables['billPayments'], string>;
+  billChecklists!: Table<RecordTables['billChecklists'], string>;
   debtPayments!: Table<RecordTables['debtPayments'], string>;
   goalContributions!: Table<RecordTables['goalContributions'], string>;
   subscriptions!: Table<RecordTables['subscriptions'], string>;
@@ -67,6 +69,16 @@ export class SteadyDatabase extends Dexie {
         balanceSnapshots: 'id, accountId, date, [accountId+date], source, archived, isDemo',
       })
       .upgrade((tx) => migrateToTransactionLedger(tx));
+    // Phase 4: bill definitions are kept apart from each time a bill is due (occurrences),
+    // and each month gets its own checklist. Existing payments are attached to occurrences.
+    this.version(4)
+      .stores({
+        bills: 'id, dueDate, accountId, categoryId, incomeSourceId, status, archived, isDemo',
+        billOccurrences: 'id, billId, dueDate, scheduledDate, &[billId+scheduledDate], carriedToMonth, archived, isDemo',
+        billPayments: 'id, billId, occurrenceId, dueDate, paidDate, [billId+dueDate], transactionId, archived, isDemo',
+        billChecklists: 'id, &month, archived, isDemo',
+      })
+      .upgrade((tx) => migrateToBillOccurrences(tx));
   }
 }
 
@@ -80,7 +92,9 @@ export const RECORD_TABLES = [
   'categories',
   'transactions',
   'bills',
+  'billOccurrences',
   'billPayments',
+  'billChecklists',
   'debtPayments',
   'goalContributions',
   'subscriptions',

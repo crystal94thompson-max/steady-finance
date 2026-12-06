@@ -69,3 +69,36 @@ export async function migrateToTransactionLedger(tx: DexieTransaction): Promise<
     });
   }
 }
+
+/**
+ * Version 3 → 4: bills get the new optional fields, and every past payment is attached to an
+ * occurrence (one per bill and due date) so payment history keeps working. A bill's due date
+ * was "the next unpaid due date"; it becomes the first date of its schedule, which gives the
+ * same upcoming dates.
+ */
+export async function migrateToBillOccurrences(tx: DexieTransaction): Promise<void> {
+  const bills = tx.table('bills');
+  const amounts = new Map<string, number>();
+  await bills.toCollection().modify((bill: Record<string, unknown>) => {
+    amounts.set(bill.id as string, bill.amountCents as number);
+    if (!bill.status) bill.status = 'active';
+    if (bill.remindersEnabled === undefined) bill.remindersEnabled = true;
+    if (!bill.weekendRule) bill.weekendRule = 'none';
+  });
+  const payments = (await tx.table('billPayments').toArray()) as Array<Record<string, unknown> & { id: string; billId: string; dueDate: string; amountCents: number; isDemo: number; archived: number; transactionId?: string | null }>;
+  const occurrences = new Map<string, Record<string, unknown>>();
+  const now = nowISO();
+  for (const p of payments) {
+    const key = `${p.billId}|${p.dueDate}`;
+    let occ = occurrences.get(key);
+    if (!occ) {
+      occ = {
+        id: createId(), createdAt: now, updatedAt: now, archived: 0, archivedAt: null, isDemo: p.isDemo ?? 0, notes: '',
+        billId: p.billId, scheduledDate: p.dueDate, dueDate: p.dueDate, amountDueCents: amounts.get(p.billId) ?? p.amountCents,
+      };
+      occurrences.set(key, occ);
+    }
+    await tx.table('billPayments').update(p.id, { occurrenceId: occ.id, createdTransaction: Boolean(p.transactionId) });
+  }
+  if (occurrences.size) await tx.table('billOccurrences').bulkAdd([...occurrences.values()]);
+}

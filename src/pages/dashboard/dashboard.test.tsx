@@ -72,8 +72,8 @@ describe('dashboard', () => {
     expect(within(dialog).getByLabelText(/Amount paid/)).toHaveValue('400.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(await db.billPayments.count()).toBe(1));
-    const bill = (await db.bills.toArray())[0];
-    expect(bill.dueDate > today()).toBe(true);
+    const [payment] = await db.billPayments.toArray();
+    expect(payment.occurrenceId).toBeTruthy(); // counted against that due date; the bill itself is unchanged
     expect(await db.transactions.count()).toBe(1);
     expect(await screen.findByText('Bill marked as paid.')).toBeInTheDocument();
     // The payment comes off the balance and the bill is no longer set aside: safe to spend stays $600.

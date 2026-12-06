@@ -1,5 +1,6 @@
 import { occurrencesBetween } from '../lib/recurrence';
 import { sumCents, type Cents } from '../lib/money';
+import { coveredKeys, recurringItems } from './recurring';
 import { active, type FinanceData } from './data';
 import { availableBalance, creditAvailable, currentBalance, everydaySpendingAmount, hasKnownBalance, isIncomeReceived, isSpendable, SAVINGS_ACCOUNT_TYPES, isLiability } from './ledger';
 import { inMonth, monthRange, type MonthKey } from './period';
@@ -59,16 +60,19 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
   const linkedReceived = sumCents(monthTx.filter((t) => isIncomeReceived(t) && t.linkedTable === 'incomeSources').map((t) => t.amountCents));
   const stillExpected = sumCents(incomeSources.flatMap((s) => occurrencesBetween(s.nextPayDate, s.frequency, start, end).map(() => s.amountCents)));
 
-  // Bills: paid (by the due date they covered) + unpaid occurrences this month. Paying moves the
-  // due date forward, so a paid occurrence is never also counted as unpaid.
-  const billsPaid = sumCents(data.billPayments.filter((p) => !p.archived && inMonth(p.dueDate, month)).map((p) => p.amountCents));
-  const billOccurrences = active(data.bills).flatMap((b) => occurrencesBetween(b.dueDate, b.frequency, start, end).map(() => b.amountCents));
-  const billsRemaining = sumCents(billOccurrences);
-  const billCount = data.billPayments.filter((p) => !p.archived && inMonth(p.dueDate, month)).length + billOccurrences.length;
+  // Bills: every due date this month, from the shared recurring list. Paid amounts and what is
+  // still owed come from the same due date, so nothing is counted twice; skipped ones are left out.
+  const billMonth = recurringItems(data, start, end, end, { sources: ['bill'] }).filter((i) => i.status !== 'skipped');
+  const billsPaid = sumCents(billMonth.map((i) => i.paidCents));
+  const billsRemaining = sumCents(billMonth.map((i) => i.remainingCents));
+  const billCount = billMonth.length;
 
-  // Debts: payments made this month + minimums still due this month.
-  const debtsPaid = sumCents(data.debtPayments.filter((p) => !p.archived && inMonth(p.date, month)).map((p) => p.amountCents));
-  const dueDebts = active(data.debts).filter((d) => d.balanceCents > 0 && d.nextDueDate && d.nextDueDate >= start && d.nextDueDate <= end);
+  // Debts: payments made this month + minimums still due this month. A debt a bill stands for is
+  // counted with the bills (its payments too).
+  const covered = coveredKeys(data.bills);
+  const viaBills = new Set(data.billPayments.map((p) => p.debtPaymentId).filter(Boolean));
+  const debtsPaid = sumCents(data.debtPayments.filter((p) => !p.archived && inMonth(p.date, month) && !viaBills.has(p.id)).map((p) => p.amountCents));
+  const dueDebts = active(data.debts).filter((d) => d.balanceCents > 0 && d.nextDueDate && d.nextDueDate >= start && d.nextDueDate <= end && !covered.has(`debts:${d.id}`));
   const debtsRemaining = sumCents(dueDebts.map((d) => Math.min(d.minimumPaymentCents, d.balanceCents)));
 
   const spending = sumCents(monthTx.map(everydaySpendingAmount));

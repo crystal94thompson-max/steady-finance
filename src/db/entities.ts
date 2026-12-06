@@ -62,7 +62,12 @@ export interface EntityDef {
 
 const opts = (pairs: Record<string, string>): FieldOption[] => Object.entries(pairs).map(([value, label]) => ({ value, label }));
 
-export const FREQUENCY_OPTIONS = FREQUENCIES.map((value) => ({ value, label: FREQUENCY_LABELS[value] }));
+/** Every schedule, including custom (bills). */
+export const ALL_FREQUENCY_OPTIONS = FREQUENCIES.map((value) => ({ value, label: FREQUENCY_LABELS[value] }));
+/** Schedules for subscriptions, income and reminders (no custom interval). */
+export const FREQUENCY_OPTIONS = ALL_FREQUENCY_OPTIONS.filter((o) => o.value !== 'custom');
+export const WEEKEND_RULE_OPTIONS = opts({ none: 'Keep the date', before: 'Move to the Friday before', after: 'Move to the Monday after' });
+export const PAYCHECK_SPLIT_OPTIONS = opts({ '1': 'All from one paycheck', '2': 'Split across 2 paychecks', '3': 'Split across 3 paychecks', '4': 'Split across 4 paychecks' });
 
 export const ACCOUNT_TYPE_OPTIONS: FieldOption[] = ACCOUNT_TYPE_ORDER.map((value) => ({ value, label: ACCOUNT_TYPES[value].label }));
 const applies = (field: AccountDetailField) => (v: Record<string, unknown>) => fieldApplies(v.type as string, field);
@@ -208,19 +213,68 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     plural: 'bills',
     titleField: 'name',
     defaultSort: { field: 'dueDate', direction: 'asc' },
+    validate: (v) => {
+      const errors: Record<string, string> = {};
+      if (v.frequency === 'custom' && !v.customEvery) errors.customEvery = 'Enter how many days, weeks or months apart.';
+      if (v.endDate && v.dueDate && String(v.endDate) < String(v.dueDate)) errors.endDate = 'The last due date must be on or after the first one.';
+      return errors;
+    },
     fields: [
       { key: 'name', label: 'Bill name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Rent' },
-      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0 },
-      { key: 'dueDate', label: 'Next due date', shortLabel: 'Next due', type: 'date', required: true, column: true },
-      { key: 'frequency', label: 'How often', type: 'select', required: true, options: FREQUENCY_OPTIONS, defaultValue: 'monthly', column: true, filterable: true },
-      { key: 'autopay', label: 'Paid automatically (autopay)', shortLabel: 'Autopay', type: 'boolean', defaultValue: false, primary: true, column: true, filterable: true },
-      { key: 'isEssential', label: 'Essential (must be paid)', type: 'boolean', defaultValue: true, primary: true, filterable: true },
+      { key: 'amountCents', label: 'Expected amount', shortLabel: 'Amount', type: 'money', required: true, column: true, min: 0, aliases: ['Amount'], help: 'For a bill that changes, use a typical amount. You can enter the actual amount each time.' },
+      { key: 'dueDate', label: 'Next due date', shortLabel: 'First due', type: 'date', required: true, column: true, aliases: ['Due date'], help: 'Later dates follow the schedule from here.' },
+      { key: 'frequency', label: 'How often', type: 'select', required: true, options: ALL_FREQUENCY_OPTIONS, defaultValue: 'monthly', column: true, filterable: true },
+      { key: 'customEvery', label: 'Repeats every', type: 'integer', min: 1, max: 365, primary: true, when: (v) => v.frequency === 'custom' },
+      { key: 'customUnit', label: 'Unit', type: 'select', options: opts({ days: 'Days', weeks: 'Weeks', months: 'Months' }), defaultValue: 'months', primary: true, when: (v) => v.frequency === 'custom' },
+      { key: 'autopay', label: 'Autopay is set up', shortLabel: 'Autopay', type: 'boolean', defaultValue: false, primary: true, column: true, filterable: true, help: 'Steady still asks you to confirm each payment went through.' },
+      { key: 'accountId', label: 'Paid from account', type: 'reference', ref: 'accounts', filterable: true, primary: true },
       { key: 'isVariableAmount', label: 'Amount changes each time', type: 'boolean', defaultValue: false },
-      { key: 'accountId', label: 'Paid from account', type: 'reference', ref: 'accounts', filterable: true },
-      { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories' },
+      { key: 'isEssential', label: 'Essential (must be paid)', type: 'boolean', defaultValue: true, filterable: true },
+      { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories', filterable: true },
+      { key: 'incomeSourceId', label: 'Paid from paycheck', type: 'reference', ref: 'incomeSources', filterable: true, help: 'Money is set aside from this paycheck before the bill is due.' },
+      { key: 'paycheckSplit', label: 'Set aside from', type: 'select', options: PAYCHECK_SPLIT_OPTIONS, defaultValue: '1', when: (v) => Boolean(v.incomeSourceId), help: 'Splitting sets aside an equal share from each paycheck before the due date.' },
+      { key: 'weekendRule', label: 'If it falls on a weekend', type: 'select', options: WEEKEND_RULE_OPTIONS, defaultValue: 'none' },
+      { key: 'endDate', label: 'Last due date', type: 'date', help: 'Optional, for bills that stop, like a loan.' },
       { key: 'reminderDaysBefore', label: 'Remind me (days before)', type: 'integer', min: 0, max: 60 },
+      { key: 'remindersEnabled', label: 'Include in reminders', type: 'boolean', defaultValue: true },
+      { key: 'status', label: 'Status', type: 'select', options: opts({ active: 'Active', paused: 'Paused' }), defaultValue: 'active', filterable: true, help: 'A paused bill keeps its history; no new due dates are added.' },
       { key: 'website', label: 'Website or how to pay', type: 'text', searchable: true },
+      { key: 'coversTable', label: 'Same payment as', type: 'text', hidden: true },
+      { key: 'coversId', label: 'Same payment as (id)', type: 'text', hidden: true },
+      { key: 'attachments', label: 'Attachments', type: 'text', hidden: true },
       notesField,
+    ],
+  },
+  billOccurrences: {
+    table: 'billOccurrences',
+    singular: 'bill due date',
+    plural: 'bill due dates',
+    titleField: 'dueDate',
+    defaultSort: { field: 'dueDate', direction: 'asc' },
+    fields: [
+      { key: 'billId', label: 'Bill', type: 'reference', ref: 'bills', required: true, column: true, filterable: true },
+      { key: 'dueDate', label: 'Due', type: 'date', required: true, column: true },
+      { key: 'amountDueCents', label: 'Amount due', type: 'money', required: true, column: true },
+      { key: 'skipped', label: 'Skipped', type: 'boolean', defaultValue: false, column: true },
+      { key: 'paymentScheduledFor', label: 'Payment scheduled for', type: 'date' },
+      { key: 'scheduledDate', label: 'Scheduled date', type: 'date', hidden: true },
+      { key: 'amountIsActual', label: 'Actual amount', type: 'boolean', hidden: true },
+      { key: 'carriedToMonth', label: 'Carried to month', type: 'text', hidden: true },
+      { key: 'reminderDismissed', label: 'Reminder dismissed', type: 'boolean', hidden: true },
+      { key: 'snoozedUntil', label: 'Snoozed until', type: 'date', hidden: true },
+      { key: 'manual', label: 'Changed by hand', type: 'boolean', hidden: true },
+      notesField,
+    ],
+  },
+  billChecklists: {
+    table: 'billChecklists',
+    singular: 'monthly bill checklist',
+    plural: 'monthly bill checklists',
+    titleField: 'month',
+    defaultSort: { field: 'month', direction: 'desc' },
+    fields: [
+      { key: 'month', label: 'Month', type: 'text', required: true, column: true },
+      { key: 'occurrenceIds', label: 'Items', type: 'text', hidden: true },
     ],
   },
   billPayments: {
@@ -236,6 +290,8 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'amountCents', label: 'Amount paid', type: 'money', required: true, column: true, min: 0 },
       { key: 'accountId', label: 'Paid from account', type: 'reference', ref: 'accounts' },
       { key: 'transactionId', label: 'Transaction', type: 'reference', ref: 'transactions', hidden: true },
+      { key: 'occurrenceId', label: 'Due date it counts toward', type: 'reference', ref: 'billOccurrences', hidden: true },
+      { key: 'createdTransaction', label: 'Created its transaction', type: 'boolean', hidden: true },
       notesField,
     ],
   },

@@ -1,6 +1,8 @@
 import { addDays, daysBetween, daysInMonth, fromISODate, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
 import { nextOccurrence, occurrencesBetween } from '../lib/recurrence';
+import { billFunding } from './billFunding';
+import { coveredKeys, openBillsThrough } from './recurring';
 import { active, type FinanceData } from './data';
 import { balanceAgeDays, currentBalance, hasKnownBalance, isBalanceStale, isLiability, isSpendable, isSpending, pendingOutflow, spendingAmount } from './ledger';
 import { inMonth, monthKeyOf } from './period';
@@ -8,7 +10,7 @@ import { inMonth, monthKeyOf } from './period';
 export type SafeToSpendStatus = 'complete' | 'estimate' | 'incomplete' | 'empty';
 
 export interface SafeLine {
-  key: 'cash' | 'pending' | 'bills' | 'debts' | 'savings' | 'subscriptions' | 'essentials';
+  key: 'cash' | 'pending' | 'bills' | 'reserved' | 'debts' | 'savings' | 'subscriptions' | 'essentials';
   label: string;
   /** Positive amounts add, negative amounts are set aside. */
   amount: Cents;
@@ -74,19 +76,23 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
   // 2. Pending money out.
   const pendingItems = spendable.map((a) => ({ label: a.name, amount: -pendingOutflow(a, transactions) })).filter((i) => i.amount !== 0);
 
-  // 3. Bills due by the horizon (including overdue), paid from cash, not already paid.
+  // 3. Bills due by the horizon (including overdue), paid from cash: what is still owed on each.
   const billItems: SafeLine['items'] = [];
-  for (const bill of active(data.bills)) {
-    if (!paidFromCash(bill.accountId)) continue;
-    for (const date of occurrencesBetween(bill.dueDate, bill.frequency, bill.dueDate, until)) {
-      billItems.push({ label: bill.name, amount: -bill.amountCents, date });
-    }
-    if (bill.isVariableAmount && bill.dueDate <= until) warnings.push(`${bill.name} changes each time; its usual amount is used.`);
+  for (const item of openBillsThrough(data, until, today)) {
+    if (!paidFromCash(item.accountId)) continue;
+    billItems.push({ label: item.status === 'partial' ? `${item.title} (rest of it)` : item.title, amount: -item.remainingCents, date: item.date });
+    if (item.variable && !item.occurrence?.amountIsActual) warnings.push(`${item.title} changes each time; its usual amount is used.`);
   }
 
-  // 4. Scheduled debt payments by the horizon.
+  // 3b. Money already set aside from paychecks for bills due after then. It is not free to spend.
+  const reservedItems: SafeLine['items'] = billFunding(data, today)
+    .filter((f) => f.item.date > until && f.reservedCents > 0 && paidFromCash(f.item.accountId))
+    .map((f) => ({ label: f.item.title, amount: -f.reservedCents, date: f.item.date }));
+
+  // 4. Scheduled debt payments by the horizon (a debt that a bill stands for is counted with the bills).
+  const covered = coveredKeys(data.bills);
   const debtItems: SafeLine['items'] = [];
-  for (const debt of active(data.debts).filter((d) => d.balanceCents > 0)) {
+  for (const debt of active(data.debts).filter((d) => d.balanceCents > 0 && !covered.has(`debts:${d.id}`))) {
     if (!debt.nextDueDate) {
       missing.push({ key: `debt-${debt.id}`, message: `Add the next payment date for ${debt.name}.`, to: '/debt' });
       continue;
@@ -106,7 +112,7 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
 
   // 6. Subscriptions renewing by the horizon, charged to cash.
   const subItems: SafeLine['items'] = [];
-  for (const sub of active(data.subscriptions).filter((s) => s.status === 'active' || s.status === 'trial')) {
+  for (const sub of active(data.subscriptions).filter((s) => (s.status === 'active' || s.status === 'trial') && !covered.has(`subscriptions:${s.id}`))) {
     if (!paidFromCash(sub.accountId)) continue;
     for (const date of occurrencesBetween(sub.nextRenewalDate, sub.frequency, today, until)) {
       subItems.push({ label: sub.name, amount: -sub.amountCents, date });
@@ -129,6 +135,7 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
     line('cash', 'Money in your accounts now', cashItems),
     line('pending', 'Pending, not yet taken out', pendingItems),
     line('bills', 'Bills due before then', billItems),
+    line('reserved', 'Set aside from paychecks for later bills', reservedItems),
     line('debts', 'Debt payments due before then', debtItems),
     line('savings', 'Savings still to set aside this month', savingsItems),
     line('subscriptions', 'Subscriptions renewing before then', subItems),

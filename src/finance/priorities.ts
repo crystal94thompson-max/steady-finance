@@ -1,7 +1,7 @@
 import type { AppSettings } from '../db/settings';
 import { daysBetween, type ISODate } from '../lib/dates';
 import type { FinanceData } from './data';
-import { buildObligations } from './obligations';
+import { buildObligations, type Obligation } from './obligations';
 import { balanceAgeDays, hasKnownBalance, isBalanceStale, isSpendable } from './ledger';
 
 export type QuickActionType = 'transaction' | 'billPayment' | 'paycheck' | 'balance' | 'debtPayment' | 'savings' | 'subscriptionCharge';
@@ -29,6 +29,13 @@ export const MAX_PRIORITIES = 3;
  * The few things that matter most today, most urgent first.
  * Tasks disappear on their own once the underlying record is updated.
  */
+function billPrefill(item: Obligation): Record<string, string> {
+  const prefill: Record<string, string> = { billId: item.sourceId, dueDate: item.date };
+  if (item.occurrenceId) prefill.occurrenceId = item.occurrenceId;
+  if (item.amountCents != null) prefill.amount = (item.amountCents / 100).toFixed(2);
+  return prefill;
+}
+
 export function buildPriorities(data: FinanceData, settings: AppSettings, today: ISODate): PriorityTask[] {
   const tasks: PriorityTask[] = [];
   const soon = settings.reminders.dueSoonDays;
@@ -39,10 +46,10 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
     if (item.kind === 'bill') {
       if (days > soon) continue;
       if (item.autopay) {
-        if (days < 0) tasks.push({ id: item.key, title: `Check that ${item.title} was paid`, detail: `It is on autopay and ${when}. If it went through, mark it paid.`, tier: 3, date: item.date, action: { type: 'billPayment', prefill: { billId: item.sourceId, dueDate: item.date } } });
+        if (days < 0) tasks.push({ id: item.key, title: `Check that ${item.title} was paid`, detail: `It is on autopay and ${when}. If it went through, record it as paid.`, tier: 3, date: item.date, action: { type: 'billPayment', prefill: billPrefill(item) } });
         continue;
       }
-      tasks.push({ id: item.key, title: `Pay ${item.title}`, detail: `This bill ${when}.`, tier: days < 0 ? 1 : days === 0 ? 2 : 4, date: item.date, action: { type: 'billPayment', prefill: { billId: item.sourceId, dueDate: item.date } } });
+      tasks.push({ id: item.key, title: item.partial ? `Pay the rest of ${item.title}` : `Pay ${item.title}`, detail: `This bill ${when}.`, tier: days < 0 ? 1 : days === 0 ? 2 : 4, date: item.date, action: { type: 'billPayment', prefill: billPrefill(item) } });
     } else if (item.kind === 'debt') {
       if (days > soon) continue;
       tasks.push({ id: item.key, title: `Make the ${item.title}`, detail: `The minimum payment ${when}.`, tier: days < 0 ? 1 : days === 0 ? 2 : 4, date: item.date, action: { type: 'debtPayment', prefill: { debtId: item.sourceId } } });

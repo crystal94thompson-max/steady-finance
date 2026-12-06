@@ -1,6 +1,6 @@
 import type { ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
-import type { Frequency } from '../lib/recurrence';
+import type { CustomUnit, Frequency, WeekendRule } from '../lib/recurrence';
 
 /** Fields every user record shares. Booleans used in indexes are stored as 0/1 (IndexedDB cannot index booleans). */
 export interface BaseRecord {
@@ -113,27 +113,102 @@ export type TransactionKind = 'expense' | 'income' | 'transfer' | 'refund' | 'in
 
 export type LinkedTable = 'bills' | 'debts' | 'incomeSources' | 'subscriptions' | 'goals';
 
+export type BillStatus = 'active' | 'paused';
+
+/** A file kept with a bill (a statement or a letter). Stored on this device inside the record. */
+export interface BillAttachment {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  dataUrl: string;
+  addedAt: string;
+}
+
+/**
+ * A recurring bill: the definition only. Each time it is due is a separate BillOccurrence,
+ * and each payment toward one is a BillPayment, so changing the bill never rewrites history.
+ */
 export interface Bill extends BaseRecord {
   name: string;
+  /** Expected amount. For variable bills, the usual amount; each occurrence can hold the actual amount. */
   amountCents: Cents;
   isVariableAmount: boolean;
   frequency: Frequency;
-  dueDate: ISODate; // next due date; also the anchor for the schedule
+  /** For a custom schedule: every N days, weeks or months. */
+  customEvery?: number | null;
+  customUnit?: CustomUnit | null;
+  /** First due date: the anchor the schedule is counted from. */
+  dueDate: ISODate;
+  /** Optional last due date (for example the final loan payment). */
+  endDate?: ISODate | null;
+  /** When a due date falls on a weekend: keep it, move to the Friday before, or the Monday after. */
+  weekendRule?: WeekendRule | null;
   accountId?: string | null;
   categoryId?: string | null;
+  /** Autopay is set up with the company. It does NOT mean a payment has happened. */
   autopay: boolean;
   isEssential: boolean;
+  /** Paused bills keep their history but no new due dates are created. */
+  status?: BillStatus;
+  /** The paycheck (income source) this bill is paid from. */
+  incomeSourceId?: string | null;
+  /** 1 = set aside from one paycheck; 2 or more = split evenly across that many paychecks before it is due. */
+  paycheckSplit?: number | null;
+  /** Days before the due date to include it in the reminder summary. */
   reminderDaysBefore?: number | null;
+  /** False turns reminders off for this bill only. */
+  remindersEnabled?: boolean;
   website?: string;
+  attachments?: BillAttachment[];
+  /** This bill is the same payment as a subscription or debt, so that one is not counted again. */
+  coversTable?: 'subscriptions' | 'debts' | null;
+  coversId?: string | null;
+}
+
+/**
+ * One time a bill is due. Created automatically from the schedule, at most once per bill and
+ * scheduled date (a unique index enforces this). Its status comes from its payments.
+ */
+export interface BillOccurrence extends BaseRecord {
+  billId: string;
+  /** The date from the schedule. Never changes, so the same date is never created twice. */
+  scheduledDate: ISODate;
+  /** When it is actually due: after the weekend rule, or a date moved for this time only. */
+  dueDate: ISODate;
+  /** What is due this time: the expected amount, or the actual amount once known. */
+  amountDueCents: Cents;
+  amountIsActual?: boolean;
+  skipped?: boolean;
+  /** The person scheduled the payment (for example in their bank app) for this date. Not paid yet. */
+  paymentScheduledFor?: ISODate | null;
+  /** Rolled forward into a later month's checklist ("YYYY-MM"). The same record moves; nothing is copied. */
+  carriedToMonth?: string | null;
+  reminderDismissed?: boolean;
+  snoozedUntil?: ISODate | null;
+  /** Changed by the person (amount or date), so a schedule change keeps it as it is. */
+  manual?: boolean;
 }
 
 export interface BillPayment extends BaseRecord {
   billId: string;
+  /** The occurrence this payment counts toward. Several payments can cover one occurrence. */
+  occurrenceId?: string | null;
   dueDate: ISODate;
   paidDate: ISODate;
   amountCents: Cents;
   accountId?: string | null;
   transactionId?: string | null;
+  /** True when the payment created its transaction (reversing deletes it); false when it linked an existing one. */
+  createdTransaction?: boolean;
+  /** For a bill that is the same payment as a debt: the debt payment recorded with it. */
+  debtPaymentId?: string | null;
+}
+
+/** The checklist for one month: which occurrences belong to it. Kept, so past months stay as they were. */
+export interface BillChecklist extends BaseRecord {
+  month: string;
+  occurrenceIds: string[];
 }
 
 export interface DebtPayment extends BaseRecord {
@@ -257,7 +332,9 @@ export interface RecordTables {
   categories: Category;
   transactions: Transaction;
   bills: Bill;
+  billOccurrences: BillOccurrence;
   billPayments: BillPayment;
+  billChecklists: BillChecklist;
   debtPayments: DebtPayment;
   goalContributions: GoalContribution;
   subscriptions: Subscription;

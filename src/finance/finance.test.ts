@@ -7,8 +7,9 @@ import { DEFAULT_SETTINGS, mergeSettings } from '../db/settings';
 import type { Account, Bill, Category, Debt, Goal, IncomeSource, Subscription, Transaction } from '../db/types';
 import { resetDb } from '../test/resetDb';
 import {
-  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordBillPayment, recordDebtPayment, recordSubscriptionCharge, undoAction, updateAccountBalance,
+  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment, recordSubscriptionCharge, undoAction, updateAccountBalance,
 } from './actions';
+import { recordBillPayment } from './bills';
 import { budgetVsActual, debtProgress, incomeAllocation, spendingTrend } from './charts';
 import { EMPTY_FINANCE_DATA, type FinanceData } from './data';
 import { currentBalance, isEverydaySpending, pendingOutflow } from './ledger';
@@ -70,8 +71,9 @@ describe('monthly overview', () => {
     const d = data({
       accounts: [checking(100_000), savingsAcct(50_000), card(20_000)],
       incomeSources: [income({ nextPayDate: '2026-12-11' })], // Dec 11 and Dec 25
-      bills: [bill('rent', { amountCents: 120_000, dueDate: '2027-01-01' }), bill('phone', { amountCents: 5_000, dueDate: '2026-12-20' })],
-      billPayments: [{ ...base('bp1'), billId: 'rent', dueDate: '2026-12-01', paidDate: '2026-12-01', amountCents: 120_000 }],
+      bills: [bill('rent', { amountCents: 120_000, dueDate: '2026-12-01' }), bill('phone', { amountCents: 5_000, dueDate: '2026-12-20' })],
+      billOccurrences: [{ ...base('o1'), billId: 'rent', scheduledDate: '2026-12-01', dueDate: '2026-12-01', amountDueCents: 120_000 }],
+      billPayments: [{ ...base('bp1'), billId: 'rent', occurrenceId: 'o1', dueDate: '2026-12-01', paidDate: '2026-12-01', amountCents: 120_000 }],
       debts: [{ ...base('d1'), name: 'Loan', debtType: 'personal', balanceCents: 300_000, minimumPaymentCents: 10_000, nextDueDate: '2026-12-15' } as Debt],
       goals: [{ ...base('g1'), name: 'Fund', goalType: 'emergency', targetCents: 500_000, savedCents: 100_000, priority: 'high', monthlyContributionCents: 20_000 } as Goal],
       transactions: [
@@ -240,29 +242,23 @@ describe('quick actions (database)', () => {
     return { acct, cardAcct };
   }
 
-  it('records a bill payment once, moves the due date, and can be undone', async () => {
+  it('records a bill payment once against its due date, and can be undone', async () => {
     const { acct } = await seed();
     const b = await repo('bills').create({ name: 'Rent', amountCents: 120_000, isVariableAmount: false, frequency: 'monthly', dueDate: '2026-12-01', accountId: acct.id, autopay: false, isEssential: true });
-    const undo = await recordBillPayment({ billId: b.id, paidDate: '2026-12-01', amountCents: 120_000, accountId: acct.id });
-    expect((await db.bills.get(b.id))?.dueDate).toBe('2027-01-01');
+    const undo = await recordBillPayment({ billId: b.id, paidDate: '2026-12-01', amountCents: 120_000, accountId: acct.id }, '2026-12-01');
+    expect((await db.bills.get(b.id))?.dueDate).toBe('2026-12-01'); // the bill definition is not changed
+    expect((await db.billPayments.toArray())[0].occurrenceId).toBeTruthy();
     expect(await db.billPayments.count()).toBe(1);
     const [t] = await db.transactions.toArray();
     expect(t).toMatchObject({ kind: 'expense', linkedTable: 'bills', linkedId: b.id, linkedDate: '2026-12-01' });
 
-    await expect(recordBillPayment({ billId: b.id, dueDate: '2026-12-01', paidDate: '2026-12-02', amountCents: 120_000, accountId: acct.id })).rejects.toBeInstanceOf(DuplicateError);
+    await expect(recordBillPayment({ billId: b.id, dueDate: '2026-12-01', paidDate: '2026-12-02', amountCents: 120_000, accountId: acct.id }, '2026-12-01')).rejects.toBeInstanceOf(DuplicateError);
     expect(await db.billPayments.count()).toBe(1);
     expect(await db.transactions.count()).toBe(1);
 
     await undoAction(undo);
     expect(await db.billPayments.count()).toBe(0);
     expect(await db.transactions.count()).toBe(0);
-    expect((await db.bills.get(b.id))?.dueDate).toBe('2026-12-01');
-  });
-
-  it('archives a one-time bill after payment', async () => {
-    const b = await repo('bills').create({ name: 'Fee', amountCents: 500, isVariableAmount: false, frequency: 'once', dueDate: '2026-12-05', autopay: false, isEssential: false });
-    await recordBillPayment({ billId: b.id, paidDate: '2026-12-05', amountCents: 500 });
-    expect((await db.bills.get(b.id))?.archived).toBe(1);
   });
 
   it('logs a paycheck once per scheduled payday', async () => {
@@ -344,7 +340,7 @@ describe('database upgrades', () => {
 
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(3);
+    expect(upgraded.verno).toBe(4);
     const account = (await upgraded.accounts.get('a1'))!;
     expect(account.name).toBe('Old account');
     expect(currentBalance(account, [])).toBe(4200);

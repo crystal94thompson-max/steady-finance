@@ -2,7 +2,7 @@ import { logActivity } from '../db/activity';
 import { db } from '../db/database';
 import { ENTITIES } from '../db/entities';
 import { buildRecord, repo } from '../db/repository';
-import type { Account, Bill, BillPayment, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, LinkedTable, Subscription, Transaction } from '../db/types';
+import type { Account, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, LinkedTable, Subscription, Transaction } from '../db/types';
 import { validateRecord } from '../db/validation';
 import { addDays, addMonths, type ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
@@ -31,7 +31,7 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billPayments', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'accounts', 'reminders', 'activity'];
+const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'accounts', 'reminders', 'activity'];
 
 function tables() {
   return ACTION_TABLES.map((t) => db.table(t));
@@ -84,35 +84,7 @@ export async function addTransaction(input: Record<string, unknown>, options: { 
 
 // ---------------------------------------------------------------- bills
 
-export async function recordBillPayment(input: { billId: string; dueDate?: ISODate; paidDate: ISODate; amountCents: Cents; accountId?: string | null }): Promise<UndoInfo> {
-  ensureAmount(input.amountCents);
-  return db.transaction('rw', tables(), async () => {
-    const created: UndoInfo['created'] = [];
-    const previous: UndoInfo['previous'] = [];
-    const bill = await db.bills.get(input.billId);
-    if (!bill) throw new Error('That bill could not be found.');
-    const dueDate = input.dueDate ?? bill.dueDate;
-    const existing = (await db.billPayments.where('[billId+dueDate]').equals([bill.id, dueDate]).toArray()).find((p) => !p.archived);
-    if (existing) throw new DuplicateError(`${bill.name} is already recorded as paid for the ${dueDate} due date (paid ${existing.paidDate}).`);
-
-    let transactionId: string | null = null;
-    if (input.accountId) {
-      const tx = await insert<Transaction>('transactions', linkedTransaction({
-        date: input.paidDate, description: bill.name, amountCents: input.amountCents, kind: 'expense', accountId: input.accountId,
-        categoryId: bill.categoryId ?? null, linkedTable: 'bills', linkedId: bill.id, linkedDate: dueDate,
-      }), created);
-      transactionId = tx.id;
-    }
-    await insert<BillPayment>('billPayments', { billId: bill.id, dueDate, paidDate: input.paidDate, amountCents: input.amountCents, accountId: input.accountId ?? null, transactionId }, created);
-
-    if (dueDate === bill.dueDate) {
-      if (bill.frequency === 'once') await change<Bill>('bills', bill, { archived: 1, archivedAt: new Date().toISOString() }, previous);
-      else await change<Bill>('bills', bill, { dueDate: nextOccurrence(bill.dueDate, bill.frequency, addDays(bill.dueDate, 1)) ?? bill.dueDate }, previous);
-    }
-    await logActivity({ action: 'create', table: 'billPayments', recordId: bill.id, label: `Paid ${bill.name} (due ${dueDate})`, isDemo: bill.isDemo });
-    return { label: `Undid payment of ${bill.name}`, created, previous };
-  });
-}
+// Bill payments live in ./bills.ts (occurrences, partial payments, reversals).
 
 // ---------------------------------------------------------------- income
 

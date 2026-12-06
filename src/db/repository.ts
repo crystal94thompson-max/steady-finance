@@ -33,6 +33,9 @@ export function buildRecord<T>(input: object, isDemo: 0 | 1 = 0): T {
  * (forms, CSV import, quick actions), so the data stays consistent.
  */
 const CREATE_RULES: Partial<Record<RecordTableName, (input: Record<string, unknown>, index: number, existingCount: number) => Record<string, unknown>>> = {
+  bills: (input) => ({
+    status: 'active', remindersEnabled: true, weekendRule: 'none', attachments: [], ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== '')),
+  }),
   accounts: (input, index, existingCount) => {
     const known = input.openingBalanceCents !== null && input.openingBalanceCents !== undefined;
     return {
