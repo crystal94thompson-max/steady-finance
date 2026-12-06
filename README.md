@@ -33,8 +33,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 205 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 18 browser tests in Chromium, incl. axe accessibility
+npm test             # 223 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 19 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -42,6 +42,19 @@ after reload, overdue bills surface on the Dashboard, demo mode adds/removes onl
 encrypted backup → erase → restore, CSV export/import with preview, app lock, theme/text-size
 persistence, mobile layout (no sideways scrolling, stacked cards, menu), and WCAG 2.2 AA
 checks with axe on every page in light and dark mode. Screenshots land in `e2e/screenshots/`.
+
+For the Phase 7 Paycheck Planner, the browser test adds a job and a rent bill split across two
+paychecks, plans the first paycheck before it arrives (rent is suggested in half and marked as
+planned), covers the rest from the second paycheck, confirms the paycheck arrived for a
+different amount, adds envelopes and gives one money, moves part of it (and is refused past
+what is in it), checks the account balance counts the paycheck once, turns on the payday
+reminder, leaves the payday routine partway and picks it up again, finishes it, saves a
+template, tries a what-if without changing anything, and checks the forecast, calendar and
+phone layout. Every planner view, the paycheck, the routine, and the envelope, split and template
+forms pass axe in light and dark mode. Unit tests cover schedules and irregular income,
+received versus expected, the engine, rent splits, shortfalls, a three-paycheck month,
+partial funding, no double counting, envelopes, templates adapting to changes, the forecast,
+scenarios, saved routines, reports, reminders and the version 6 → 7 upgrade.
 
 For Phase 6 spending, the browser test enters purchases with quick entry, checks that a
 repeated purchase is caught, records a refund and a split, imports a CSV (the duplicate row
@@ -114,6 +127,72 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Paycheck Planner and zero-based budgeting (Phase 7)
+
+- **Expected is not received.** Income sources can be a regular job, military pay, a bonus,
+  additional work, a household contribution, a reimbursement or anything else. They can be
+  paid weekly, every two weeks, twice a month, monthly or on a custom schedule, or have
+  **no fixed schedule** (irregular income: you add each payment you expect). A paycheck
+  counts as received only when its income entry exists in the ledger. That entry is created
+  once when you confirm it arrived, or linked if you already logged it, so it is never
+  counted twice. Until then its plan is a **plan**: it is never counted as money you have,
+  in safe-to-spend, the forecast or anywhere else.
+- **Paycheck records** (`paychecks`) keep the income source, expected and actual date and
+  amount, the account it went to, notes, the routine's progress, and its status: upcoming,
+  received, partly assigned, fully assigned or reconciled. Scheduled paydays are worked out
+  from the income's schedule and only stored once you plan, note or receive them.
+- **An allocation is a reservation, not a transaction** (`paycheckAllocations`). Approving a
+  plan never moves money between accounts and never creates an entry. Allocations for bills,
+  subscriptions and debt payments carry the due date they are for (`dueKey`), so the payment
+  you record uses them up: the money is never counted as both set aside and spent. Savings
+  allocations are used up when you choose “I moved it”, which records the goal contribution
+  once. Allocations on paychecks that have not arrived stay **planned**; they become
+  **set aside** when the paycheck arrives.
+- **The suggestion engine** (`finance/allocations.ts`) covers, in this order: bills due
+  before the next payday (in full), bills split across paychecks (a bill's “Set aside from
+  2 paychecks” makes the last two paydays before its due date share it), required debt
+  payments, essential envelopes, savings goals (the monthly amount shared by the paydays left
+  in the month, which frees money on a third paycheck), then the rest in **your priority
+  order** (Planner settings). Bills, debts and essentials are never quietly cut: if a
+  paycheck cannot cover them, the full amounts are shown with a **shortfall**. Every line
+  can be unticked or changed before anything is saved.
+- **Split bills** shows each bill, subscription and debt payment due soon with its total,
+  paid, set aside, planned and still needed amounts, the deadline and the paychecks covering
+  it. Splits can be equal, by percent, a fixed amount per paycheck, or custom amounts.
+- **Zero-based view.** Each paycheck shows every dollar by group (bills, debt, essentials,
+  savings and goals, spending money, extra debt repayment, buffer, other), and what is left
+  to assign or how much is over. Future pay and credit availability are never treated as
+  cash you have.
+- **Envelopes** (`envelopes`, `allocationAdjustments`) are labels on money you already have.
+  Each shows its target (per paycheck, per month or a total), what it was given, spending in
+  its categories, money moved, what is left, its account and progress. Moving money between
+  envelopes is kept as history and can never take more than is in one. Envelopes create no
+  account balances and no transactions.
+- **Payday routine**: eight steps (confirm it arrived, look at what is due, bills, debt
+  payments, everyday essentials, savings, spending money and extras, review and finish),
+  one step at a time or all in a list. Its place is saved on the paycheck, so you can stop
+  and come back.
+- **Forecast** for the next paycheck, 30 or 90 days, or until a date you choose. It starts
+  from today's **actual** balances in everyday accounts, and every later figure is labelled
+  **projected**. It shows paydays, what is due, the projected balance after each item, the
+  lowest point, any shortfall and money already set aside. Card charges are left out
+  (the card payment is what leaves your account).
+- **What if?** Try lower or higher pay, a bonus, unexpected expenses, an extra debt payment,
+  more savings or a changed bill. You see the next paycheck's plan and the next 90 days side
+  by side with how things are now. It works on an in-memory copy, so nothing is saved.
+- **Templates** (`allocationTemplates`) have lines that are filled in order: a fixed amount,
+  a percent of the paycheck, “what is needed” (follows what is due and your budgets, so a
+  template keeps working when bills or pay change) or “whatever is left”. You can save any
+  planned paycheck as a template. Bills that are due but not in a template are pointed out.
+- **Everywhere else**: an opt-in dashboard note when a paycheck has arrived and still has
+  money without a job, or the day before payday; expected and received paydays on the
+  calendar; “Income: expected and received” and “Where received pay went” in Reports; how much
+  of an account's balance is set aside, in its details; and “Set aside from pay” on Debt and
+  Savings. Safe-to-spend holds back set-aside money, including envelope balances, once.
+- **Data**: schema version 7 adds the five tables. The upgrade keeps every income source and
+  turns earlier paycheck plans into paychecks with allocations. Nothing financial is
+  hard-coded: the suggested envelopes have no targets, and sample data only comes from demo mode.
 
 ## Spending and category budgets (Phase 6)
 
@@ -387,7 +466,7 @@ src/
     settings.ts         Typed settings with defaults and forward-compatible deep merge
     backup.ts           Backup/restore (plain or encrypted), recovery points, erase
     csv.ts              CSV export/import with header mapping, preview, row errors and duplicates
-    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences; v5: subscription details and price history; v6: budget periods)
+    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences; v5: subscription details and price history; v6: budget periods; v7: paychecks, allocations, envelopes and templates)
     activity.ts         Change history for accountability
   lib/                  Pure logic: money, dates, recurrence, calculations, query, agenda, crypto
   finance/              Dashboard logic: ledger, overview, safe-to-spend, obligations, charts,
@@ -401,7 +480,10 @@ src/
                         subscriptionActions (charges, prices, cancellation, reviews),
                         subscriptionReminders;
                         spending (pure budgets, periods, insights, review, rules),
-                        spendingActions (entry, splits, refunds, import, budget moves)
+                        spendingActions (entry, splits, refunds, import, budget moves);
+                        income (schedules, paycheck views), allocations (reservations, suggestion
+                        engine, splits, envelopes, templates, zero-based), forecast (projection and
+                        what-if), paycheckActions, paycheckReports
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -439,7 +521,7 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** some module pages still use the generic `RecordManager` plus a

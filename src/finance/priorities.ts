@@ -86,8 +86,10 @@ function billPrefill(item: Obligation): Record<string, string> {
 export function paydayReminders(data: FinanceData, settings: AppSettings, today: ISODate): PriorityTask[] {
   if (!settings.paycheck.remindPayday) return [];
   const tasks: PriorityTask[] = [];
-  for (const p of paycheckViews(data, addDays(today, -14), addDays(today, 1))) {
-    if (p.received && !p.finalized && p.unallocatedCents > 0) {
+  // Paychecks can arrive early or late, so look by the date they arrived as well as the expected date.
+  for (const p of paycheckViews(data, addDays(today, -31), addDays(today, 31))) {
+    const arrived = p.receivedDate ?? p.expectedDate;
+    if (p.received && !p.finalized && p.unallocatedCents > 0 && arrived >= addDays(today, -14) && arrived <= today) {
       tasks.push({
         id: `payday-plan-${p.key}`, title: `Give your ${p.name} paycheck a plan`,
         detail: p.allocations.length ? 'Part of it has no job yet. The payday routine takes it one step at a time.' : 'It arrived. The payday routine walks through it one step at a time.',

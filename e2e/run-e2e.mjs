@@ -570,6 +570,8 @@ await test('bills with sample data: reports, calendar, paycheck plan and screens
   await page.locator('.month-cal-grid').waitFor();
   await page.screenshot({ path: `${SHOTS}/desktop-financial-calendar.png`, fullPage: true });
   await page.goto(`${BASE}#/paycheck`);
+  await page.getByRole('navigation', { name: 'Paycheck planner views' }).getByRole('button', { name: 'Income', exact: true }).click();
+  await page.getByRole('button', { name: /^Bills by paycheck/ }).click();
   await page.getByText('Left after bills').first().waitFor();
   await page.screenshot({ path: `${SHOTS}/desktop-paycheck-bills.png`, fullPage: true });
 
@@ -810,6 +812,174 @@ await test('spending: quick entry, duplicate catch, refund, split, CSV import in
   await context.close();
 });
 
+await test('paycheck planner: income, rent split, plan, receive, envelopes, reminder, routine, template, what-if', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '3000');
+  const plus = (n) => page.evaluate((k) => { const d = new Date(); d.setDate(d.getDate() + k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  await page.goto(`${BASE}#/paycheck`);
+  await page.getByText('Add your income first').waitFor();
+  const tabs = page.getByRole('navigation', { name: 'Paycheck planner views' });
+
+  // Income: paid every two weeks, starting in 3 days.
+  await tabs.getByRole('button', { name: 'Income', exact: true }).click();
+  await page.getByRole('button', { name: 'Add your first income source' }).click();
+  const income = page.getByRole('dialog', { name: 'Add income source' });
+  await income.getByLabel(/^Income name/).fill('Day job');
+  await income.getByRole('textbox', { name: /^Take-home amount/ }).fill('1400');
+  await income.getByLabel(/^Next payday/).fill(await plus(3));
+  await income.getByRole('button', { name: 'Add income source' }).click();
+  await income.waitFor({ state: 'hidden' });
+
+  // Rent due in 20 days, split across two paychecks.
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('button', { name: 'Add your first bill' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Add a bill' });
+  await wizard.getByLabel(/Bill name/).fill('Rent');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('textbox', { name: /^Amount/ }).fill('2500');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/^Next due date/).fill(await plus(20));
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/Paid from/).selectOption({ label: 'Everyday' });
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/^Paid from paycheck/).selectOption({ label: 'Day job' });
+  await wizard.getByLabel(/^Set aside from/).selectOption('2');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Save bill' }).click();
+  await wizard.waitFor({ state: 'hidden' });
+
+  // Plan the first paycheck before it arrives: rent is split in half, and it is only a plan.
+  await page.goto(`${BASE}#/paycheck`);
+  await tabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+  await page.getByRole('button', { name: /^Open Day job/ }).first().click();
+  const detail = page.getByRole('dialog', { name: /^Day job/ });
+  await detail.getByText('This paycheck has not arrived').waitFor();
+  await detail.getByRole('button', { name: 'Suggest a plan' }).click();
+  assert.equal(await detail.getByRole('textbox', { name: 'Amount for Rent' }).inputValue(), '1250.00');
+  await detail.getByRole('button', { name: 'Set aside the ticked amounts' }).click();
+  await page.getByText(/planned until the paycheck arrives/).waitFor();
+  await detail.getByText('$1,250.00 planned').waitFor();
+  await page.keyboard.press('Escape');
+
+  // Split bills: half planned; cover the rest from the second paycheck.
+  await tabs.getByRole('button', { name: 'Split bills', exact: true }).click();
+  await page.getByText('$1,250.00 to plan').waitFor();
+  await page.getByRole('button', { name: 'Split Rent' }).click();
+  const split = page.getByRole('dialog', { name: 'Split Rent' });
+  const boxes = split.getByRole('checkbox');
+  for (let i = 0; i < await boxes.count(); i++) if (!(await boxes.nth(i).isChecked())) await boxes.nth(i).check();
+  await split.getByText('Choose the paychecks that cover it.', { exact: false }).waitFor();
+  await split.getByRole('button', { name: 'Save the plan' }).click();
+  await split.waitFor({ state: 'hidden' });
+  await page.getByText('Covered').first().waitFor();
+
+  // It arrives (a little less than expected): logged once, now money you have.
+  await tabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+  await page.getByRole('button', { name: /^Open Day job/ }).first().click();
+  await detail.getByRole('button', { name: 'It arrived' }).click();
+  await detail.getByRole('textbox', { name: /^Amount that arrived/ }).fill('1380');
+  await detail.getByLabel(/^Date it arrived/).fill(await plus(0));
+  await detail.getByLabel(/^Deposited to/).selectOption({ label: 'Everyday' });
+  await detail.getByRole('button', { name: 'It arrived' }).last().click();
+  await page.getByText('Paycheck received and logged.').waitFor();
+  await detail.getByText('$1,250.00 set aside').waitFor();
+  await page.keyboard.press('Escape');
+
+  // Envelopes: add the suggested ones, give Groceries money, move part of it.
+  await tabs.getByRole('button', { name: 'Envelopes', exact: true }).click();
+  await page.getByRole('button', { name: 'Add suggested envelopes' }).click();
+  await page.getByRole('heading', { name: 'Personal spending' }).waitFor();
+  await tabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+  await page.getByRole('button', { name: /^Open Day job/ }).first().click();
+  await detail.getByRole('button', { name: 'Add an amount' }).click();
+  await detail.getByLabel(/^For/).selectOption({ label: 'Envelope: Groceries' });
+  await detail.getByRole('textbox', { name: /^Amount/ }).last().fill('100');
+  await detail.getByRole('button', { name: 'Set aside' }).click();
+  await page.getByText('Set aside 100.00 for Groceries.').waitFor();
+  await page.keyboard.press('Escape');
+  await tabs.getByRole('button', { name: 'Envelopes', exact: true }).click();
+  await page.getByRole('button', { name: 'Move money from Groceries' }).click();
+  const move = page.getByRole('dialog', { name: 'Move money between envelopes' });
+  await move.getByLabel(/^To/).selectOption({ label: 'Personal spending ($0.00 left)' });
+  await move.getByRole('textbox', { name: /^Amount/ }).fill('150');
+  await move.getByRole('button', { name: 'Move' }).click();
+  await move.getByText(/Groceries has 100\.00 in it/).waitFor();
+  await move.getByRole('textbox', { name: /^Amount/ }).fill('40');
+  await move.getByRole('button', { name: 'Move' }).click();
+  await page.getByText('Moved $40.00.').waitFor();
+  await page.getByRole('button', { name: /^Moves between envelopes/ }).click();
+  await page.getByText(/\$40\.00 from Groceries to Personal spending/).waitFor();
+
+  // The account balance is the real one: the paycheck once, envelopes add nothing.
+  await page.goto(`${BASE}#/accounts`);
+  await accountCard(page, 'Everyday').getByText('$4,380.00').first().waitFor();
+
+  // An opt-in dashboard note for a paycheck with money still unassigned.
+  await page.goto(`${BASE}#/paycheck`);
+  await page.getByRole('button', { name: /^Planner settings/ }).click();
+  const remind = page.getByRole('switch', { name: /Payday reminder on the dashboard/ });
+  await remind.click();
+  await page.waitForFunction(() => document.querySelector('[role="switch"][aria-checked="true"]'));
+  await page.waitForTimeout(300); // let the setting save before leaving the page
+  await page.goto(BASE);
+  await page.getByText('Give your Day job paycheck a plan').first().waitFor();
+
+  // The routine saves its place and finishes the paycheck.
+  await page.goto(`${BASE}#/paycheck`);
+  await tabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+  await page.getByRole('button', { name: /^Payday routine for Day job/ }).first().click();
+  const routine = page.getByRole('dialog', { name: /^Payday routine/ });
+  await routine.getByText('Step 2 of 8').waitFor();
+  await routine.getByRole('button', { name: 'Next step' }).click();
+  await routine.getByText('Step 3 of 8').waitFor();
+  await routine.getByRole('button', { name: 'Save and come back later' }).click();
+  await routine.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: /^Payday routine for Day job/ }).first().click();
+  await routine.getByText('Step 3 of 8').waitFor();
+  for (let step = 3; step < 8; step++) {
+    await routine.getByRole('button', { name: 'Done, next step' }).click();
+    await routine.getByText(`Step ${step + 1} of 8`).waitFor();
+  }
+  await routine.getByText('Review and finish').waitFor();
+  await routine.getByRole('button', { name: 'Finish this paycheck' }).click();
+  await page.getByText('Paycheck finished. Nice work.').waitFor();
+
+  // Save the plan as a template.
+  await page.getByRole('button', { name: /^Open Day job/ }).first().click();
+  await detail.getByRole('button', { name: /^More/ }).click();
+  await detail.getByRole('button', { name: 'Save as a template' }).click();
+  await page.getByText(/Saved “Day job plan”/).waitFor();
+  await page.keyboard.press('Escape');
+  await tabs.getByRole('button', { name: 'Templates', exact: true }).click();
+  await page.getByRole('heading', { name: 'Day job plan' }).waitFor();
+
+  // What if pay drops by half: shown side by side, nothing saved.
+  await tabs.getByRole('button', { name: 'What if', exact: true }).click();
+  await page.getByRole('textbox', { name: 'By percent' }).fill('50');
+  const nextRow = page.getByRole('row', { name: /Paycheck \(expected\)/ });
+  await nextRow.getByText('$700.00', { exact: true }).waitFor();
+  await tabs.getByRole('button', { name: 'Income', exact: true }).click();
+  await page.getByText('$1,400.00').first().waitFor();
+
+  // Forecast and calendar: received and expected pay are told apart.
+  await tabs.getByRole('button', { name: 'Forecast', exact: true }).click();
+  await page.getByText('Actual now, projected after').waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-paycheck-forecast.png`, fullPage: true });
+  await page.goto(`${BASE}#/calendar`);
+  await page.getByText(/Paid: Day job/).first().waitFor();
+  await page.getByText(/Payday: Day job .* expected/).first().waitFor();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}#/paycheck`);
+  await tabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+  await page.getByRole('button', { name: /^Open Day job/ }).first().waitFor();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
+  await page.screenshot({ path: `${SHOTS}/mobile-paycheck.png`, fullPage: true });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -983,6 +1153,45 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await axeCheck(`[${theme}] spending focus mode`);
     await page.getByRole('button', { name: 'Focus mode', exact: true }).click();
     await page.getByRole('navigation', { name: 'Spending sections' }).waitFor();
+    // Paycheck planner: every view, the paycheck, the routine and the envelope form.
+    await page.goto(`${BASE}#/paycheck`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    const payTabs = page.getByRole('navigation', { name: 'Paycheck planner views' });
+    await payTabs.waitFor();
+    for (const view of ['Paychecks', 'Envelopes', 'Split bills', 'Forecast', 'Templates', 'What if', 'Income']) {
+      await payTabs.getByRole('button', { name: view, exact: true }).click();
+      await page.waitForTimeout(100);
+      await axeCheck(`[${theme}] paycheck ${view.toLowerCase()}`);
+    }
+    await payTabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
+    await page.getByRole('button', { name: /^Open Sample Job/ }).first().click();
+    await page.getByRole('button', { name: 'Suggest a plan' }).click();
+    await page.getByRole('heading', { name: 'Suggested plan' }).waitFor();
+    await axeCheck(`[${theme}] paycheck details and suggestion`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Payday routine', exact: true }).first().click();
+    await page.getByText(/^Step \d of 8$/).waitFor();
+    await axeCheck(`[${theme}] payday routine`);
+    await page.getByRole('button', { name: 'Show all steps' }).click();
+    await axeCheck(`[${theme}] payday routine, all steps`);
+    await page.getByRole('button', { name: 'One step at a time' }).click();
+    await page.keyboard.press('Escape');
+    await payTabs.getByRole('button', { name: 'Envelopes', exact: true }).click();
+    await page.getByRole('button', { name: 'Add envelope' }).click();
+    await page.getByRole('dialog', { name: 'Add envelope' }).waitFor();
+    await axeCheck(`[${theme}] envelope form`);
+    await page.keyboard.press('Escape');
+    await payTabs.getByRole('button', { name: 'Split bills', exact: true }).click();
+    await page.getByRole('button', { name: 'Split Sample Rent' }).last().click();
+    await page.getByRole('dialog', { name: 'Split Sample Rent' }).waitFor();
+    await axeCheck(`[${theme}] split bill form`);
+    await page.keyboard.press('Escape');
+    await payTabs.getByRole('button', { name: 'Templates', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit Sample paycheck plan' }).click();
+    await page.getByRole('dialog', { name: 'Edit Sample paycheck plan' }).waitFor();
+    await axeCheck(`[${theme}] template editor`);
+    await page.keyboard.press('Escape');
+    await payTabs.getByRole('button', { name: 'Paychecks', exact: true }).click();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
