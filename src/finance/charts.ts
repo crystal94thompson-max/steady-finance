@@ -1,5 +1,8 @@
 import { sumCents, type Cents } from '../lib/money';
 import { active, type FinanceData } from './data';
+import type { GoalStatus } from '../db/types';
+import type { ISODate } from '../lib/dates';
+import { goalViews, savingsOverview } from './savingsMath';
 import { everydaySpendingAmount } from './ledger';
 import { monthlyBudgetEquivalent, spendingRows } from './spending';
 import type { MonthlyOverview } from './overview';
@@ -78,15 +81,21 @@ export interface SavingsRow {
   progress: number;
   monthly: Cents | null;
   targetDate: string | null;
+  status?: GoalStatus;
 }
 
-export function savingsProgress(data: FinanceData): SavingsRow[] {
-  return active(data.goals).map((g) => ({
-    id: g.id, name: g.name, saved: g.savedCents, target: g.targetCents,
-    // Money spent on what the goal was for still counts as progress.
-    progress: g.targetCents > 0 ? Math.min(1, (g.savedCents + (g.spentCents ?? 0)) / g.targetCents) : 0,
-    monthly: g.monthlyContributionCents ?? null, targetDate: g.targetDate ?? null,
-  })).sort((a, b) => a.name.localeCompare(b.name));
+/**
+ * Goals in the person's own order, with the target in use (an emergency fund counted in months is worked out)
+ * and spending on the goal's purpose counted as progress. With `focusOnly`, just the one goal to focus on.
+ */
+export function savingsProgress(data: FinanceData, today: ISODate, focusOnly = false): SavingsRow[] {
+  const views = goalViews(data, today);
+  const focus = savingsOverview(views).focus;
+  const shown = focusOnly && focus ? [focus] : views.filter((v) => v.status !== 'completed');
+  return shown.map((v) => ({
+    id: v.goal.id, name: v.goal.name, saved: v.savedCents, target: v.targetCents, progress: v.share,
+    monthly: v.monthlyPlanCents || null, targetDate: v.goal.targetDate ?? null, status: v.status,
+  }));
 }
 
 export interface TrendPoint {

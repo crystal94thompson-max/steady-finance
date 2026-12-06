@@ -43,7 +43,7 @@ export function DashboardPage() {
       budget: budgetVsActual(data, month),
       trend: spendingTrend(data, month),
       debt: debtProgress(data),
-      savings: savingsProgress(data),
+      savings: savingsProgress(data, todayDate, settings.savings.focusMode),
     };
   }, [data, month, settings, todayDate]);
 

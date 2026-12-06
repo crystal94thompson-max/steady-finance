@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { Amount, EmptyState } from '../../components/display';
 import { Modal } from '../../components/Modal';
-import { ENTITIES } from '../../db/entities';
+import { ENTITIES, GOAL_ENTRY_LABELS } from '../../db/entities';
 import type { RecordTableName } from '../../db/types';
 import type { FinanceData } from '../../finance/data';
 import type { ActionRequest } from '../../finance/priorities';
@@ -25,7 +25,7 @@ function historyFor(target: DetailsTarget, data: FinanceData): { title: string; 
     case 'debts':
       return { title: 'Payment history', rows: sort(data.debtPayments.filter((p) => !p.archived && p.debtId === target.id).map((p) => ({ id: p.id, date: p.date, label: p.dueDate ? `Scheduled payment (due ${p.dueDate})` : 'Extra payment', amount: p.amountCents }))) };
     case 'goals':
-      return { title: 'Contributions', rows: sort(data.goalContributions.filter((p) => !p.archived && p.goalId === target.id).map((p) => ({ id: p.id, date: p.date, label: 'Added to savings', amount: p.amountCents }))) };
+      return { title: 'Savings history', rows: sort(data.goalContributions.filter((p) => !p.archived && p.goalId === target.id).map((p) => ({ id: p.id, date: p.date, label: GOAL_ENTRY_LABELS[p.kind ?? 'regular'] ?? 'Added to savings', amount: p.amountCents }))) };
     case 'subscriptions':
     case 'incomeSources':
       return { title: target.table === 'subscriptions' ? 'Recorded charges' : 'Logged paychecks', rows: sort(data.transactions.filter((t) => !t.archived && t.linkedTable === target.table && t.linkedId === target.id).map((t) => ({ id: t.id, date: t.date, label: t.linkedDate ? `For ${t.linkedDate}` : t.description, amount: t.amountCents }))) };

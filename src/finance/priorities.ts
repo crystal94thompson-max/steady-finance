@@ -4,6 +4,7 @@ import type { FinanceData } from './data';
 import { buildObligations, type Obligation } from './obligations';
 import { paycheckViews } from './income';
 import { debtReminders } from './debtReminders';
+import { savingsReminders } from './savingsReminders';
 import { balanceAgeDays, hasKnownBalance, isBalanceStale, isSpendable } from './ledger';
 import { weekStart } from './period';
 import { budgetStatuses, reviewInbox, WEEKLY_REVIEW_ITEMS } from './spending';
@@ -154,6 +155,7 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
   if (spending) tasks.push(spending);
   tasks.push(...paydayReminders(data, settings, today));
   tasks.push(...debtReminders(data, settings, today, obligations));
+  tasks.push(...savingsReminders(data, settings, today));
 
   const skipped = settings.dashboard.skipped.date === today ? settings.dashboard.skipped.ids : [];
   return tasks

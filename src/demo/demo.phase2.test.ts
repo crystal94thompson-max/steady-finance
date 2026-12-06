@@ -23,11 +23,14 @@ it('demo data fills every dashboard section without shifting the entered balance
   expect(data.transactions.some((t) => t.kind === 'transfer' && t.transferAccountId)).toBe(true);
   expect(data.debtPayments).toHaveLength(6);
   expect(data.debtInstallments).toHaveLength(4);
-  expect(data.goalContributions).toHaveLength(1);
+  expect(data.goalContributions).toHaveLength(4);
+  expect(data.savingsChallenges).toHaveLength(1);
+  expect(data.challengeEntries).toHaveLength(3);
+  expect(data.savingsRules).toHaveLength(1);
   const overview = computeOverview(data, monthKeyOf(today()));
   expect(overview.availableCash).toBe(184_250);
   expect(computeSafeToSpend(data, today()).status).not.toBe('empty');
   expect(spendingTrend(data, monthKeyOf(today())).filter((p) => p.amount > 0).length).toBeGreaterThanOrEqual(5);
   await disableDemoMode();
-  for (const table of ['transactions', 'billPayments', 'debtPayments', 'debtInstallments', 'debtStrategies', 'debtMilestones', 'goalContributions', 'accounts']) expect(await db.table(table).count()).toBe(0);
+  for (const table of ['transactions', 'billPayments', 'debtPayments', 'debtInstallments', 'debtStrategies', 'debtMilestones', 'goalContributions', 'goals', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules', 'accounts']) expect(await db.table(table).count()).toBe(0);
 });

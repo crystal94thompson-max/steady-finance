@@ -270,7 +270,7 @@ export function SavingsProgressList({ rows }: { rows: SavingsRow[] }) {
       <ul className="meter-list">
         {rows.map((r) => (
           <li key={r.id}>
-            <div className="meter-head"><span className="meter-name">{r.name}</span><span className="num small">{Math.round(r.progress * 100)}%</span></div>
+            <div className="meter-head"><span className="meter-name">{r.name}{r.status === 'paused' ? <span className="muted small"> (paused)</span> : null}</span><span className="num small">{Math.round(r.progress * 100)}%</span></div>
             <Meter value={r.progress} label={`${r.name} saved`} color="var(--series-savings)" />
             <p className="muted small num">{moneyText(r.saved)} of {moneyText(r.target)}{r.targetDate ? ` · by ${date(r.targetDate)}` : ''}</p>
           </li>

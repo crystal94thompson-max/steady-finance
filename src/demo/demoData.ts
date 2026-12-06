@@ -38,6 +38,11 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     coffee: createId(),
     sideJob: createId(),
     paycheck: createId(),
+    holiday: createId(),
+    vacation: createId(),
+    challenge: createId(),
+    challengeEntries: [createId(), createId(), createId()],
+    challengeContributions: [createId(), createId(), createId()],
     groceriesEnvelope: createId(),
     bufferEnvelope: createId(),
     bnpl: createId(),
@@ -192,8 +197,23 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       { ...demo, name: 'Sample no-spend week', startDate: d(-4), endDate: d(2), categoryIds: [ids.fun, ids.dining], allowedCategoryIds: [ids.groceries] },
     ],
     goals: [
-      { ...demo, id: ids.emergency, name: 'Sample Emergency Fund', goalType: 'emergency', targetCents: 300_000, savedCents: 120_000, monthlyContributionCents: 20_000, targetDate: d(180), priority: 'high', accountId: ids.savings },
-      { ...demo, name: 'Sample Holiday Gifts', goalType: 'sinking_fund', targetCents: 40_000, savedCents: 25_000, monthlyContributionCents: 7_500, targetDate: d(60), priority: 'medium', accountId: ids.savings },
+      // Emergency fund measured in months of essential costs (worked out from the sample bills, debts and categories).
+      { ...demo, id: ids.emergency, name: 'Sample Emergency Fund', goalType: 'emergency', targetCents: 300_000, savedCents: 120_000, startingCents: 110_000, contributionCents: 10_000, contributionFrequency: 'per_paycheck', incomeSourceId: ids.job, monthlyContributionCents: 21_667, targetDate: null, priority: 'high', accountId: ids.savings, emergencyBasis: 'months', emergencyMonths: 3, sortOrder: 0, icon: 'shield', color: 'green', status: 'active' },
+      // A planned expense that comes back every year: it starts again after it is paid, keeping its history.
+      { ...demo, id: ids.holiday, name: 'Sample Holiday Gifts', goalType: 'holiday', sinkingFund: true, repeatsYearly: true, targetCents: 40_000, savedCents: 25_000, monthlyContributionCents: 7_500, contributionCents: 7_500, contributionFrequency: 'monthly', targetDate: d(60), priority: 'medium', accountId: ids.savings, sortOrder: 1, icon: 'sparkle', color: 'purple', status: 'active' },
+      { ...demo, id: ids.vacation, name: 'Sample Weekend Trip', goalType: 'vacation', targetCents: 90_000, savedCents: 1_800, startingCents: 0, contributionCents: null, contributionFrequency: 'monthly', monthlyContributionCents: null, targetDate: d(240), priority: 'low', accountId: ids.savings, sortOrder: 2, icon: 'sun', color: 'blue', status: 'active', notes: 'Filled by the sample envelope challenge and the 5% rule.' },
+    ],
+    goalMilestones: [
+      { ...demo, goalId: ids.emergency, kind: 'percent', label: '25% of Sample Emergency Fund', percentBps: 2_500, amountCents: null, enabled: true, achievedAt: d(-40), celebratedAt: new Date().toISOString() },
+      { ...demo, goalId: ids.emergency, kind: 'percent', label: '50% of Sample Emergency Fund', percentBps: 5_000, amountCents: null, enabled: true, achievedAt: null, celebratedAt: null },
+      { ...demo, goalId: null, kind: 'amount', label: 'First $1,500 saved across goals', percentBps: null, amountCents: 150_000, enabled: true, achievedAt: null, celebratedAt: null },
+    ],
+    savingsChallenges: [
+      { ...demo, id: ids.challenge, name: 'Sample 100 envelopes', kind: 'envelopes', goalId: ids.vacation, status: 'active', startDate: d(-20), frequency: 'any', slotCount: 100, startCents: 200, incrementCents: 200, roundToCents: null, pausedAt: null, completedAt: null },
+    ],
+    challengeEntries: [3, 12, 30].map((slot, i) => ({ ...demo, id: ids.challengeEntries[i], challengeId: ids.challenge, slot, date: d(-15 + i * 5), amountCents: slot * 200, contributionId: ids.challengeContributions[i], transactionIds: [] })),
+    savingsRules: [
+      { ...demo, goalId: ids.vacation, kind: 'percent', percentBps: 500, amountCents: null, incomeSourceId: ids.job, enabled: true, sortOrder: 0 },
     ],
     debtPayments: [
       { ...demo, debtId: ids.cardDebt, date: addMonths(d(12), -1), dueDate: addMonths(d(12), -1), amountCents: 5_000, accountId: null, transactionId: null, kind: 'minimum', effectCents: -5_000, principalCents: 3_860, interestCents: 1_140, feeCents: 0, installmentId: null, reconciledAt: null, createdTransaction: false },
@@ -201,7 +221,9 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       ...[-4, -3, -2, -1].map((m) => ({ ...demo, debtId: ids.medical, date: addMonths(d(16), m), dueDate: addMonths(d(16), m), amountCents: 3_750, accountId: ids.checking, transactionId: null, kind: 'minimum' as const, effectCents: -3_750, principalCents: null, interestCents: null, feeCents: null, installmentId: null, reconciledAt: null, createdTransaction: false })),
     ],
     goalContributions: [
-      { ...demo, goalId: ids.emergency, date: d(-4), amountCents: 10_000, accountId: null, transactionId: null },
+      // Assigned amounts: money already in Sample Savings, given to a goal. No transfer is created.
+      { ...demo, goalId: ids.emergency, date: d(-4), amountCents: 10_000, accountId: null, transactionId: null, kind: 'regular', effectCents: 10_000, method: 'assigned', createdTransaction: false, cycle: 1 },
+      ...[3, 12, 30].map((slot, i) => ({ ...demo, id: ids.challengeContributions[i], goalId: ids.vacation, date: d(-15 + i * 5), amountCents: slot * 200, accountId: null, transactionId: null, kind: 'challenge' as const, effectCents: slot * 200, method: 'assigned' as const, createdTransaction: false, cycle: 1, challengeId: ids.challenge, challengeEntryId: ids.challengeEntries[i] })),
     ],
     reminders: [
       { ...demo, title: 'Sample: review subscriptions', dueDate: d(1), frequency: 'monthly', isRequired: false, done: false },

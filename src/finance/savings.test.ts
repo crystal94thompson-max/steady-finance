@@ -11,6 +11,8 @@ import { suggestAllocations } from './allocations';
 import { loadFinanceData } from './data';
 import { findPaycheck } from './income';
 import { currentBalance } from './ledger';
+import { buildPriorities } from './priorities';
+import { savingsEvents, savingsReport } from './savingsReminders';
 import {
   addSuggestedGoalMilestones, closeSinkingRound, completeChallengeSlot, createChallenge, reallocateBetweenGoals, recordGoalEntry, reverseGoalEntry, saveGoal, saveSavingsRule,
   setChallengeStatus, setGoalStatus, undoChallengeSlot,
@@ -346,6 +348,51 @@ describe('history and persistence', () => {
     await undoAction(res);
     expect((await getGoal(g.id)).savedCents).toBe(0);
     expect(await db.goalContributions.count()).toBe(0);
+  });
+});
+
+describe('reminders, calendar and reports', () => {
+  it('reminds about planned expenses coming up, follows the settings, and flags goals that hold more than their account', async () => {
+    const acct = await account('Savings', 'savings', 50_000);
+    await goal({ name: 'Car insurance', goalType: 'annual_bills', sinkingFund: true, targetCents: 60_000, savedCents: 30_000, targetDate: '2027-01-20', accountId: acct.id });
+    await goal({ name: 'Gifts', goalType: 'gifts', sinkingFund: true, targetCents: 20_000, savedCents: 0, targetDate: '2027-03-30' });
+    let tasks = buildPriorities(await loadFinanceData(), await getSettings(), TODAY);
+    expect(tasks.find((t) => t.title === 'Car insurance is due in 16 days')).toBeTruthy();
+    expect(tasks.some((t) => t.title.startsWith('Gifts'))).toBe(false);
+    expect(tasks.some((t) => t.id.startsWith('savings-over-'))).toBe(false);
+    await goal({ name: 'Extra', targetCents: 50_000, savedCents: 30_000, accountId: acct.id });
+    tasks = buildPriorities(await loadFinanceData(), await getSettings(), TODAY);
+    expect(tasks.find((t) => t.id.startsWith('savings-over-'))?.detail).toContain('$100.00 more than the balance');
+    await updateSettings({ savings: { remindSinking: false } });
+    tasks = buildPriorities(await loadFinanceData(), await getSettings(), TODAY);
+    expect(tasks.some((t) => t.title.startsWith('Car insurance'))).toBe(false);
+  });
+
+  it('asks about quiet monthly plans only after the 20th and only when turned on, and tracks the check-in', async () => {
+    await goal({ name: 'House', goalType: 'home', targetCents: 500_000, contributionCents: 20_000, contributionFrequency: 'monthly' });
+    const data = await loadFinanceData();
+    expect(buildPriorities(data, await getSettings(), '2027-01-25').some((t) => t.id.startsWith('savings-plan-'))).toBe(false);
+    await updateSettings({ savings: { remindContributions: true, remindRoutine: true } });
+    expect(buildPriorities(data, await getSettings(), '2027-01-10').some((t) => t.id.startsWith('savings-plan-'))).toBe(false);
+    expect(buildPriorities(data, await getSettings(), '2027-01-25').find((t) => t.id.startsWith('savings-plan-'))?.title).toBe('Anything for House this month?');
+    expect(buildPriorities(data, await getSettings(), '2027-01-25').some((t) => t.id === 'savings-routine-2027-01')).toBe(true);
+    await updateSettings({ savings: { routine: { month: '2027-01', step: 4, done: ['balances', 'paychecks', 'sinking', 'progress', 'adjust'] } } });
+    expect(buildPriorities(data, await getSettings(), '2027-01-25').some((t) => t.id === 'savings-routine-2027-01')).toBe(false);
+  });
+
+  it('puts target dates and labelled estimates on the calendar, and sums savings for the report', async () => {
+    const g = await goal({ name: 'Laptop', goalType: 'purchase', targetCents: 120_000, savedCents: 20_000, contributionCents: 25_000, contributionFrequency: 'monthly' });
+    const s = await goal({ name: 'Tires', goalType: 'vehicle', sinkingFund: true, targetCents: 40_000, targetDate: '2027-02-10' });
+    await recordGoalEntry({ goalId: g.id, kind: 'regular', date: '2027-01-02', amountCents: 10_000 });
+    await recordGoalEntry({ goalId: g.id, kind: 'withdrawal', date: '2027-01-03', amountCents: 4_000 });
+    await reallocateBetweenGoals({ fromGoalId: g.id, toGoalId: s.id, date: '2027-01-03', amountCents: 1_000 });
+    const data = await loadFinanceData();
+    const events = savingsEvents(data, '2027-01-01', '2027-12-31', TODAY);
+    expect(events.find((e) => e.key === `goal-date-${s.id}`)?.label).toBe('Planned expense: Tires');
+    expect(events.find((e) => e.key === `goal-estimate-${g.id}`)).toMatchObject({ estimate: true, label: 'Estimated reached: Laptop' });
+    const report = savingsReport(data, TODAY);
+    // The move between goals is neither new money nor money taken out.
+    expect(report).toMatchObject({ count: 2, savedCents: 26_000, addedCents: 10_000, takenCents: 4_000, overCents: 0 });
   });
 });
 

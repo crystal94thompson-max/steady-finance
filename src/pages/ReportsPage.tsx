@@ -4,6 +4,7 @@ import { billReports } from '../finance/billReports';
 import { GROUP_LABELS } from '../finance/allocations';
 import { paycheckReport } from '../finance/paycheckReports';
 import { debtReport } from '../finance/debtReports';
+import { savingsReport } from '../finance/savingsReminders';
 import { useFinanceData } from '../hooks/useFinanceData';
 import { formatBps } from '../lib/money';
 import { today as todayISO } from '../lib/dates';
@@ -16,10 +17,10 @@ export function ReportsPage() {
   const { date } = useSettings();
   const today = todayISO();
   if (!data) return <ModulePage moduleId="reports"><p className="muted">Loading…</p></ModulePage>;
-  if (data.bills.filter((b) => !b.archived).length + data.subscriptions.length + data.debts.length + data.incomeSources.filter((s) => !s.archived).length === 0) {
+  if (data.bills.filter((b) => !b.archived).length + data.subscriptions.length + data.debts.length + data.goals.filter((g) => !g.archived).length + data.incomeSources.filter((s) => !s.archived).length === 0) {
     return (
       <ModulePage moduleId="reports">
-        <Card><EmptyState icon="chart" title="Nothing to report yet">Add a few bills, subscriptions, debts or your income and this page will sum them up in plain language.</EmptyState></Card>
+        <Card><EmptyState icon="chart" title="Nothing to report yet">Add a few bills, subscriptions, debts, savings goals or your income and this page will sum them up in plain language.</EmptyState></Card>
       </ModulePage>
     );
   }
@@ -27,6 +28,7 @@ export function ReportsPage() {
   const m = r.thisMonth;
   const pay = paycheckReport(data, today);
   const debt = debtReport(data, today);
+  const savings = savingsReport(data, today);
   const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return (
     <ModulePage moduleId="reports">
@@ -134,6 +136,24 @@ export function ReportsPage() {
               </tbody>
             </table>
             <p className="small">{debt.debtFreeMonth ? `Estimated debt-free: ${monthName(debt.debtFreeMonth)} (an estimate).` : 'No debt-free estimate with the current payments.'}{debt.unclassifiedCents ? ' Interest is counted from split payments and charges; some payments are not split yet.' : ''}</p>
+          </Card>
+        )}
+        {savings.count > 0 && (
+          <Card title="Savings" description="What goals hold now, and what was added and taken out in the last three months. Moves between goals are not counted.">
+            <dl className="bill-funding">
+              <div><dt>Saved now</dt><dd><Amount cents={savings.savedCents} /></dd></div>
+              <div><dt>Added, 3 months</dt><dd><Amount cents={savings.addedCents} /></dd></div>
+              <div><dt>Taken out or spent, 3 months</dt><dd><Amount cents={savings.takenCents} /></dd></div>
+            </dl>
+            <table className="report-table">
+              <caption className="visually-hidden">Savings by goal</caption>
+              <thead><tr><th scope="col">Goal</th><th scope="col" className="num">Saved</th><th scope="col" className="num">Target</th><th scope="col" className="num">Progress</th></tr></thead>
+              <tbody>
+                {savings.goals.map((g) => <tr key={g.id}><td>{g.name}{g.status === 'paused' ? ' (paused)' : g.status === 'completed' ? ' (reached)' : ''}</td><td className="num"><Amount cents={g.savedCents} /></td><td className="num"><Amount cents={g.targetCents} /></td><td className="num">{Math.round(g.share * 100)}%</td></tr>)}
+              </tbody>
+            </table>
+            {savings.emergencyMonths != null && <p className="small">The emergency fund covers about {savings.emergencyMonths.toFixed(1)} months of essential costs.</p>}
+            {savings.overCents > 0 && <p className="small">Goals add up to <Amount cents={savings.overCents} /> more than their accounts hold.</p>}
           </Card>
         )}
       </div>

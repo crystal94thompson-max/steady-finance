@@ -15,6 +15,7 @@ import { transactionEffect } from '../../finance/ledger';
 import { formatBps } from '../../lib/money';
 import { today } from '../../lib/dates';
 import { setAsideByAccount } from '../../finance/allocations';
+import { savingsFunding } from '../../finance/savingsMath';
 import { useFinanceData } from '../../hooks/useFinanceData';
 import { useSettings } from '../../state/SettingsContext';
 
@@ -72,6 +73,12 @@ function DetailsBody({ account, accounts, transactions, reconciliations, snapsho
   if (account.aprBps != null) facts.push(['Interest rate', formatBps(account.aprBps)]);
   if (account.institution) facts.push(['Bank or provider', account.institution]);
   if (setAside > 0) facts.push(['Set aside in the paycheck planner', `${moneyText(setAside)} (still in this balance)`]);
+  // Goals divide this account's balance between them; they are not extra money.
+  const funding = data && !summary.liability ? savingsFunding(data).accounts.find((a) => a.account.id === account.id) : undefined;
+  if (funding && funding.goals.length > 0) {
+    facts.push(['Given to savings goals', `${moneyText(funding.assignedCents)} (part of this balance, not extra money)`]);
+    facts.push([funding.overCents > 0 ? 'Goals hold more than the balance by' : 'Not given to a goal', moneyText(funding.overCents > 0 ? funding.overCents : funding.unassignedCents)]);
+  }
   const asDebt = data?.debts.find((d) => !d.archived && d.accountId === account.id);
   if (asDebt) facts.push(['Repayment', `Tracked as the debt “${asDebt.name}” in Debt Management, using this balance`]);
   if (summary.purposeLabel) facts.push(['Purpose', summary.purposeLabel]);
@@ -137,6 +144,16 @@ function DetailsBody({ account, accounts, transactions, reconciliations, snapsho
         )}
         {summary.liability && <p className="small muted">For {summary.typeLabel.toLowerCase()} accounts, the balance is the amount owed: purchases raise it and payments lower it.</p>}
       </CollapsibleSection>
+
+      {funding && funding.goals.length > 0 && (
+        <CollapsibleSection title="Savings goals in this account" headingLevel={3} defaultOpen={false} optional storageId="account-details-goals" meta={`${funding.goals.length}`}>
+          <ul className="history-list">
+            {funding.goals.map((g) => (
+              <li key={g.id}><span>{g.name}</span><span className="small muted">{g.status === 'paused' ? 'paused' : g.status === 'completed' ? 'reached' : `target ${moneyText(g.targetCents)}`}</span><span className="num">{moneyText(g.savedCents)}</span></li>
+            ))}
+          </ul>
+        </CollapsibleSection>
+      )}
 
       {subscriptions.some((s) => !s.archived && s.accountId === account.id && isCharging(s)) && (
         <CollapsibleSection title="Subscriptions charged here" headingLevel={3} defaultOpen={false} optional storageId="account-details-subscriptions"
