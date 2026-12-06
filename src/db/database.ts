@@ -1,0 +1,82 @@
+import Dexie, { type Table } from 'dexie';
+import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
+
+export const DB_NAME = 'steady-finance';
+
+/**
+ * Schema history. NEVER edit an existing version: add a new `this.version(n)` block
+ * with only the changed tables (and an `.upgrade()` if existing data must change).
+ * Only indexed fields are listed; records can hold any other fields freely,
+ * which is what lets modules grow without a rebuild.
+ */
+export const SCHEMA_VERSION = 1;
+
+export class SteadyDatabase extends Dexie {
+  accounts!: Table<RecordTables['accounts'], string>;
+  categories!: Table<RecordTables['categories'], string>;
+  transactions!: Table<RecordTables['transactions'], string>;
+  bills!: Table<RecordTables['bills'], string>;
+  billPayments!: Table<RecordTables['billPayments'], string>;
+  subscriptions!: Table<RecordTables['subscriptions'], string>;
+  incomeSources!: Table<RecordTables['incomeSources'], string>;
+  paycheckPlans!: Table<RecordTables['paycheckPlans'], string>;
+  debts!: Table<RecordTables['debts'], string>;
+  goals!: Table<RecordTables['goals'], string>;
+  reminders!: Table<RecordTables['reminders'], string>;
+  activity!: Table<ActivityEntry, string>;
+  snapshots!: Table<Snapshot, string>;
+  settings!: Table<SettingsRow, string>;
+
+  constructor(name = DB_NAME) {
+    super(name);
+    this.version(1).stores({
+      accounts: 'id, name, type, archived, isDemo',
+      categories: 'id, name, kind, archived, isDemo',
+      transactions: 'id, date, accountId, categoryId, kind, archived, isDemo',
+      bills: 'id, dueDate, accountId, categoryId, archived, isDemo',
+      billPayments: 'id, billId, dueDate, paidDate, archived, isDemo',
+      subscriptions: 'id, nextRenewalDate, status, accountId, categoryId, archived, isDemo',
+      incomeSources: 'id, nextPayDate, accountId, archived, isDemo',
+      paycheckPlans: 'id, payDate, incomeSourceId, archived, isDemo',
+      debts: 'id, nextDueDate, accountId, archived, isDemo',
+      goals: 'id, targetDate, accountId, archived, isDemo',
+      reminders: 'id, dueDate, archived, isDemo',
+      activity: 'id, at, table, recordId, isDemo',
+      snapshots: 'id, createdAt',
+      settings: 'key',
+    });
+    // Example for the future:
+    // this.version(2).stores({ budgets: 'id, month, categoryId, archived, isDemo' });
+  }
+}
+
+export const db = new SteadyDatabase();
+
+export const RECORD_TABLES = [
+  'accounts',
+  'categories',
+  'transactions',
+  'bills',
+  'billPayments',
+  'subscriptions',
+  'incomeSources',
+  'paycheckPlans',
+  'debts',
+  'goals',
+  'reminders',
+] as const satisfies ReadonlyArray<keyof RecordTables>;
+
+/** Tables included in backups and snapshots (everything except the snapshots themselves). */
+export const BACKUP_TABLES = [...RECORD_TABLES, 'activity', 'settings'] as const;
+export type BackupTableName = (typeof BACKUP_TABLES)[number];
+
+export function recordTable<K extends keyof RecordTables>(name: K): Table<RecordTables[K], string> {
+  return db.table(name) as Table<RecordTables[K], string>;
+}
+
+/** Ask the browser not to evict our data under storage pressure. */
+export async function requestPersistentStorage(): Promise<'persisted' | 'not-persisted' | 'unsupported'> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return 'unsupported';
+  if (await navigator.storage.persisted()) return 'persisted';
+  return (await navigator.storage.persist()) ? 'persisted' : 'not-persisted';
+}

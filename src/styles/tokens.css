@@ -1,0 +1,123 @@
+/* Design tokens. Every colour, size and radius in the app comes from here. */
+:root {
+  color-scheme: light;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Neutral */
+  --bg: #f7f4f1;
+  --surface: #ffffff;
+  --surface-2: #fbf9f7;
+  --surface-hover: #f3efeb;
+  --border: #e4ddd6;
+  --border-strong: #cfc6bd;
+  --text: #2b2b30;
+  --text-muted: #5c585e;
+  --text-subtle: #6e6a70;
+
+  /* Brand accents */
+  --charcoal: #2e2e33;
+  --on-charcoal: #ffffff;
+  --blush: #e8c4c4;
+  --blush-soft: #f7ebe9;
+  --blush-strong: #8e4f58;
+  --sage: #a8b5a0;
+  --sage-soft: #e8eee4;
+  --sage-strong: #44593e;
+
+  /* Status (muted, never neon) */
+  --success-soft: var(--sage-soft);
+  --success-strong: var(--sage-strong);
+  --warning-soft: #f6ead2;
+  --warning-strong: #6f4c12;
+  --danger-soft: #f6e0dc;
+  --danger-strong: #8f3830;
+  --info-soft: #e8eaf0;
+  --info-strong: #414b63;
+
+  --primary-bg: var(--charcoal);
+  --primary-text: var(--on-charcoal);
+  --primary-hover: #45454c;
+  --focus-ring: #8e4f58;
+
+  /* Spacing (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Type scale */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --leading: 1.55;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgb(46 46 51 / 0.06);
+  --shadow: 0 2px 10px rgb(46 46 51 / 0.07);
+  --shadow-lg: 0 12px 40px rgb(46 46 51 / 0.16);
+
+  --sidebar-width: 15.5rem;
+  --content-max: 70rem;
+  --control-height: 2.75rem; /* 44px minimum touch target */
+  --duration: 160ms;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #18181b;
+  --surface: #222226;
+  --surface-2: #26262b;
+  --surface-hover: #2e2e34;
+  --border: #38383f;
+  --border-strong: #4d4d55;
+  --text: #ede9e5;
+  --text-muted: #bdb7b1;
+  --text-subtle: #a9a39d;
+
+  --blush-soft: #3a2a2d;
+  --blush-strong: #efc8ca;
+  --sage-soft: #26302a;
+  --sage-strong: #bcd0b3;
+  --warning-soft: #3b3121;
+  --warning-strong: #ebcd92;
+  --danger-soft: #402626;
+  --danger-strong: #f2b5ae;
+  --info-soft: #2a2e3a;
+  --info-strong: #c3cbe0;
+
+  --primary-bg: #e8c4c4;
+  --primary-text: #222226;
+  --primary-hover: #f1d4d4;
+  --focus-ring: #efc8ca;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 12px 40px rgb(0 0 0 / 0.5);
+}
+
+:root[data-text-size='large'] { font-size: 112.5%; }
+:root[data-text-size='larger'] { font-size: 125%; }
+
+:root[data-density='compact'] {
+  --space-4: 0.75rem;
+  --space-5: 1.125rem;
+  --space-6: 1.5rem;
+  --control-height: 2.5rem;
+}
+
+:root[data-reduce-motion='true'] { --duration: 0ms; }
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
+  animation-duration: 0ms !important;
+  transition-duration: 0ms !important;
+  scroll-behavior: auto !important;
+}
