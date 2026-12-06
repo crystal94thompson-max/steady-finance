@@ -692,6 +692,122 @@ await test('subscriptions: wizard, fees, charge with price increase, review, can
   await context.close();
 });
 
+await test('spending: quick entry, duplicate catch, refund, split, CSV import into review, budgets and moves, mobile', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '1000');
+  await page.goto(`${BASE}#/spending`);
+  await page.getByRole('heading', { level: 1, name: 'Spending' }).waitFor();
+  // Suggested categories are optional and come without budgets.
+  await page.getByRole('button', { name: 'Add suggested categories' }).click();
+  await page.getByText(/Added 13 categories/).waitFor();
+
+  // Quick entry needs four things; the single everyday account is chosen for us.
+  const quick = page.getByRole('form', { name: 'Quick entry' });
+  const quickAdd = async (amount, merchant, category) => {
+    await quick.getByLabel('Amount').fill(amount);
+    await quick.getByLabel('Merchant or name').fill(merchant);
+    await quick.getByLabel('Category').selectOption({ label: category });
+    await quick.getByRole('button', { name: 'Add', exact: true }).click();
+  };
+  assert.notEqual(await quick.getByLabel('Account').inputValue(), '');
+  await quickAdd('12.50', 'Corner Grocer', 'Groceries');
+  await page.getByText('Added Corner Grocer.').waitFor();
+  await page.getByRole('button', { name: 'Edit Corner Grocer' }).waitFor();
+  // The same purchase again is caught, and nothing is saved until confirmed.
+  await quickAdd('12.50', 'Corner Grocer', 'Groceries');
+  await quick.getByText('This looks like an entry you already added').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Edit Corner Grocer' }).count(), 1);
+  await page.reload();
+  await quickAdd('30', 'Big Box', 'Groceries');
+  await page.getByText('Added Big Box.').waitFor();
+
+  // Refund goes back to the original category and account.
+  await page.getByRole('button', { name: 'More for Corner Grocer' }).click();
+  await page.getByRole('group', { name: 'Actions for Corner Grocer' }).getByRole('button', { name: 'Record refund' }).click();
+  const refund = page.getByRole('dialog', { name: 'Record a refund' });
+  await refund.getByLabel('Refund amount').fill('2.50');
+  await refund.getByRole('button', { name: 'Record refund' }).click();
+  await page.getByText('Recorded a refund for Corner Grocer.').waitFor();
+
+  // Split across two categories without changing the balance.
+  await page.getByRole('button', { name: 'More for Big Box' }).click();
+  await page.getByRole('group', { name: 'Actions for Big Box' }).getByRole('button', { name: 'Split' }).click();
+  const split = page.getByRole('dialog', { name: 'Split across categories' });
+  await split.getByLabel('Part 1 amount').fill('20');
+  await split.getByLabel('Part 2 amount').fill('10');
+  await split.getByLabel('Part 2 category').selectOption({ label: 'Household supplies' });
+  await split.getByText('The parts add up to the total.').waitFor();
+  await split.getByRole('button', { name: 'Save split' }).click();
+  await page.getByText('Split Big Box into 2 parts.').waitFor();
+
+  // CSV import: the duplicate row is skipped, the new one waits in review.
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const csv = `Date,Description,Amount,Type,Account\n${today},Corner Grocer,12.50,expense,Everyday\n${today},Cafe Nero,4.20,expense,Everyday\n`;
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const importer = page.getByRole('dialog', { name: 'Import transactions from a CSV file' });
+  const chooser = page.waitForEvent('filechooser');
+  await importer.getByRole('button', { name: 'Choose a CSV file' }).click();
+  await (await chooser).setFiles({ name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await importer.getByRole('button', { name: 'Import 1' }).click();
+  await page.getByText(/Imported 1 transaction\. They are waiting in the review inbox\./).waitFor();
+  await page.getByRole('button', { name: /^Review/ }).click();
+  await page.getByRole('heading', { name: 'Cafe Nero' }).waitFor();
+  await page.getByLabel('Category').selectOption({ label: 'Dining out' });
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByText('Reviewed Cafe Nero.').waitFor();
+  await page.getByText('All caught up').waitFor();
+
+  // Balance: 1000 − 12.50 + 2.50 − 30 − 4.20.
+  await page.goto(`${BASE}#/accounts`);
+  await accountCard(page, 'Everyday').getByText('$955.80').first().waitFor();
+
+  // Budgets: set two, then move part of one to the other; the move is kept in the history.
+  await page.goto(`${BASE}#/spending`);
+  await page.getByRole('button', { name: 'Budgets', exact: true }).click();
+  const setBudget = async (name, amount) => {
+    await page.getByRole('button', { name: `Set a budget for ${name}` }).click();
+    const form = page.getByRole('dialog', { name: `Budget for ${name}` });
+    await form.getByLabel('Budget', { exact: true }).fill(amount);
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await form.waitFor({ state: 'hidden' });
+  };
+  await setBudget('Groceries', '100');
+  await setBudget('Dining out', '50');
+  const groceries = page.locator('li.budget-row', { has: page.getByRole('heading', { name: 'Groceries' }) });
+  await groceries.getByText('$70.00').first().waitFor(); // 100 − (12.50 − 2.50 + 20)
+  await groceries.getByRole('button', { name: 'Move budget for Groceries' }).click();
+  const move = page.getByRole('dialog', { name: 'Move budget between categories' });
+  await move.getByLabel('To').selectOption({ label: 'Dining out ($45.80 left)' });
+  await move.getByLabel('Amount').fill('20');
+  await move.getByLabel('Reason').fill('Birthday dinner');
+  await move.getByRole('button', { name: 'Move budget' }).click();
+  await page.getByText(/Moved \$20\.00 from Groceries to Dining out/).waitFor();
+  await groceries.getByText('$50.00').first().waitFor();
+  await groceries.getByText('Moved out').waitFor();
+  // Moving more than is left is refused.
+  await groceries.getByRole('button', { name: 'Move budget for Groceries' }).click();
+  await move.getByLabel('To').selectOption({ index: 1 });
+  await move.getByLabel('Amount').fill('500');
+  await move.getByRole('button', { name: 'Move budget' }).click();
+  await move.getByText('Groceries has 50.00 left this period, so up to that much can be moved.').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Budget changes/ }).click();
+  await page.getByRole('cell', { name: 'Birthday dinner' }).waitFor();
+
+  // Mobile: nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const view of ['Transactions', 'Budgets', 'Insights']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await page.waitForTimeout(150);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(wide <= 392, `${view} is ${wide}px wide on a phone`);
+  }
+  await page.screenshot({ path: `${SHOTS}/mobile-spending.png`, fullPage: true });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -842,6 +958,28 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await page.getByRole('dialog', { name: 'Record a subscription charge' }).waitFor();
     await axeCheck(`[${theme}] subscription charge form`);
     await page.keyboard.press('Escape');
+    // Spending: each section, dialogs and focus mode.
+    await page.goto(`${BASE}#/spending`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.getByRole('heading', { level: 1, name: 'Spending' }).waitFor();
+    for (const view of ['Transactions', 'Budgets', 'Review', 'Insights', 'Categories', 'Thinking about', 'No-spend']) {
+      await page.getByRole('navigation', { name: 'Spending sections' }).getByRole('button', { name: new RegExp(`^${view}`) }).click();
+      await page.waitForTimeout(100);
+      await axeCheck(`[${theme}] spending ${view.toLowerCase()}`);
+    }
+    await page.getByRole('navigation', { name: 'Spending sections' }).getByRole('button', { name: /^Transactions/ }).click();
+    await page.getByRole('button', { name: 'Add transaction' }).click();
+    await page.getByRole('dialog', { name: 'Add a transaction' }).waitFor();
+    await axeCheck(`[${theme}] spending transaction form`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Add several' }).click();
+    await page.getByRole('dialog', { name: 'Add several purchases' }).waitFor();
+    await axeCheck(`[${theme}] spending bulk entry`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Focus mode', exact: true }).click();
+    await page.getByText('Only the essentials are shown.', { exact: false }).waitFor();
+    await axeCheck(`[${theme}] spending focus mode`);
+    await page.getByRole('button', { name: 'Focus mode', exact: true }).click();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);

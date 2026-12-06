@@ -13,6 +13,9 @@ cognitive load (built with ADHD and autism in mind).
 - **Phase 4**: bills, their due dates and payments, paycheck set-aside and reminders.
 - **Phase 5**: subscriptions: costs over a year, price history, a gentle monthly review,
   a cancellation workflow, a "what if" simulator and subscription reminders.
+- **Phase 6**: the spending tracker and category budgets: quick entry, splits and refunds,
+  CSV import into a review inbox, custom categories, budgets per week, paycheck, month or
+  custom period, insights, and two optional tools (a pause before buying, no-spend challenges).
 
 ## Run it
 
@@ -30,8 +33,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 152 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 16 browser tests in Chromium, incl. axe accessibility
+npm test             # 205 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 18 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -39,6 +42,14 @@ after reload, overdue bills surface on the Dashboard, demo mode adds/removes onl
 encrypted backup → erase → restore, CSV export/import with preview, app lock, theme/text-size
 persistence, mobile layout (no sideways scrolling, stacked cards, menu), and WCAG 2.2 AA
 checks with axe on every page in light and dark mode. Screenshots land in `e2e/screenshots/`.
+
+For Phase 6 spending, the browser test enters purchases with quick entry, checks that a
+repeated purchase is caught, records a refund and a split, imports a CSV (the duplicate row
+is skipped and the new one waits in review), checks the account balance, sets budgets,
+moves budget between categories (and is refused past what is left), and checks the phone
+layout. Every Spending section, the transaction form, bulk entry and focus mode pass axe in
+light and dark mode. Unit tests cover periods, rollover, adjustments, insights, refunds,
+splits, imports, rules, duplicates, the opt-in reminders and the version 5 → 6 upgrade.
 
 For the Phase 2 dashboard, the tests also check:
 - quick actions recalculate the totals straight away
@@ -103,6 +114,71 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Spending and category budgets (Phase 6)
+
+- **One shared ledger.** Spending is read from the same transactions as Accounts, Bills,
+  Subscriptions, Debt, Savings, the Dashboard and Reports (`finance/spending.ts`,
+  `spendingRows`). Only purchases and refunds count as spending. Card repayments, transfers
+  between accounts, savings contributions and income never do. A debt payment counts only
+  its interest part (entered on the payment); the principal lowers what you owe. Payments
+  already linked to a bill or subscription are counted once, and are labelled as such in insights.
+- **Transactions** have a merchant or name, amount, date, account, category and subcategory,
+  type, pending or cleared, essential or discretionary, planned or unplanned, tags, notes,
+  receipts (images or PDFs up to 2 MB, stored on this device) and an optional link to a bill,
+  subscription or debt. You can add, edit, split across categories (the parts must add up;
+  balances do not change), copy to today, record a refund (it goes back to the original
+  category and account and can never be more than the purchase) and delete. Entries that
+  belong to a bill payment, debt payment, savings contribution or balance check cannot be
+  deleted here. Their own page reverses them. Every change can be undone.
+- **Quick entry** needs only amount, merchant, account and category. The date is today and the
+  account is your preferred one (Spending settings). Past merchants are suggested as you
+  type. A category is suggested from your rules or your history, and recently used
+  categories are one tap away. "Not sure yet" sends the entry to the review inbox. A
+  possible duplicate is shown before saving, with "Add anyway". There is also **bulk entry**
+  (several rows at once) and **CSV import** with a preview, duplicate detection and a backup
+  first. Imported entries wait in review.
+- **Categories** start empty. One button adds the editable suggested list (Groceries, Dining
+  out, Personal spending, Household supplies, Transportation, Pet care, Entertainment,
+  Clothing, Health and wellness, Education, Gifts, Travel, Miscellaneous), with no budgets.
+  Create, rename, reorder, colour, nest one level of subcategories, archive and restore.
+  Archived categories keep their past entries.
+- **Budgets** are optional per category, for a week, each paycheck (following an income
+  source's pay dates), a month or a custom number of days. Each shows budgeted, spent,
+  pending, left, % used and a projection marked as an estimate. Warning levels can be set
+  overall or per category, and wording stays neutral ("More than planned"). Rollover is
+  optional and carries only unused money forward, never overspending. **Move budget**
+  shifts money between categories for one period, up to what is left, and every move is
+  kept in a history.
+- **Review inbox**: imported, uncategorised or incomplete entries. Review one at a time
+  (with a suggestion and a "Mark as transfer" option for card payments and transfers) or
+  several at once. The weekly checklist resets each week. **Rule suggestions** come from
+  entries you have already reviewed, and a rule is created only when you approve it. Rules
+  only fill in a category when none was chosen.
+- **Insights**: totals by day, week or month, category, merchant, essential vs
+  discretionary, planned vs unplanned, and everyday vs bills vs subscriptions vs debt
+  interest. Also the daily average, largest categories, budget vs actual, the last six
+  months, and a comparison with the previous period. Pending amounts are always shown
+  apart from cleared ones, and projections are labelled as estimates.
+- **Optional tools** (each can be hidden in Spending settings):
+  - *Thinking about*: a pause before buying, with an item, price, reason, priority, waiting
+    period (24h, 48h, 7 or 30 days, or custom), intended date, link, related savings goal
+    and optional reflection questions. It never blocks recording a purchase. "I bought it"
+    works at any time.
+  - *No-spend challenges*: choose which categories count and which essentials are allowed.
+    There is a calendar, a streak and completed days. A missed day never resets past progress.
+- **Accessibility**: focus mode (quick entry plus budgets needing a look), collapsible groups,
+  recent categories, search and filters, consistent forms, and badges with words and icons.
+- **Reminders are off by default.** You can turn on a note to log spending after 3 quiet days,
+  a weekly review note late in the week, or budget notes. At most one spending note appears
+  among the Dashboard priorities each day.
+- **Elsewhere**: safe-to-spend reserves what is left of essential budgets in their own
+  periods; the Dashboard budget chart rolls subcategories up; dashboard quick actions start
+  with your preferred account; a debt payment can record its interest part.
+- **Data**: schema version 6 adds `budgetAdjustments`, `purchaseIdeas`, `spendingChallenges`
+  and `categoryRules`, plus category periods, colours, order and parents. The upgrade turns
+  each existing monthly budget into a monthly budget period and keeps every transaction.
+  Nothing is hardcoded: all amounts and limits come from your records and settings.
 
 ## Subscriptions (Phase 5)
 
@@ -311,7 +387,7 @@ src/
     settings.ts         Typed settings with defaults and forward-compatible deep merge
     backup.ts           Backup/restore (plain or encrypted), recovery points, erase
     csv.ts              CSV export/import with header mapping, preview, row errors and duplicates
-    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences; v5: subscription details and price history)
+    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences; v5: subscription details and price history; v6: budget periods)
     activity.ts         Change history for accountability
   lib/                  Pure logic: money, dates, recurrence, calculations, query, agenda, crypto
   finance/              Dashboard logic: ledger, overview, safe-to-spend, obligations, charts,
@@ -323,7 +399,9 @@ src/
                         billFunding (paycheck set-aside), billReminders, billReports, billView;
                         subscriptions (pure costs, savings, prices, events, simulator),
                         subscriptionActions (charges, prices, cancellation, reviews),
-                        subscriptionReminders
+                        subscriptionReminders;
+                        spending (pure budgets, periods, insights, review, rules),
+                        spendingActions (entry, splits, refunds, import, budget moves)
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -361,7 +439,7 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** some module pages still use the generic `RecordManager` plus a
