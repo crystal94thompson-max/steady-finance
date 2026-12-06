@@ -11,6 +11,8 @@ import { budgetVsActual } from './charts';
 import { loadFinanceData } from './data';
 import { currentBalance } from './ledger';
 import { computeSafeToSpend } from './safeToSpend';
+import { DEFAULT_SETTINGS, mergeSettings, type AppSettings } from '../db/settings';
+import { spendingReminder } from './priorities';
 import {
   averageDaily, budgetStatus, byCategory, byMerchant, byNecessity, categoryTree, challengeProgress, comparePeriods, debtCosts, merchantSuggestions,
   monthlyBudgetEquivalent, normalizeMerchant, periodFor, refundableCents, reviewInbox, spendingRows, splitProblem, suggestCategory, suggestRules,
@@ -371,6 +373,40 @@ describe('optional tools', () => {
     expect(p.bestStreak).toBe(2);
     expect(p.currentStreak).toBe(2);
     expect(p.daysSoFar).toBe(5);
+  });
+});
+
+describe('optional reminders', () => {
+  const withPrefs = (spending: Partial<AppSettings['spending']>) => mergeSettings(DEFAULT_SETTINGS, { spending });
+  const data = (transactions: Transaction[], categories: Category[] = []) => ({ ...input({ transactions, categories }), accounts: [], bills: [], billOccurrences: [], debts: [], goals: [], subscriptions: [], reminders: [] } as never);
+
+  it('stays silent unless turned on, and gives at most one gentle note', () => {
+    const old = tx('t1', { createdAt: '2026-11-20T10:00:00.000Z', date: '2026-11-20' });
+    const food = cat('food', { budgetCents: 1_000, budgetPeriod: 'monthly' });
+    expect(spendingReminder(data([old], [food]), DEFAULT_SETTINGS, TODAY)).toBeNull();
+    const all = withPrefs({ remindToLog: true, notifyBudgets: true, remindWeeklyReview: true });
+    const note = spendingReminder(data([old, tx('t2', { createdAt: '2026-11-20T10:00:00.000Z' })], [food]), all, TODAY);
+    expect(note?.title).toContain('food');
+    expect(note?.href).toBe('/spending');
+    const logOnly = spendingReminder(data([old]), withPrefs({ remindToLog: true }), TODAY);
+    expect(logOnly?.title).toBe('Add any recent spending');
+    expect(logOnly?.detail).toContain('16 days');
+    expect(spendingReminder(data([tx('t3', { createdAt: `${TODAY}T08:00:00.000Z` })]), withPrefs({ remindToLog: true }), TODAY)).toBeNull();
+  });
+
+  it('nudges about the weekly review late in the week, only while the checklist is unfinished', () => {
+    const on = withPrefs({ remindWeeklyReview: true });
+    expect(spendingReminder(data([]), on, '2026-12-06')).toBeNull(); // Sunday, start of the week
+    expect(spendingReminder(data([]), on, '2026-12-11')?.title).toBe('Weekly spending review');
+    const finished = withPrefs({ remindWeeklyReview: true, weeklyReview: { week: '2026-12-06', done: ['pending', 'missing', 'budgets', 'receipts'] } });
+    expect(spendingReminder(data([]), finished, '2026-12-11')).toBeNull();
+  });
+});
+
+describe('debt payments with interest', () => {
+  it('validates the interest part', async () => {
+    const debt = await repo('debts').create({ name: 'Card', balanceCents: 50_000, minimumPaymentCents: 2_500 } as never);
+    await expect(recordDebtPayment({ debtId: debt.id, date: TODAY, amountCents: 2_500, interestCents: 3_000 })).rejects.toThrow(/between zero/);
   });
 });
 

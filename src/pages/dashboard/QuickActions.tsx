@@ -87,11 +87,12 @@ function billPaymentValues(data: FinanceData, billId: string, occurrenceId = '',
 }
 
 /** Starting values, so the usual case needs no typing at all. */
-function initialFor(request: ActionRequest, data: FinanceData): Values {
+function initialFor(request: ActionRequest, data: FinanceData, preferredAccountId = ''): Values {
   const p = request.prefill ?? {};
   const now = today();
   const spendable = active(data.accounts).filter((a) => SPENDABLE_ACCOUNT_TYPES.has(a.type));
-  const defaultAccount = spendable.length === 1 ? spendable[0].id : '';
+  const preferred = spendable.find((a) => a.id === preferredAccountId);
+  const defaultAccount = preferred ? preferred.id : spendable.length === 1 ? spendable[0].id : '';
   switch (request.type) {
     case 'transaction':
       return { date: now, description: '', amount: '', kind: str(p.kind) || 'expense', categoryId: '', accountId: defaultAccount, transferAccountId: '', pending: false, linkSubscription: false, updatePrice: false };
@@ -109,7 +110,7 @@ function initialFor(request: ActionRequest, data: FinanceData): Values {
     }
     case 'debtPayment': {
       const debt = data.debts.find((d) => d.id === p.debtId);
-      return { debtId: debt?.id ?? '', date: now, amount: moneyStr(debt ? Math.min(debt.minimumPaymentCents, debt.balanceCents) : null), accountId: defaultAccount, coversDueDate: Boolean(debt?.nextDueDate) };
+      return { debtId: debt?.id ?? '', date: now, amount: moneyStr(debt ? Math.min(debt.minimumPaymentCents, debt.balanceCents) : null), accountId: defaultAccount, coversDueDate: Boolean(debt?.nextDueDate), interest: '' };
     }
     case 'savings': {
       const goal = data.goals.find((g) => g.id === p.goalId);
@@ -124,8 +125,8 @@ function initialFor(request: ActionRequest, data: FinanceData): Values {
 
 export function QuickActionForm({ request, data, onDone }: { request: ActionRequest; data: FinanceData; onDone: () => void }) {
   const { notify } = useToast();
-  const { money } = useSettings();
-  const [values, setValues] = useState<Values>(() => initialFor(request, data));
+  const { money, settings } = useSettings();
+  const [values, setValues] = useState<Values>(() => initialFor(request, data, settings.spending.preferredAccountId));
   const [error, setError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<DuplicateError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -203,7 +204,11 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
           break;
         case 'debtPayment':
           if (!v('debtId')) throw new Error('Choose which debt you paid.');
-          undo = await recordDebtPayment({ debtId: v('debtId'), date: v('date'), amountCents: amount!, accountId: v('accountId') || null, coversDueDate: Boolean(values.coversDueDate), allowDuplicate });
+          {
+            const interest = v('interest').trim() ? parseMoney(v('interest')) : null;
+            if (v('interest').trim() && interest === null) throw new Error('Enter the interest as an amount, like 12.50, or leave it blank.');
+            undo = await recordDebtPayment({ debtId: v('debtId'), date: v('date'), amountCents: amount!, accountId: v('accountId') || null, coversDueDate: Boolean(values.coversDueDate), allowDuplicate, interestCents: interest });
+          }
           message = 'Debt payment recorded.';
           break;
         case 'savings':
@@ -333,6 +338,7 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
             <MoneyInput label="Amount paid" required value={v('amount')} onChange={(raw) => set('amount', raw)} />
             <DateInput label="Date paid" required value={v('date')} onChange={(x) => set('date', x)} />
             {accountField('accountId', 'Paid from', 'Takes it off this account’s balance.', (a) => !isLiability(a))}
+            <MoneyInput label="Of which interest" value={v('interest')} onChange={(raw) => set('interest', raw)} help="Optional, from your statement. Interest counts as a cost in spending; the rest pays down what you owe." />
           </div>
           {debt?.nextDueDate && <Toggle checked={Boolean(values.coversDueDate)} onChange={(x) => set('coversDueDate', x)} label={`This is the payment due ${debt.nextDueDate}`} help="Turn off for an extra payment. It still lowers the balance." />}
         </>

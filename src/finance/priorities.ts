@@ -3,6 +3,8 @@ import { daysBetween, type ISODate } from '../lib/dates';
 import type { FinanceData } from './data';
 import { buildObligations, type Obligation } from './obligations';
 import { balanceAgeDays, hasKnownBalance, isBalanceStale, isSpendable } from './ledger';
+import { weekStart } from './period';
+import { budgetStatuses, reviewInbox, WEEKLY_REVIEW_ITEMS } from './spending';
 
 export type QuickActionType = 'transaction' | 'billPayment' | 'paycheck' | 'balance' | 'debtPayment' | 'savings' | 'subscriptionCharge';
 
@@ -21,6 +23,46 @@ export interface PriorityTask {
   action?: ActionRequest;
   reminderId?: string;
   routineItemId?: string;
+  /** A page to open instead of a quick action. */
+  href?: string;
+}
+
+/** Days without a new entry before the optional "log your spending" note. */
+export const LOG_REMINDER_DAYS = 3;
+
+/**
+ * At most one gentle, opt-in spending note a day (all are off by default).
+ * Budget notes come first, then the weekly review, then logging.
+ */
+export function spendingReminder(data: FinanceData, settings: AppSettings, today: ISODate): PriorityTask | null {
+  const prefs = settings.spending;
+  if (prefs.notifyBudgets) {
+    const attention = budgetStatuses(data, { today, weekStartsOn: settings.weekStartsOn, warnAtBps: prefs.warnAtBps }).filter((s) => s.level === 'warn' || s.level === 'over');
+    if (attention.length) {
+      const names = attention.slice(0, 2).map((s) => s.category.name).join(' and ') + (attention.length > 2 ? ` and ${attention.length - 2} more` : '');
+      return { id: `spend-budgets-${today}`, title: `Have a look at ${names}`, detail: `${attention.length === 1 ? 'This budget is' : 'These budgets are'} close to or past the plan for this period. You can move money between budgets if it helps.`, tier: 7, href: '/spending' };
+    }
+  }
+  if (prefs.remindWeeklyReview) {
+    const week = weekStart(today, settings.weekStartsOn);
+    const done = prefs.weeklyReview.week === week ? prefs.weeklyReview.done : [];
+    const inboxEmpty = reviewInbox(data.transactions).length === 0;
+    const left = WEEKLY_REVIEW_ITEMS.filter((i) => !done.includes(i.id) && !(i.id === 'inbox' && inboxEmpty)).length;
+    if (left > 0 && daysBetween(week, today) >= 5) {
+      return { id: `spend-review-${week}`, title: 'Weekly spending review', detail: `${left} short ${left === 1 ? 'step' : 'steps'} left on this week's checklist, whenever you have a few minutes.`, tier: 7, href: '/spending' };
+    }
+  }
+  if (prefs.remindToLog) {
+    const entries = data.transactions.filter((t) => !t.archived && (t.kind === 'expense' || t.kind === 'refund'));
+    if (entries.length) {
+      const last = entries.reduce((m, t) => (t.createdAt > m ? t.createdAt : m), '').slice(0, 10);
+      const gap = daysBetween(last, today);
+      if (gap >= LOG_REMINDER_DAYS) {
+        return { id: `spend-log-${today}`, title: 'Add any recent spending', detail: `Nothing new has been entered for ${gap} days. If there is nothing to add, that is fine too.`, tier: 7, action: { type: 'transaction' } };
+      }
+    }
+  }
+  return null;
 }
 
 export const MAX_PRIORITIES = 3;
@@ -81,6 +123,9 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
       tasks.push({ id: `routine-${item.id}`, title: item.label, detail: 'Part of your daily check-in.', tier: 6, routineItemId: item.id });
     }
   }
+
+  const spending = spendingReminder(data, settings, today);
+  if (spending) tasks.push(spending);
 
   const skipped = settings.dashboard.skipped.date === today ? settings.dashboard.skipped.ids : [];
   return tasks

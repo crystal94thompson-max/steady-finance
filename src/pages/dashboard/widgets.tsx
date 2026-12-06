@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { Checklist } from '../../components/Checklist';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
@@ -68,6 +68,7 @@ function usePriorityHandlers() {
   const { settings, update } = useSettings();
   const { notify } = useToast();
   const { run } = useDashboardActions();
+  const navigate = useNavigate();
   const today = todayISO();
   const skip = (task: PriorityTask) => {
     const ids = settings.dashboard.skipped.date === today ? settings.dashboard.skipped.ids : [];
@@ -76,6 +77,7 @@ function usePriorityHandlers() {
   };
   const complete = async (task: PriorityTask) => {
     if (task.action) return run(task.action);
+    if (task.href) return navigate(task.href);
     if (task.reminderId) {
       const undo = await completeReminder(task.reminderId);
       notify('Marked as done.', { action: { label: 'Undo', onClick: () => void undoAction(undo) } });
@@ -84,7 +86,7 @@ function usePriorityHandlers() {
       notify('Checked off.', { action: { label: 'Undo', onClick: () => void update(toggleRoutineItem(settings, 'daily', today, task.routineItemId!, false)) } });
     }
   };
-  return { skip, complete, label: (task: PriorityTask) => (task.action ? ACTION_LABEL[task.action.type] : 'Mark done') };
+  return { skip, complete, label: (task: PriorityTask) => (task.action ? ACTION_LABEL[task.action.type] : task.href ? 'Open spending' : 'Mark done') };
 }
 
 export function Priorities({ tasks }: { tasks: PriorityTask[] }) {
