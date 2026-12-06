@@ -302,7 +302,7 @@ describe('version 4 → 5 upgrade', () => {
     v4.close();
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(5);
+    expect(upgraded.verno).toBeGreaterThanOrEqual(5);
     expect(await upgraded.subscriptions.get('s1')).toMatchObject({ name: 'Music', amountCents: 999, autoRenew: true, importance: 'occasional' });
     expect(await upgraded.subscriptions.get('s2')).toMatchObject({ status: 'cancelled', importance: 'rare' });
     expect((await upgraded.subscriptions.get('s2'))!.cancelledOn).toBeTruthy();

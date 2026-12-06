@@ -88,6 +88,12 @@ export const TRANSACTION_KIND_OPTIONS = opts({
   adjustment: 'Balance adjustment',
 });
 
+export const BUDGET_PERIOD_OPTIONS = opts({ weekly: 'Weekly', paycheck: 'Each paycheck', monthly: 'Monthly', custom: 'Custom' });
+export const NECESSITY_OPTIONS = opts({ essential: 'Essential', discretionary: 'Discretionary' });
+export const PLANNED_OPTIONS = opts({ planned: 'Planned', unplanned: 'Unplanned' });
+export const CATEGORY_COLOR_OPTIONS = opts({ blue: 'Blue', green: 'Green', purple: 'Purple', ochre: 'Ochre', blush: 'Blush', sage: 'Sage', slate: 'Slate', charcoal: 'Charcoal' });
+export const PRIORITY_OPTIONS = opts({ high: 'High', medium: 'Medium', low: 'Low' });
+
 const notesField: FieldDef = { key: 'notes', label: 'Notes', type: 'textarea', searchable: true };
 
 export const ENTITIES: Record<RecordTableName, EntityDef> = {
@@ -175,11 +181,26 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     plural: 'categories',
     titleField: 'name',
     defaultSort: { field: 'name', direction: 'asc' },
+    validate: (v) => {
+      const errors: Record<string, string> = {};
+      if (v.budgetPeriod === 'custom' && v.budgetCents && !v.budgetEveryDays) errors.budgetEveryDays = 'Enter how many days each budget period lasts.';
+      return errors;
+    },
     fields: [
       { key: 'name', label: 'Category name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Groceries' },
       { key: 'kind', label: 'Used for', type: 'select', required: true, options: opts({ expense: 'Spending', income: 'Income', transfer: 'Transfers' }), defaultValue: 'expense', column: true, filterable: true },
-      { key: 'monthlyBudgetCents', label: 'Monthly budget', shortLabel: 'Budget', type: 'money', column: true, primary: true, help: 'Optional. Leave blank for no limit.' },
+      { key: 'parentId', label: 'Sits under', type: 'reference', ref: 'categories', aliases: ['Parent category'], help: 'Optional. Makes this a subcategory. Budgets are set on the main category.' },
+      { key: 'budgetCents', label: 'Budget', type: 'money', column: true, primary: true, min: 0, aliases: ['Monthly budget'], help: 'Optional. Leave blank for no budget.' },
+      { key: 'budgetPeriod', label: 'Budget period', shortLabel: 'Period', type: 'select', options: BUDGET_PERIOD_OPTIONS, defaultValue: 'monthly', primary: true, column: true },
+      { key: 'budgetEveryDays', label: 'Each period lasts (days)', type: 'integer', min: 1, max: 366, primary: true, when: (v) => v.budgetPeriod === 'custom' },
+      { key: 'budgetStart', label: 'First period starts', type: 'date', primary: true, blankIsToday: true, when: (v) => v.budgetPeriod === 'custom' },
+      { key: 'budgetIncomeSourceId', label: 'Paycheck', type: 'reference', ref: 'incomeSources', primary: true, when: (v) => v.budgetPeriod === 'paycheck', help: 'Each period runs from one payday to the next.' },
+      { key: 'rollover', label: 'Carry unused budget forward', shortLabel: 'Rollover', type: 'boolean', defaultValue: false, primary: true },
+      { key: 'warnAtBps', label: 'Let me know at (% used)', type: 'percent', min: 1, max: 100, help: 'Optional. Leave blank to use the setting for all budgets.' },
       { key: 'isEssential', label: 'Essential (needed every month)', shortLabel: 'Essential', type: 'boolean', defaultValue: false, primary: true, column: true, filterable: true, help: 'The rest of an essential budget is set aside in safe-to-spend.' },
+      { key: 'color', label: 'Colour', type: 'select', options: CATEGORY_COLOR_OPTIONS },
+      { key: 'sortOrder', label: 'Order', type: 'integer', hidden: true },
+      { key: 'monthlyBudgetCents', label: 'Monthly budget (earlier versions)', type: 'money', hidden: true },
       notesField,
     ],
   },
@@ -194,6 +215,7 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       if (typeof v.amountCents === 'number') {
         if (v.kind === 'adjustment' && v.amountCents === 0) errors.amountCents = 'An adjustment needs an amount that is not zero.';
         if (v.kind !== 'adjustment' && v.amountCents <= 0) errors.amountCents = 'Enter an amount greater than zero. The type sets the direction.';
+        if (typeof v.interestCents === 'number' && (v.interestCents < 0 || v.interestCents > v.amountCents)) errors.interestCents = 'Interest must be between zero and the payment amount.';
       }
       if (v.kind === 'transfer') {
         if (!v.accountId) errors.accountId = 'Choose the account the money leaves.';
@@ -204,13 +226,25 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     },
     fields: [
       { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
-      { key: 'description', label: 'Description', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Grocery store' },
+      { key: 'description', label: 'Merchant or name', shortLabel: 'Merchant', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Grocery store', aliases: ['Description', 'Merchant', 'Payee', 'Name'] },
       { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, help: 'Enter a positive amount. For a balance adjustment, use a minus sign to lower the balance.' },
       { key: 'kind', label: 'Type', type: 'select', required: true, options: TRANSACTION_KIND_OPTIONS, defaultValue: 'expense', column: true, filterable: true },
       { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories', column: true, filterable: true, primary: true },
+      { key: 'subcategoryId', label: 'Subcategory', type: 'reference', ref: 'categories' },
       { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', column: true, filterable: true, primary: true, help: 'For a card purchase, choose the card. For a transfer, the account the money leaves.' },
       { key: 'transferAccountId', label: 'To account', type: 'reference', ref: 'accounts', when: (v) => v.kind === 'transfer', primary: true, help: 'Where the money goes. Paying a credit card or loan? Choose it here. Leave blank if it goes to an account you do not track.' },
       { key: 'status', label: 'Status', type: 'select', options: opts({ cleared: 'Cleared', pending: 'Pending' }), defaultValue: 'cleared', filterable: true, help: 'Pending means it has not left the account yet.' },
+      { key: 'necessity', label: 'Essential or discretionary', type: 'select', options: NECESSITY_OPTIONS, filterable: true },
+      { key: 'planned', label: 'Planned or unplanned', type: 'select', options: PLANNED_OPTIONS, filterable: true },
+      { key: 'interestCents', label: 'Of which interest and fees', type: 'money', min: 0, when: (v) => v.linkedTable === 'debts' || v.kind === 'transfer', help: 'For a loan or card payment: the part that is interest. The rest pays down what you owe and is not counted as spending.' },
+      { key: 'tags', label: 'Tags', type: 'text', hidden: true },
+      { key: 'attachments', label: 'Receipts', type: 'text', hidden: true },
+      { key: 'linkedTable', label: 'Paid for', type: 'text', hidden: true },
+      { key: 'linkedId', label: 'Paid for (id)', type: 'text', hidden: true },
+      { key: 'splitGroupId', label: 'Split', type: 'text', hidden: true },
+      { key: 'refundOfId', label: 'Refund of', type: 'reference', ref: 'transactions', hidden: true },
+      { key: 'importBatchId', label: 'Import', type: 'text', hidden: true },
+      { key: 'needsReview', label: 'Needs review', type: 'boolean', hidden: true },
       notesField,
     ],
   },
@@ -493,6 +527,74 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'linkedTable', label: 'About', type: 'text', hidden: true },
       { key: 'linkedId', label: 'About (id)', type: 'text', hidden: true },
       notesField,
+    ],
+  },
+  budgetAdjustments: {
+    table: 'budgetAdjustments',
+    singular: 'budget change',
+    plural: 'budget changes',
+    titleField: 'reason',
+    defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'periodDate', label: 'Budget period starting', type: 'date', required: true, column: true },
+      { key: 'fromCategoryId', label: 'Moved from', type: 'reference', ref: 'categories', column: true },
+      { key: 'toCategoryId', label: 'Moved to', type: 'reference', ref: 'categories', column: true },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0 },
+      { key: 'reason', label: 'Reason', type: 'text', searchable: true },
+    ],
+  },
+  purchaseIdeas: {
+    table: 'purchaseIdeas',
+    singular: 'purchase to think about',
+    plural: 'purchases to think about',
+    titleField: 'item',
+    defaultSort: { field: 'waitStartedAt', direction: 'desc' },
+    fields: [
+      { key: 'item', label: 'Item', type: 'text', required: true, column: true, searchable: true },
+      { key: 'priceCents', label: 'Price', type: 'money', required: true, column: true, min: 0 },
+      { key: 'reason', label: 'Why I want it', type: 'textarea', searchable: true },
+      { key: 'priority', label: 'Priority', type: 'select', options: PRIORITY_OPTIONS },
+      { key: 'waitHours', label: 'Waiting period (hours)', type: 'integer', required: true, min: 0, defaultValue: 48 },
+      { key: 'waitStartedAt', label: 'Wait started', type: 'text', hidden: true },
+      { key: 'intendedDate', label: 'Thinking of buying on', type: 'date' },
+      { key: 'link', label: 'Link', type: 'text' },
+      { key: 'goalId', label: 'Related savings goal', type: 'reference', ref: 'goals' },
+      { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories' },
+      { key: 'answers', label: 'Reflection', type: 'text', hidden: true },
+      { key: 'status', label: 'Status', type: 'select', required: true, options: opts({ waiting: 'Waiting', bought: 'Bought', skipped: 'Decided not to' }), defaultValue: 'waiting', column: true },
+      { key: 'decidedOn', label: 'Decided on', type: 'date' },
+      { key: 'transactionId', label: 'Purchase', type: 'reference', ref: 'transactions', hidden: true },
+      notesField,
+    ],
+  },
+  spendingChallenges: {
+    table: 'spendingChallenges',
+    singular: 'no-spend challenge',
+    plural: 'no-spend challenges',
+    titleField: 'name',
+    defaultSort: { field: 'startDate', direction: 'desc' },
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, column: true },
+      { key: 'startDate', label: 'Starts', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'endDate', label: 'Ends', type: 'date', required: true, column: true },
+      { key: 'categoryIds', label: 'Categories that count', type: 'text', hidden: true, defaultValue: [] },
+      { key: 'allowedCategoryIds', label: 'Allowed essentials', type: 'text', hidden: true, defaultValue: [] },
+    ],
+  },
+  categoryRules: {
+    table: 'categoryRules',
+    singular: 'categorization rule',
+    plural: 'categorization rules',
+    titleField: 'match',
+    defaultSort: { field: 'match', direction: 'asc' },
+    fields: [
+      { key: 'match', label: 'When the merchant', type: 'text', required: true, column: true, searchable: true },
+      { key: 'matchType', label: 'Match', type: 'select', required: true, options: opts({ contains: 'Contains', equals: 'Is exactly' }), defaultValue: 'contains', column: true },
+      { key: 'categoryId', label: 'Use category', type: 'reference', ref: 'categories', required: true, column: true },
+      { key: 'subcategoryId', label: 'Subcategory', type: 'reference', ref: 'categories' },
+      { key: 'necessity', label: 'Essential or discretionary', type: 'select', options: NECESSITY_OPTIONS },
+      { key: 'enabled', label: 'On', type: 'boolean', defaultValue: true, column: true },
     ],
   },
 };

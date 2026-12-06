@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
-import { migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
+import { migrateSpendingV6, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -33,6 +33,10 @@ export class SteadyDatabase extends Dexie {
   debts!: Table<RecordTables['debts'], string>;
   goals!: Table<RecordTables['goals'], string>;
   reminders!: Table<RecordTables['reminders'], string>;
+  budgetAdjustments!: Table<RecordTables['budgetAdjustments'], string>;
+  purchaseIdeas!: Table<RecordTables['purchaseIdeas'], string>;
+  spendingChallenges!: Table<RecordTables['spendingChallenges'], string>;
+  categoryRules!: Table<RecordTables['categoryRules'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -89,6 +93,18 @@ export class SteadyDatabase extends Dexie {
         subscriptionReviews: 'id, subscriptionId, month, &[subscriptionId+month], archived, isDemo',
       })
       .upgrade((tx) => migrateSubscriptionsV5(tx));
+    // Phase 6: subcategories and budget periods, split/refund/import links on transactions,
+    // budget moves, purchases being considered, no-spend challenges and approved rules.
+    this.version(6)
+      .stores({
+        categories: 'id, name, kind, parentId, archived, isDemo',
+        transactions: 'id, date, accountId, transferAccountId, categoryId, subcategoryId, kind, linkedId, splitGroupId, refundOfId, importBatchId, archived, isDemo',
+        budgetAdjustments: 'id, date, periodDate, fromCategoryId, toCategoryId, archived, isDemo',
+        purchaseIdeas: 'id, status, goalId, archived, isDemo',
+        spendingChallenges: 'id, startDate, endDate, archived, isDemo',
+        categoryRules: 'id, categoryId, archived, isDemo',
+      })
+      .upgrade((tx) => migrateSpendingV6(tx));
   }
 }
 
@@ -115,6 +131,10 @@ export const RECORD_TABLES = [
   'debts',
   'goals',
   'reminders',
+  'budgetAdjustments',
+  'purchaseIdeas',
+  'spendingChallenges',
+  'categoryRules',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

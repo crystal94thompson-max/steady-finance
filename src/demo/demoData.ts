@@ -34,6 +34,8 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     streaming: createId(),
     music: createId(),
     cloud: createId(),
+    dining: createId(),
+    coffee: createId(),
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
@@ -54,7 +56,9 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
   const openingDate = addMonths(todayDate, -6);
   const recent = [
     { ...demo, date: d(-1), description: 'Sample grocery store', amountCents: 6_412, kind: 'expense' as const, accountId: ids.checking, categoryId: ids.groceries, status: 'cleared' as const },
-    { ...demo, date: d(-3), description: 'Sample coffee shop', amountCents: 575, kind: 'expense' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const },
+    { ...demo, date: d(-3), description: 'Sample coffee shop', amountCents: 575, kind: 'expense' as const, accountId: ids.card, categoryId: ids.fun, subcategoryId: ids.coffee, status: 'cleared' as const, necessity: 'discretionary' as const, planned: 'unplanned' as const, tags: ['treat'] },
+    { ...demo, date: d(-1), description: 'Sample noodle bar', amountCents: 2_350, kind: 'expense' as const, accountId: ids.card, categoryId: ids.dining, status: 'cleared' as const, necessity: 'discretionary' as const, planned: 'planned' as const },
+    { ...demo, date: d(-4), description: 'Sample corner shop (imported)', amountCents: 1_240, kind: 'expense' as const, accountId: ids.checking, categoryId: null, status: 'cleared' as const, needsReview: true, importBatchId: 'sample-import' },
     { ...demo, date: d(-2), description: 'Sample refund: returned shoes', amountCents: 3_500, kind: 'refund' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const },
     { ...demo, date: d(-6), description: 'Sample interest charge', amountCents: 1_160, kind: 'interest' as const, accountId: ids.card, categoryId: null, status: 'cleared' as const },
     { ...demo, date: d(-5), description: 'Sample Job', amountCents: 165_000, kind: 'income' as const, accountId: ids.checking, categoryId: ids.salary, status: 'cleared' as const, linkedTable: 'incomeSources' as const, linkedId: ids.job, linkedDate: d(-5) },
@@ -82,11 +86,13 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       { ...demo, id: ids.loanAccount, name: 'Sample Student Loan', type: 'student_loan', institution: 'Example Servicer', purpose: 'debt', aprBps: 499, minimumPaymentCents: 11_200, paymentDueDate: d(20), sortOrder: 4, icon: 'school', color: 'slate', ...opening({ id: ids.loanAccount, type: 'student_loan' }, 845_000) },
     ],
     categories: [
-      { ...demo, id: ids.groceries, name: 'Groceries', kind: 'expense', monthlyBudgetCents: 45_000, isEssential: true },
-      { ...demo, id: ids.housing, name: 'Housing', kind: 'expense', monthlyBudgetCents: null, isEssential: true },
-      { ...demo, id: ids.utilities, name: 'Utilities', kind: 'expense', monthlyBudgetCents: 20_000, isEssential: true },
-      { ...demo, id: ids.fun, name: 'Fun money', kind: 'expense', monthlyBudgetCents: 10_000, isEssential: false },
-      { ...demo, id: ids.salary, name: 'Paycheck', kind: 'income', monthlyBudgetCents: null },
+      { ...demo, id: ids.groceries, name: 'Groceries', kind: 'expense', budgetCents: 45_000, budgetPeriod: 'monthly', rollover: true, isEssential: true, color: 'green', sortOrder: 0 },
+      { ...demo, id: ids.housing, name: 'Housing', kind: 'expense', budgetCents: null, budgetPeriod: 'monthly', isEssential: true, color: 'blue', sortOrder: 1 },
+      { ...demo, id: ids.utilities, name: 'Utilities', kind: 'expense', budgetCents: 20_000, budgetPeriod: 'monthly', isEssential: true, color: 'slate', sortOrder: 2 },
+      { ...demo, id: ids.dining, name: 'Dining out', kind: 'expense', budgetCents: 4_000, budgetPeriod: 'weekly', isEssential: false, color: 'ochre', sortOrder: 3 },
+      { ...demo, id: ids.fun, name: 'Fun money', kind: 'expense', budgetCents: 10_000, budgetPeriod: 'monthly', isEssential: false, color: 'blush', sortOrder: 4 },
+      { ...demo, id: ids.coffee, name: 'Coffee', kind: 'expense', parentId: ids.fun, isEssential: false, color: 'ochre', sortOrder: 0 },
+      { ...demo, id: ids.salary, name: 'Paycheck', kind: 'income', budgetCents: null },
     ],
     transactions: recent,
     bills: [
@@ -123,6 +129,12 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     debts: [
       { ...demo, id: ids.cardDebt, name: 'Sample Credit Card', debtType: 'credit_card', lender: 'Example Card Co.', originalBalanceCents: 120_000, balanceCents: 61_520, aprBps: 2_299, minimumPaymentCents: 3_500, nextDueDate: d(12), accountId: ids.card },
       { ...demo, id: ids.studentLoan, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount },
+    ],
+    purchaseIdeas: [
+      { ...demo, item: 'Sample headphones', priceCents: 12_900, reason: 'Old pair is wearing out', priority: 'medium', waitHours: 168, waitStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), intendedDate: null, link: '', goalId: null, categoryId: ids.fun, answers: { planned: 'yes', canWait: 'yes' }, status: 'waiting' },
+    ],
+    spendingChallenges: [
+      { ...demo, name: 'Sample no-spend week', startDate: d(-4), endDate: d(2), categoryIds: [ids.fun, ids.dining], allowedCategoryIds: [ids.groceries] },
     ],
     goals: [
       { ...demo, id: ids.emergency, name: 'Sample Emergency Fund', goalType: 'emergency', targetCents: 300_000, savedCents: 120_000, monthlyContributionCents: 20_000, targetDate: d(180), priority: 'high', accountId: ids.savings },

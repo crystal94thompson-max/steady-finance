@@ -31,7 +31,7 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'activity'];
+const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'activity'];
 
 export function actionTables() {
   return ACTION_TABLES.map((t) => db.table(t));
@@ -127,8 +127,10 @@ export async function updateAccountBalance(accountId: string, balanceCents: Cent
 
 // ---------------------------------------------------------------- debts
 
-export async function recordDebtPayment(input: { debtId: string; date: ISODate; amountCents: Cents; accountId?: string | null; coversDueDate?: boolean; allowDuplicate?: boolean }): Promise<UndoInfo> {
+export async function recordDebtPayment(input: { debtId: string; date: ISODate; amountCents: Cents; accountId?: string | null; coversDueDate?: boolean; allowDuplicate?: boolean; interestCents?: Cents | null }): Promise<UndoInfo> {
   ensureAmount(input.amountCents);
+  const interest = input.interestCents ?? null;
+  if (interest !== null && (!Number.isInteger(interest) || interest < 0 || interest > input.amountCents)) throw new Error('Interest must be between zero and the payment amount.');
   return db.transaction('rw', actionTables(), async () => {
     const created: UndoInfo['created'] = [];
     const previous: UndoInfo['previous'] = [];
@@ -153,11 +155,13 @@ export async function recordDebtPayment(input: { debtId: string; date: ISODate; 
         date: input.date, description: `${debt.name} payment`, amountCents: input.amountCents, kind: toCard ? 'transfer' : 'expense',
         accountId: input.accountId, transferAccountId: toCard, linkedTable: 'debts', linkedId: debt.id, linkedDate: dueDate,
       }), created);
+      if (interest) await db.transactions.update(tx.id, { interestCents: interest });
       transactionId = tx.id;
     }
     await insert<DebtPayment>('debtPayments', { debtId: debt.id, date: input.date, dueDate, amountCents: input.amountCents, accountId: input.accountId ?? null, transactionId }, created);
     await change<Debt>('debts', debt, {
-      balanceCents: Math.max(0, debt.balanceCents - input.amountCents),
+      // Only the principal lowers what is owed; the interest part is a cost.
+      balanceCents: Math.max(0, debt.balanceCents - (input.amountCents - (interest ?? 0))),
       originalBalanceCents: debt.originalBalanceCents ?? debt.balanceCents,
       nextDueDate: dueDate ? addMonths(dueDate, 1) : debt.nextDueDate,
     }, previous);

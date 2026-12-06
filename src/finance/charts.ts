@@ -1,8 +1,9 @@
 import { sumCents, type Cents } from '../lib/money';
 import { active, type FinanceData } from './data';
-import { everydaySpendingAmount, isSpending, spendingAmount } from './ledger';
+import { everydaySpendingAmount } from './ledger';
+import { monthlyBudgetEquivalent, spendingRows } from './spending';
 import type { MonthlyOverview } from './overview';
-import { addMonthsToKey, inMonth, type MonthKey } from './period';
+import { addMonthsToKey, inMonth, monthRange, type MonthKey } from './period';
 
 export interface AllocationPart {
   key: 'bills' | 'savings' | 'debts' | 'spending';
@@ -30,13 +31,20 @@ export interface BudgetRow {
   isEssential: boolean;
 }
 
+/**
+ * Spending by main category for a month against each budget, shown per month (weekly, paycheck
+ * and custom budgets are converted to a monthly amount). Subcategories roll up to their category;
+ * refunds reduce the category they were refunded to.
+ */
 export function budgetVsActual(data: FinanceData, month: MonthKey): BudgetRow[] {
-  const spending = data.transactions.filter((t) => isSpending(t) && inMonth(t.date, month));
+  const { start, end } = monthRange(month);
   const byCategory = new Map<string, Cents>();
-  for (const tx of spending) byCategory.set(tx.categoryId ?? '', (byCategory.get(tx.categoryId ?? '') ?? 0) + spendingAmount(tx));
+  for (const row of spendingRows(data.transactions, data.categories, start, end)) byCategory.set(row.categoryId ?? '', (byCategory.get(row.categoryId ?? '') ?? 0) + row.amount);
   const rows: BudgetRow[] = active(data.categories)
-    .filter((c) => c.kind === 'expense' && ((c.monthlyBudgetCents ?? 0) > 0 || (byCategory.get(c.id) ?? 0) > 0))
-    .map((c) => ({ id: c.id, name: c.name, budget: c.monthlyBudgetCents ?? null, actual: byCategory.get(c.id) ?? 0, isEssential: Boolean(c.isEssential) }));
+    .filter((c) => c.kind === 'expense' && !c.parentId)
+    .map((c) => ({ c, budget: monthlyBudgetEquivalent(c, data) }))
+    .filter(({ c, budget }) => budget > 0 || (byCategory.get(c.id) ?? 0) > 0)
+    .map(({ c, budget }) => ({ id: c.id, name: c.name, budget: budget || null, actual: byCategory.get(c.id) ?? 0, isEssential: Boolean(c.isEssential) }));
   const known = new Set(rows.map((r) => r.id));
   const other = sumCents([...byCategory.entries()].filter(([id]) => !known.has(id)).map(([, v]) => v));
   if (other > 0) rows.push({ id: '', name: 'No category', budget: null, actual: other, isEssential: false });

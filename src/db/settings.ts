@@ -84,6 +84,57 @@ export interface AccountsPrefs {
   showNetWorth: boolean;
 }
 
+export type SpendingView = 'transactions' | 'budgets' | 'review' | 'insights' | 'categories' | 'wait' | 'challenges';
+
+export interface SpendingFilters {
+  search: string;
+  categoryId: string;
+  accountId: string;
+  /** '' | 'pending' | 'cleared' */
+  status: string;
+  /** '' | 'essential' | 'discretionary' */
+  necessity: string;
+  /** '' | 'planned' | 'unplanned' */
+  planned: string;
+  tag: string;
+  /** '' | 'this-month' | 'last-30' | 'last-month' | 'this-year' | 'all' */
+  range: string;
+  /** Include transfers, income and other entries that are not spending. */
+  showAll: boolean;
+}
+
+export interface SpendingPrefs {
+  view: SpendingView;
+  /** Account the quick entry starts with. '' = none chosen. */
+  preferredAccountId: string;
+  /** Show only quick entry and the budgets that need attention. */
+  focusMode: boolean;
+  filters: SpendingFilters;
+  /** Group transactions by category (collapsible) or list by date. */
+  groupBy: 'date' | 'category';
+  /** Collapsed group keys in the transaction list and budgets. */
+  collapsed: string[];
+  /** Most recently used category ids, newest first. */
+  recentCategoryIds: string[];
+  /** Default warning level for budgets, in basis points (8000 = 80%). */
+  warnAtBps: number;
+  /** Waiting periods offered for purchases being considered, in hours. */
+  waitOptions: number[];
+  defaultWaitHours: number;
+  /** Optional tools on the Spending page. */
+  showWaitList: boolean;
+  showChallenges: boolean;
+  /** Optional reminders (off unless turned on). */
+  remindToLog: boolean;
+  remindWeeklyReview: boolean;
+  /** Notify when a budget reaches its warning level. */
+  notifyBudgets: boolean;
+  /** Weekly review checklist progress for one week (week start date). */
+  weeklyReview: { week: string; done: string[] };
+  /** Rule suggestions the person said no to (by merchant text), so they are not suggested again. */
+  dismissedRules: string[];
+}
+
 export interface AppSettings {
   displayName: string;
   theme: ThemePreference;
@@ -125,6 +176,7 @@ export interface AppSettings {
   accounts: AccountsPrefs;
   bills: BillsPrefs;
   subscriptions: SubscriptionsPrefs;
+  spending: SpendingPrefs;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -158,6 +210,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
     view: 'list', groupBy: 'category', collapsed: [],
     filters: { categoryId: '', status: '', accountId: '', importance: '', minMonthlyCents: 0, maxMonthlyCents: 0, renewsWithinDays: 0, showEnded: false },
     remindRenewals: true, renewalDays: 3, trialDays: 3, deadlineDays: 5, notifyStyle: 'summary', summarySnoozedUntil: '',
+  },
+  spending: {
+    view: 'transactions', preferredAccountId: '', focusMode: false, groupBy: 'date', collapsed: [], recentCategoryIds: [],
+    filters: { search: '', categoryId: '', accountId: '', status: '', necessity: '', planned: '', tag: '', range: 'this-month', showAll: false },
+    warnAtBps: 8000, waitOptions: [24, 48, 168, 720], defaultWaitHours: 48, showWaitList: true, showChallenges: true,
+    remindToLog: false, remindWeeklyReview: false, notifyBudgets: false, weeklyReview: { week: '', done: [] }, dismissedRules: [],
   },
   routines: {
     weekly: {

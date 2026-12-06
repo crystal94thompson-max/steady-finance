@@ -2,7 +2,7 @@
 import Dexie from 'dexie';
 import { recordSubscriptionCharge } from './subscriptionActions';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, DB_NAME, SteadyDatabase } from '../db/database';
+import { db, DB_NAME, SCHEMA_VERSION, SteadyDatabase } from '../db/database';
 import { repo } from '../db/repository';
 import { DEFAULT_SETTINGS, mergeSettings } from '../db/settings';
 import type { Account, Bill, Category, Debt, Goal, IncomeSource, Subscription, Transaction } from '../db/types';
@@ -341,7 +341,7 @@ describe('database upgrades', () => {
 
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(5);
+    expect(upgraded.verno).toBe(SCHEMA_VERSION);
     const account = (await upgraded.accounts.get('a1'))!;
     expect(account.name).toBe('Old account');
     expect(currentBalance(account, [])).toBe(4200);
@@ -365,7 +365,7 @@ describe('database upgrades', () => {
 
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(5);
+    expect(upgraded.verno).toBe(SCHEMA_VERSION);
     const [occ] = await upgraded.billOccurrences.toArray();
     expect(occ).toMatchObject({ billId: 'rent', scheduledDate: '2026-12-01', dueDate: '2026-12-01', amountDueCents: 120_000 });
     const payments = await upgraded.billPayments.toArray();

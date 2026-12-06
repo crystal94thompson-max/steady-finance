@@ -78,16 +78,47 @@ export interface BalanceSnapshot extends BaseRecord {
   source: 'opening' | 'reconcile' | 'daily' | 'archive' | 'migration';
 }
 
+export type BudgetPeriod = 'weekly' | 'paycheck' | 'monthly' | 'custom';
+
 export interface Category extends BaseRecord {
   name: string;
   kind: 'expense' | 'income' | 'transfer';
+  /** Set for a subcategory: the category it sits under. Budgets belong to top-level categories. */
+  parentId?: string | null;
+  /** Colour used for the category's dot and chart segment (a hex value from the palette). */
+  color?: string | null;
+  sortOrder?: number;
+  /** Budget for each period. null/0 = no budget. */
+  budgetCents?: Cents | null;
+  budgetPeriod?: BudgetPeriod | null;
+  /** Custom periods: every N days from `budgetStart`. */
+  budgetEveryDays?: number | null;
+  budgetStart?: ISODate | null;
+  /** Paycheck periods: the income source whose paydays start each period (default: the first one). */
+  budgetIncomeSourceId?: string | null;
+  /** Unused budget carries into the next period. */
+  rollover?: boolean;
+  /** Show a warning at this share of the budget, in basis points (8000 = 80%). null = use the app setting. */
+  warnAtBps?: number | null;
+  /** Earlier versions: monthly budget. Moved to budgetCents (monthly) in version 6, kept for old backups. */
   monthlyBudgetCents?: Cents | null;
   /** Needed every month (groceries, fuel…); its remaining budget is reserved in safe-to-spend. */
   isEssential?: boolean;
 }
 
+/** A file kept with a record (a receipt, a statement or a letter). Stored on this device inside the record. */
+export interface Attachment {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  dataUrl: string;
+  addedAt: string;
+}
+
 export interface Transaction extends BaseRecord {
   date: ISODate;
+  /** The merchant or a short name. */
   description: string;
   /** Positive; direction comes from `kind`. Only balance adjustments are signed (+ raises the shown balance). */
   amountCents: Cents;
@@ -96,11 +127,27 @@ export interface Transaction extends BaseRecord {
   /** For transfers and card payments: where the money went. */
   transferAccountId?: string | null;
   categoryId?: string | null;
+  /** A subcategory of `categoryId`. */
+  subcategoryId?: string | null;
   status: 'cleared' | 'pending';
   /** What this transaction settles (a bill, debt, paycheck, subscription or goal) and which scheduled date. */
   linkedTable?: LinkedTable | null;
   linkedId?: string | null;
   linkedDate?: ISODate | null;
+  necessity?: 'essential' | 'discretionary' | null;
+  planned?: 'planned' | 'unplanned' | null;
+  tags?: string[];
+  attachments?: Attachment[];
+  /** Parts of one purchase split across categories share this id; together they add up to the purchase. */
+  splitGroupId?: string | null;
+  /** A refund: the purchase it gives money back for. */
+  refundOfId?: string | null;
+  /** Debt payments: the part that is interest and fees (the rest is principal). */
+  interestCents?: Cents | null;
+  /** Imported from a file in this batch. */
+  importBatchId?: string | null;
+  /** Waiting in the review inbox (imported or missing details). Cleared when reviewed. */
+  needsReview?: boolean;
 }
 
 /**
@@ -115,15 +162,7 @@ export type LinkedTable = 'bills' | 'debts' | 'incomeSources' | 'subscriptions' 
 
 export type BillStatus = 'active' | 'paused';
 
-/** A file kept with a bill (a statement or a letter). Stored on this device inside the record. */
-export interface BillAttachment {
-  id: string;
-  name: string;
-  type: string;
-  size: number;
-  dataUrl: string;
-  addedAt: string;
-}
+export type BillAttachment = Attachment;
 
 /**
  * A recurring bill: the definition only. Each time it is due is a separate BillOccurrence,
@@ -300,6 +339,62 @@ export interface SubscriptionReview extends BaseRecord {
   reviewedOn: ISODate;
 }
 
+/** Budget moved between categories (or added/removed) for one budget period. Kept as history. */
+export interface BudgetAdjustment extends BaseRecord {
+  date: ISODate;
+  /** Start date of the budget period it applies to (the period of `periodDate`). */
+  periodDate: ISODate;
+  fromCategoryId?: string | null;
+  toCategoryId?: string | null;
+  amountCents: Cents;
+  reason?: string;
+}
+
+export type PurchaseIdeaStatus = 'waiting' | 'bought' | 'skipped';
+
+/** A purchase being considered. Saving one never records a transaction. */
+export interface PurchaseIdea extends BaseRecord {
+  item: string;
+  priceCents: Cents;
+  reason?: string;
+  priority?: 'high' | 'medium' | 'low' | null;
+  /** Hours to wait before deciding. */
+  waitHours: number;
+  /** When the wait started (ISO date-time). */
+  waitStartedAt: string;
+  intendedDate?: ISODate | null;
+  link?: string;
+  goalId?: string | null;
+  categoryId?: string | null;
+  /** Optional reflection answers. */
+  answers?: Partial<Record<'planned' | 'ownSimilar' | 'canWait' | 'fitsBudget', 'yes' | 'no' | 'unsure'>>;
+  status: PurchaseIdeaStatus;
+  decidedOn?: ISODate | null;
+  transactionId?: string | null;
+}
+
+/** A no-spend challenge. Days are worked out from transactions; nothing is stored per day. */
+export interface SpendingChallenge extends BaseRecord {
+  name: string;
+  startDate: ISODate;
+  endDate: ISODate;
+  /** Categories that count. Empty = every spending category. */
+  categoryIds: string[];
+  /** Essentials allowed without breaking a day: these categories, plus anything marked essential. */
+  allowedCategoryIds: string[];
+}
+
+/** An automatic categorization rule. Only created when the person approves it. */
+export interface CategoryRule extends BaseRecord {
+  /** Text in the merchant/name, matched without case. */
+  match: string;
+  matchType: 'contains' | 'equals';
+  categoryId: string;
+  subcategoryId?: string | null;
+  necessity?: 'essential' | 'discretionary' | null;
+  enabled: boolean;
+}
+
 export interface IncomeSource extends BaseRecord {
   name: string;
   amountCents: Cents; // typical take-home amount
@@ -406,6 +501,10 @@ export interface RecordTables {
   debts: Debt;
   goals: Goal;
   reminders: Reminder;
+  budgetAdjustments: BudgetAdjustment;
+  purchaseIdeas: PurchaseIdea;
+  spendingChallenges: SpendingChallenge;
+  categoryRules: CategoryRule;
 }
 
 export type RecordTableName = keyof RecordTables;

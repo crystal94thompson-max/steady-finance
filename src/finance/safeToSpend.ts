@@ -5,8 +5,9 @@ import { billFunding } from './billFunding';
 import { coveredKeys, openBillsThrough } from './recurring';
 import { chargeAmount, chargeDates, isCharging } from './subscriptions';
 import { active, type FinanceData } from './data';
-import { balanceAgeDays, currentBalance, hasKnownBalance, isBalanceStale, isLiability, isSpendable, isSpending, pendingOutflow, spendingAmount } from './ledger';
+import { balanceAgeDays, currentBalance, hasKnownBalance, isBalanceStale, isLiability, isSpendable, pendingOutflow } from './ledger';
 import { inMonth, monthKeyOf } from './period';
+import { budgetStatus, hasBudget } from './spending';
 
 export type SafeToSpendStatus = 'complete' | 'estimate' | 'incomplete' | 'empty';
 
@@ -41,7 +42,7 @@ export const STALE_BALANCE_DAYS = 14;
  * Money that can be spent freely from now until the next payday, using only money you
  * already have. Projected income is reported separately and is never added in.
  */
-export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpendResult {
+export function computeSafeToSpend(data: FinanceData, today: ISODate, options: { weekStartsOn?: 0 | 1 } = {}): SafeToSpendResult {
   const transactions = data.transactions.filter((t) => !t.archived);
   const accounts = active(data.accounts);
   const accountById = new Map(data.accounts.map((a) => [a.id, a]));
@@ -122,12 +123,13 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
 
   // 7. Essential spending still needed (rest of each essential budget, for the part of the month covered).
   const essentialItems: SafeLine['items'] = [];
-  const daysLeftInMonth = daysBetween(today, monthEnd) + 1;
-  const share = Math.min(1, days / Math.max(1, daysLeftInMonth));
-  for (const category of active(data.categories).filter((c) => c.isEssential && c.monthlyBudgetCents)) {
-    const spent = sumCents(transactions.filter((t) => isSpending(t) && t.categoryId === category.id && inMonth(t.date, monthKey)).map(spendingAmount));
-    const remaining = Math.max(0, category.monthlyBudgetCents! - spent);
-    const reserve = Math.round(remaining * share);
+  // Each essential budget is looked at in its own period (week, paycheck, month…). Spending that is
+  // already counted above (bill and subscription payments) is in `spent`, so nothing is reserved twice.
+  for (const category of active(data.categories).filter((c) => c.isEssential && !c.parentId && hasBudget(c))) {
+    const status = budgetStatus(category, data, { today, weekStartsOn: options.weekStartsOn ?? 0, warnAtBps: 8000 });
+    const remaining = Math.max(0, status.remainingCents);
+    const periodLeft = daysBetween(today, status.period.end) + 1;
+    const reserve = Math.round(remaining * Math.min(1, days / Math.max(1, periodLeft)));
     if (reserve > 0) essentialItems.push({ label: category.name, amount: -reserve });
   }
 

@@ -123,3 +123,18 @@ export async function migrateSubscriptionsV5(tx: DexieTransaction): Promise<void
   });
   if (prices.length) await tx.table('subscriptionPrices').bulkAdd(prices);
 }
+
+/**
+ * Version 6: a category's monthly budget becomes a budget with a period (monthly), and
+ * categories get a sort order. Transactions are unchanged: new fields are optional.
+ */
+export async function migrateSpendingV6(tx: DexieTransaction): Promise<void> {
+  let order = 0;
+  await tx.table('categories').toCollection().modify((c: Record<string, unknown>) => {
+    if (c.budgetCents === undefined) c.budgetCents = typeof c.monthlyBudgetCents === 'number' ? c.monthlyBudgetCents : null;
+    if (!c.budgetPeriod) c.budgetPeriod = 'monthly';
+    if (typeof c.sortOrder !== 'number') c.sortOrder = order;
+    if (c.parentId === undefined) c.parentId = null;
+    order += 1;
+  });
+}

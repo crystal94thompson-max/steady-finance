@@ -36,7 +36,7 @@ export function DashboardPage() {
     const overview = computeOverview(data, month);
     return {
       overview,
-      safe: computeSafeToSpend(data, todayDate),
+      safe: computeSafeToSpend(data, todayDate, { weekStartsOn: settings.weekStartsOn }),
       obligations: buildObligations(data, todayDate),
       priorities: buildPriorities(data, settings, todayDate),
       allocation: incomeAllocation(overview),
