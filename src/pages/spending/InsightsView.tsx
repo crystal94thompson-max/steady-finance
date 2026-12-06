@@ -28,7 +28,7 @@ function BucketTable({ caption, rows, label }: { caption: string; rows: Array<Bu
   const max = Math.max(0, ...rows.map((r) => r.cleared + r.pending));
   const total = rows.reduce((s, r) => s + r.cleared + r.pending, 0);
   return (
-    <table className="report-table insight-table">
+    <div className="chart-table-wrap" role="region" aria-label={caption} tabIndex={0}><table className="report-table insight-table">
       <caption className="visually-hidden">{caption}</caption>
       <thead><tr><th scope="col">{label}</th><th scope="col" className="insight-bar-col"><span className="visually-hidden">Bar</span></th><th scope="col">Spent</th><th scope="col">Pending</th><th scope="col">Share</th></tr></thead>
       <tbody>
@@ -42,7 +42,7 @@ function BucketTable({ caption, rows, label }: { caption: string; rows: Array<Bu
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -134,14 +134,14 @@ export function InsightsView({ data }: { data: FinanceData }) {
           </section>
           <section className="card" aria-labelledby="ins-compare">
             <h3 id="ins-compare" className="section-subtitle">Change from the period before</h3>
-            <table className="report-table">
+            <div className="chart-table-wrap" role="region" aria-labelledby="ins-compare" tabIndex={0}><table className="report-table">
               <thead><tr><th scope="col">Category</th><th scope="col">Before</th><th scope="col">Now</th><th scope="col">Change</th></tr></thead>
               <tbody>
                 {comparison.categories.slice(0, 8).map((c) => (
                   <tr key={c.categoryId}><th scope="row">{catName(c.categoryId)}</th><td><Amount cents={c.previous} /></td><td><Amount cents={c.current} /></td><td><Amount cents={c.change} signDisplay="exceptZero" /></td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </section>
         </div>
       )}
@@ -154,14 +154,14 @@ export function InsightsView({ data }: { data: FinanceData }) {
         {budgets.length > 0 && (
           <section className="card" aria-labelledby="ins-budget">
             <h3 id="ins-budget" className="section-subtitle">Budget and actual (this period)</h3>
-            <table className="report-table">
+            <div className="chart-table-wrap" role="region" aria-labelledby="ins-budget" tabIndex={0}><table className="report-table">
               <thead><tr><th scope="col">Category</th><th scope="col">Budget</th><th scope="col">Spent</th><th scope="col">Pending</th><th scope="col">Projected (estimate)</th></tr></thead>
               <tbody>
                 {budgets.map((b) => (
                   <tr key={b.category.id}><th scope="row">{b.category.name}</th><td><Amount cents={b.budgetedCents} /></td><td><Amount cents={b.actualCents} /></td><td><Amount cents={b.pendingCents} /></td><td><Amount cents={b.projectedCents} /></td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </section>
         )}
       </div>

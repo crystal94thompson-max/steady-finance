@@ -30,6 +30,8 @@ await new Promise((resolve, reject) => {
 
 const results = [];
 async function test(name, fn) {
+  // ONLY=<text> runs just the tests whose name contains it.
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   const started = Date.now();
   try {
     await fn();
@@ -768,7 +770,7 @@ await test('spending: quick entry, duplicate catch, refund, split, CSV import in
   const setBudget = async (name, amount) => {
     await page.getByRole('button', { name: `Set a budget for ${name}` }).click();
     const form = page.getByRole('dialog', { name: `Budget for ${name}` });
-    await form.getByLabel('Budget', { exact: true }).fill(amount);
+    await form.getByRole('textbox', { name: /^Budget/ }).fill(amount);
     await form.getByRole('button', { name: 'Save changes' }).click();
     await form.waitFor({ state: 'hidden' });
   };
@@ -787,7 +789,7 @@ await test('spending: quick entry, duplicate catch, refund, split, CSV import in
   await groceries.getByText('Moved out').waitFor();
   // Moving more than is left is refused.
   await groceries.getByRole('button', { name: 'Move budget for Groceries' }).click();
-  await move.getByLabel('To').selectOption({ index: 1 });
+  await move.getByLabel('To').selectOption({ label: 'Dining out ($65.80 left)' });
   await move.getByLabel('Amount').fill('500');
   await move.getByRole('button', { name: 'Move budget' }).click();
   await move.getByText('Groceries has 50.00 left this period, so up to that much can be moved.').waitFor();
@@ -980,6 +982,7 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await page.getByText('Only the essentials are shown.', { exact: false }).waitFor();
     await axeCheck(`[${theme}] spending focus mode`);
     await page.getByRole('button', { name: 'Focus mode', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Spending sections' }).waitFor();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
