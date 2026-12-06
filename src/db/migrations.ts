@@ -169,3 +169,43 @@ export async function migratePaycheckV7(tx: DexieTransaction): Promise<void> {
     }
   }
 }
+
+/**
+ * Version 8: debts get a status and their details; every past debt payment becomes a typed entry
+ * (a due-date payment is the minimum, anything else extra) with its known interest part. The
+ * balance each debt has now is kept as the first point of its balance history.
+ */
+export async function migrateDebtV8(tx: DexieTransaction): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  const transactions = new Map(((await tx.table('transactions').toArray()) as Array<Record<string, unknown>>).map((t) => [t.id, t]));
+  await tx.table('debtPayments').toCollection().modify((p: Record<string, unknown>) => {
+    if (p.kind) return;
+    const linked = p.transactionId ? transactions.get(p.transactionId) : undefined;
+    const interest = linked && typeof linked.interestCents === 'number' ? (linked.interestCents as number) : null;
+    p.kind = p.dueDate ? 'minimum' : 'extra';
+    // Earlier versions lowered the balance by the principal part only.
+    p.effectCents = -((p.amountCents as number) - (interest ?? 0));
+    p.interestCents = interest;
+    p.principalCents = interest === null ? null : (p.amountCents as number) - interest;
+    p.feeCents = interest === null ? null : 0;
+    p.installmentId = null;
+    p.reconciledAt = null;
+    // Earlier versions created the transaction for each debt payment (bills link their own).
+    p.createdTransaction = Boolean(linked && linked.linkedTable === 'debts');
+  });
+  const debts = (await tx.table('debts').toArray()) as Array<Record<string, unknown>>;
+  for (const d of debts) {
+    await tx.table('debts').update(d.id as string, { status: d.status ?? ((d.balanceCents as number) > 0 ? 'active' : 'paid_off'), autopay: d.autopay ?? false });
+    const now = new Date().toISOString();
+    await tx.table('debtBalances').put({
+      id: `db-${String(d.id)}`, createdAt: now, updatedAt: now, archived: 0, archivedAt: null, isDemo: d.isDemo ?? 0, notes: '',
+      debtId: d.id, date: today, balanceCents: d.balanceCents, creditLimitCents: null, source: 'migration',
+    });
+    if (typeof d.aprBps === 'number') {
+      await tx.table('debtRateChanges').put({
+        id: `dr-${String(d.id)}`, createdAt: now, updatedAt: now, archived: 0, archivedAt: null, isDemo: d.isDemo ?? 0, notes: '',
+        debtId: d.id, date: today, aprBps: d.aprBps, kind: 'standard',
+      });
+    }
+  }
+}

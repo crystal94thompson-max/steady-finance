@@ -268,11 +268,15 @@ export async function recordBillPayment(input: RecordBillPaymentInput, today: IS
     let debtPaymentId: string | null = null;
     if (debt && !debt.archived) {
       const covers = own.length === 0 ? debt.nextDueDate ?? null : null;
-      const dp = await add<DebtPayment>('debtPayments', { debtId: debt.id, date: input.paidDate, dueDate: covers, amountCents: input.amountCents, accountId, transactionId }, created, bill.isDemo);
+      const dp = await add<DebtPayment>('debtPayments', {
+        debtId: debt.id, date: input.paidDate, dueDate: covers, amountCents: input.amountCents, accountId, transactionId, kind: covers ? 'minimum' : 'extra',
+        effectCents: -Math.min(input.amountCents, debt.balanceCents), principalCents: null, interestCents: null, feeCents: null, installmentId: null, reconciledAt: null, createdTransaction: false,
+      }, created, bill.isDemo);
       debtPaymentId = dp.id;
       await put<Debt>('debts', debt, {
         balanceCents: Math.max(0, debt.balanceCents - input.amountCents),
         originalBalanceCents: debt.originalBalanceCents ?? debt.balanceCents,
+        status: debt.balanceCents - input.amountCents <= 0 && (debt.status ?? 'active') === 'active' ? 'paid_off' : debt.status,
         nextDueDate: covers ? addMonths(covers, 1) : debt.nextDueDate,
       }, previous);
     }
@@ -320,7 +324,7 @@ export async function reverseBillPayment(paymentId: string): Promise<UndoInfo> {
       }
       if (dp && debt) {
         const restoreDue = dp.dueDate && debt.nextDueDate === addMonths(dp.dueDate, 1) ? dp.dueDate : debt.nextDueDate;
-        await put<Debt>('debts', debt, { balanceCents: debt.balanceCents + dp.amountCents, nextDueDate: restoreDue }, previous);
+        await put<Debt>('debts', debt, { balanceCents: debt.balanceCents - (dp.effectCents ?? -dp.amountCents), nextDueDate: restoreDue, status: debt.status === 'paid_off' ? 'active' : debt.status }, previous);
       }
     }
     previous.push({ table: 'billPayments', record: { ...payment } });

@@ -178,6 +178,30 @@ export interface AppSettings {
   subscriptions: SubscriptionsPrefs;
   spending: SpendingPrefs;
   paycheck: PaycheckPrefs;
+  debt: DebtPrefs;
+}
+
+export type DebtView = 'overview' | 'debts' | 'plan' | 'simulator' | 'bnpl' | 'credit' | 'milestones' | 'history';
+
+export interface DebtPrefs {
+  view: DebtView;
+  /** Show only the one debt to focus on. */
+  focusMode: boolean;
+  /** A quiet note when a milestone is reached. */
+  celebrations: boolean;
+  collapsed: string[];
+  /** Reminders (all optional). */
+  remindPayments: boolean;
+  paymentDays: number;
+  remindPromo: boolean;
+  promoDays: number;
+  remindRoutine: boolean;
+  /** One summary line on the dashboard instead of a note per debt. */
+  summary: boolean;
+  /** Monthly repayment routine: which month, the step you are on and the steps done. */
+  routine: { month: string; step: number; done: string[]; extraCents: number | null };
+  /** Utilization above this share is pointed out (information only). */
+  utilizationNoteBps: number;
 }
 
 export type PaycheckView = 'paychecks' | 'envelopes' | 'funding' | 'forecast' | 'templates' | 'simulator' | 'income';
@@ -238,6 +262,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   paycheck: {
     view: 'paychecks', priorityOrder: ['bills', 'debts', 'essentials', 'savings', 'discretionary', 'extra_debt', 'buffer'],
     splitLookaheadDays: 45, forecastRange: '30', forecastDays: 60, remindPayday: false, focusMode: true,
+  },
+  debt: {
+    view: 'overview', focusMode: false, celebrations: true, collapsed: [], remindPayments: true, paymentDays: 3, remindPromo: true, promoDays: 30,
+    remindRoutine: false, summary: false, routine: { month: '', step: 0, done: [], extraCents: null }, utilizationNoteBps: 3000,
   },
   routines: {
     weekly: {

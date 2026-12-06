@@ -3,9 +3,9 @@ import { db } from '../db/database';
 import { ENTITIES } from '../db/entities';
 import { buildRecord, repo } from '../db/repository';
 import { incomeSchedule } from './income';
-import type { Account, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, LinkedTable, Transaction } from '../db/types';
+import type { Account, Goal, GoalContribution, IncomeSource, LinkedTable, Transaction } from '../db/types';
 import { validateRecord } from '../db/validation';
-import { addDays, addMonths, type ISODate } from '../lib/dates';
+import { addDays, type ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
 import { nextOccurrence } from '../lib/recurrence';
 import { reconcileAccount } from './accounts';
@@ -32,7 +32,7 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'paychecks', 'paycheckAllocations', 'envelopes', 'allocationAdjustments', 'allocationTemplates', 'activity'];
+const ACTION_TABLES = ['accountGroups', 'reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'paychecks', 'paycheckAllocations', 'envelopes', 'allocationAdjustments', 'allocationTemplates', 'debtRateChanges', 'debtInstallments', 'debtBalances', 'debtStrategies', 'debtSimulations', 'debtMilestones', 'activity'];
 
 export function actionTables() {
   return ACTION_TABLES.map((t) => db.table(t));
@@ -129,48 +129,8 @@ export async function updateAccountBalance(accountId: string, balanceCents: Cent
 
 // ---------------------------------------------------------------- debts
 
-export async function recordDebtPayment(input: { debtId: string; date: ISODate; amountCents: Cents; accountId?: string | null; coversDueDate?: boolean; allowDuplicate?: boolean; interestCents?: Cents | null }): Promise<UndoInfo> {
-  ensureAmount(input.amountCents);
-  const interest = input.interestCents ?? null;
-  if (interest !== null && (!Number.isInteger(interest) || interest < 0 || interest > input.amountCents)) throw new Error('Interest must be between zero and the payment amount.');
-  return db.transaction('rw', actionTables(), async () => {
-    const created: UndoInfo['created'] = [];
-    const previous: UndoInfo['previous'] = [];
-    const debt = await db.debts.get(input.debtId);
-    if (!debt) throw new Error('That debt could not be found.');
-    const dueDate = input.coversDueDate !== false ? (debt.nextDueDate ?? null) : null;
-    const history = (await db.debtPayments.where('debtId').equals(debt.id).toArray()).filter((p) => !p.archived);
-    if (dueDate) {
-      const existing = history.find((p) => p.dueDate === dueDate);
-      if (existing) throw new DuplicateError(`A payment for ${debt.name} due ${dueDate} is already recorded (${existing.date}). Record this as an extra payment instead?`, false);
-    }
-    if (!input.allowDuplicate && history.some((p) => p.date === input.date && p.amountCents === input.amountCents)) {
-      throw new DuplicateError(`A ${debt.name} payment of this amount on this date is already recorded.`, true);
-    }
-
-    let transactionId: string | null = null;
-    if (input.accountId) {
-      const toCard = debt.accountId && debt.accountId !== input.accountId ? debt.accountId : null;
-      // Paying a card or loan account you track is a transfer between your own accounts, so it is
-      // never counted as spending; otherwise it is money out, counted under debt payments.
-      const tx = await insert<Transaction>('transactions', linkedTransaction({
-        date: input.date, description: `${debt.name} payment`, amountCents: input.amountCents, kind: toCard ? 'transfer' : 'expense',
-        accountId: input.accountId, transferAccountId: toCard, linkedTable: 'debts', linkedId: debt.id, linkedDate: dueDate,
-      }), created);
-      if (interest) await db.transactions.update(tx.id, { interestCents: interest });
-      transactionId = tx.id;
-    }
-    await insert<DebtPayment>('debtPayments', { debtId: debt.id, date: input.date, dueDate, amountCents: input.amountCents, accountId: input.accountId ?? null, transactionId }, created);
-    await change<Debt>('debts', debt, {
-      // Only the principal lowers what is owed; the interest part is a cost.
-      balanceCents: Math.max(0, debt.balanceCents - (input.amountCents - (interest ?? 0))),
-      originalBalanceCents: debt.originalBalanceCents ?? debt.balanceCents,
-      nextDueDate: dueDate ? addMonths(dueDate, 1) : debt.nextDueDate,
-    }, previous);
-    await logActivity({ action: 'create', table: 'debtPayments', recordId: debt.id, label: `Paid ${debt.name}${dueDate ? ` (due ${dueDate})` : ' (extra payment)'}`, isDemo: debt.isDemo });
-    return { label: `Undid ${debt.name} payment`, created, previous };
-  });
-}
+// Debt entries live in ./debtActions.ts (payments, charges, reversals, reconciliation).
+export { recordDebtPayment } from './debtActions';
 
 // ---------------------------------------------------------------- savings
 

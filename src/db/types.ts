@@ -251,14 +251,36 @@ export interface BillChecklist extends BaseRecord {
   occurrenceIds: string[];
 }
 
+export type DebtEntryKind =
+  | 'minimum' | 'extra' | 'principal' | 'interest_payment'
+  | 'fee' | 'interest_charge' | 'charge' | 'refund' | 'adjustment';
+
+/**
+ * Anything that changes what you owe on a debt: payments, fees, interest charged, new charges,
+ * refunds and balance adjustments. Payments link to the account transaction (one, never a copy).
+ */
 export interface DebtPayment extends BaseRecord {
   debtId: string;
   date: ISODate;
   /** The due date this payment covers; null for an extra payment. */
   dueDate?: ISODate | null;
+  /** Always positive. `effectCents` says which way the balance moved. */
   amountCents: Cents;
   accountId?: string | null;
   transactionId?: string | null;
+  kind?: DebtEntryKind;
+  /** Change to what is owed (negative = lower). */
+  effectCents?: Cents;
+  /** Breakdown of a payment, when known. null = not classified yet. */
+  principalCents?: Cents | null;
+  interestCents?: Cents | null;
+  feeCents?: Cents | null;
+  installmentId?: string | null;
+  reconciledAt?: string | null;
+  /** True when recording this entry created its transaction (reversing removes it); false when it linked an existing one. */
+  createdTransaction?: boolean;
+  /** A linked bank entry that was money out, turned into a transfer to the card (restored on reversal). */
+  convertedFromExpense?: boolean;
 }
 
 export interface GoalContribution extends BaseRecord {
@@ -525,17 +547,122 @@ export interface PaycheckPlan extends BaseRecord {
   status: 'draft' | 'done';
 }
 
+export type DebtType =
+  | 'credit_card' | 'line_of_credit' | 'personal' | 'auto' | 'student_loan' | 'mortgage'
+  | 'affirm' | 'afterpay' | 'klarna' | 'installment' | 'medical' | 'other';
+export type DebtStatus = 'active' | 'paused' | 'paid_off' | 'closed';
+
 export interface Debt extends BaseRecord {
   name: string;
-  debtType: 'credit_card' | 'student_loan' | 'auto' | 'medical' | 'personal' | 'mortgage' | 'other';
+  debtType: DebtType;
+  /** The bank, lender or service (for example the card issuer, or Affirm). */
   lender?: string;
+  /** What is owed now, as a statement shows it (interest charged is included). For a debt linked to a tracked account, the account's balance is used instead. */
   balanceCents: Cents;
-  /** Balance when tracking started, used for payoff progress. */
+  /** What was owed at the start (the purchase amount for buy now, pay later), used for progress. */
   originalBalanceCents?: Cents | null;
+  /** The principal part of the balance, when known. */
+  principalCents?: Cents | null;
   aprBps?: number | null;
   minimumPaymentCents: Cents;
+  /** What you plan to pay each time, if more than the minimum (or the fixed loan payment). */
+  scheduledPaymentCents?: Cents | null;
   nextDueDate?: ISODate | null;
+  creditLimitCents?: Cents | null;
+  /** Loan term in months. */
+  termMonths?: number | null;
+  originationDate?: ISODate | null;
+  promoAprBps?: number | null;
+  promoEndDate?: ISODate | null;
+  autopay?: boolean;
+  /** The income whose paychecks cover this debt. */
+  incomeSourceId?: string | null;
+  /** The account payments usually come from. */
+  paymentAccountId?: string | null;
+  /** The tracked card or loan account this debt is (its balance comes from the ledger). */
   accountId?: string | null;
+  /** The date the balance was last confirmed. */
+  balanceAsOf?: ISODate | null;
+  status?: DebtStatus;
+  /** Merchant, for a buy now, pay later purchase. */
+  merchant?: string;
+  /** Position in a custom repayment order (lower first). */
+  priorityOrder?: number | null;
+}
+
+/** Interest rate history: every rate change, promotional rates included. */
+export interface DebtRateChange extends BaseRecord {
+  debtId: string;
+  date: ISODate;
+  aprBps: number;
+  kind: 'standard' | 'promo_start' | 'promo_end' | 'change';
+}
+
+/** One scheduled installment (buy now, pay later and fixed payment plans). */
+export interface DebtInstallment extends BaseRecord {
+  debtId: string;
+  seq: number;
+  dueDate: ISODate;
+  amountCents: Cents;
+  /** Interest included in this installment, if the plan charges any. */
+  interestCents: Cents;
+}
+
+/** A snapshot of a debt's balance, kept whenever it changes (for history and utilization). */
+export interface DebtBalance extends BaseRecord {
+  debtId: string;
+  date: ISODate;
+  balanceCents: Cents;
+  creditLimitCents?: Cents | null;
+  source: 'opening' | 'entry' | 'update' | 'reconcile' | 'migration';
+}
+
+export type RepaymentMethod = 'snowball' | 'avalanche' | 'custom' | 'minimum' | 'target';
+export type PaymentFrequency = 'monthly' | 'biweekly' | 'weekly';
+
+/** Your repayment plan: the method, the extra amount and (for custom) the order. */
+export interface DebtStrategy extends BaseRecord {
+  name: string;
+  method: RepaymentMethod;
+  /** Extra on top of the required payments, per payment period. */
+  extraCents: Cents;
+  frequency: PaymentFrequency;
+  customOrder: string[];
+  targetDate?: ISODate | null;
+  /** The plan you follow (only one). Others are saved for comparison. */
+  active: boolean;
+}
+
+export type LumpSumSource = 'bonus' | 'tax_refund' | 'retention_bonus' | 'other';
+
+/** A saved what-if: always hypothetical, never applied to your records. */
+export interface DebtSimulation extends BaseRecord {
+  name: string;
+  method: RepaymentMethod;
+  extraCents: Cents;
+  frequency: PaymentFrequency;
+  customOrder: string[];
+  targetDate?: ISODate | null;
+  lumpSums: Array<{ id: string; date: ISODate; amountCents: Cents; debtId: string | null; source: LumpSumSource; label: string }>;
+  rateOverrides: Array<{ debtId: string; aprBps: number }>;
+}
+
+export type MilestoneKind = 'repaid_amount' | 'percent' | 'debt_paid' | 'debt_free' | 'custom_amount';
+
+export interface DebtMilestone extends BaseRecord {
+  kind: MilestoneKind;
+  label: string;
+  /** For amounts repaid. */
+  amountCents?: Cents | null;
+  /** For a share of debt eliminated. */
+  percentBps?: number | null;
+  /** For one debt paid off. */
+  debtId?: string | null;
+  enabled: boolean;
+  /** Kept once reached, even if new debt is added later. */
+  achievedAt?: ISODate | null;
+  /** Shown (or dismissed) once. */
+  celebratedAt?: string | null;
 }
 
 export interface Goal extends BaseRecord {
@@ -615,6 +742,12 @@ export interface RecordTables {
   envelopes: Envelope;
   allocationAdjustments: AllocationAdjustment;
   allocationTemplates: AllocationTemplate;
+  debtRateChanges: DebtRateChange;
+  debtInstallments: DebtInstallment;
+  debtBalances: DebtBalance;
+  debtStrategies: DebtStrategy;
+  debtSimulations: DebtSimulation;
+  debtMilestones: DebtMilestone;
 }
 
 export type RecordTableName = keyof RecordTables;

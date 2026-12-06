@@ -1,9 +1,10 @@
-import type { Bill, BillOccurrence, Debt, Subscription } from '../db/types';
+import type { Bill, BillOccurrence, Subscription } from '../db/types';
 import { addDays, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
 import { occurrencesBetween } from '../lib/recurrence';
 import { BILL_HORIZON_DAYS, expectedDates, isBillActive, occurrenceStatus, OPEN_STATUSES, type OccurrenceStatus } from './billSchedule';
 import { active, type FinanceData } from './data';
+import { debtViews, isPaymentEntry } from './debtMath';
 import { chargeAmount, chargeDates, isCharging } from './subscriptions';
 
 /**
@@ -112,19 +113,41 @@ function subscriptionItems(subs: Subscription[], covered: Set<string>, from: ISO
   return items;
 }
 
-function debtItems(debts: Debt[], covered: Set<string>, from: ISODate, to: ISODate, today: ISODate): RecurringItem[] {
+/**
+ * Debt payments due: each unpaid installment for a payment plan, otherwise the required payment
+ * monthly from the next due date (less anything already paid toward it). An overdue one is listed once.
+ */
+function debtItems(data: FinanceData, covered: Set<string>, from: ISODate, to: ISODate, today: ISODate): RecurringItem[] {
   const items: RecurringItem[] = [];
-  for (const debt of active(debts).filter((d) => d.balanceCents > 0 && d.nextDueDate && !covered.has(`debts:${d.id}`))) {
-    const amount = Math.min(debt.minimumPaymentCents, debt.balanceCents);
-    // Monthly from the next due date; an overdue one is listed once.
-    const dates = occurrencesBetween(debt.nextDueDate!, 'monthly', debt.nextDueDate! < from ? debt.nextDueDate! : from, to);
+  const statusOf = (date: ISODate): RecurringItem['status'] => (date < today ? 'overdue' : date === today ? 'due-today' : 'upcoming');
+  for (const view of debtViews(data, today)) {
+    const debt = view.debt;
+    if (!view.active || covered.has(`debts:${debt.id}`)) continue;
+    const base = {
+      source: 'debt' as const, sourceId: debt.id, autopay: Boolean(debt.autopay), variable: false, essential: true,
+      categoryId: null, accountId: debt.accountId ?? null, incomeSourceId: debt.incomeSourceId ?? null, paycheckSplit: 1, occurrence: null, bill: null,
+    };
+    if (view.installments.length) {
+      const open = view.installments.filter((i) => !i.paid);
+      for (const [n, inst] of open.entries()) {
+        if (inst.dueDate > to || (inst.dueDate < from && !(n === 0 && inst.dueDate < today))) continue;
+        items.push({
+          ...base, key: `debt-${debt.id}-${inst.dueDate}`, title: `${debt.name} payment ${inst.seq} of ${view.installments.length}`,
+          date: inst.dueDate, scheduledDate: inst.dueDate, amountDueCents: inst.amountCents, paidCents: inst.paidCents, remainingCents: inst.remainingCents, status: statusOf(inst.dueDate),
+        });
+      }
+      continue;
+    }
+    if (!debt.nextDueDate) continue;
+    const amount = Math.min(debt.minimumPaymentCents, view.balanceCents);
+    if (amount <= 0) continue;
+    const dates = occurrencesBetween(debt.nextDueDate, 'monthly', debt.nextDueDate < from ? debt.nextDueDate : from, to);
     for (const date of dates) {
       if (date < from && !(date === debt.nextDueDate && date < today)) continue;
+      const paid = date === debt.nextDueDate ? Math.min(amount, sumCents(data.debtPayments.filter((p) => !p.archived && p.debtId === debt.id && p.dueDate === date && isPaymentEntry(p)).map((p) => p.amountCents))) : 0;
       items.push({
-        key: `debt-${debt.id}-${date}`, source: 'debt', sourceId: debt.id, title: `${debt.name} payment`,
-        date, scheduledDate: date, amountDueCents: amount, paidCents: 0, remainingCents: amount,
-        status: date < today ? 'overdue' : date === today ? 'due-today' : 'upcoming', autopay: false, variable: false, essential: true,
-        categoryId: null, accountId: debt.accountId ?? null, incomeSourceId: null, paycheckSplit: 1, occurrence: null, bill: null,
+        ...base, key: `debt-${debt.id}-${date}`, title: `${debt.name} payment`,
+        date, scheduledDate: date, amountDueCents: amount, paidCents: paid, remainingCents: amount - paid, status: statusOf(date),
       });
     }
   }
@@ -138,7 +161,7 @@ export function recurringItems(data: FinanceData, from: ISODate, to: ISODate, to
   return [
     ...(sources.includes('bill') ? billItems(data, from, to, today) : []),
     ...(sources.includes('subscription') ? subscriptionItems(data.subscriptions, covered, from, to, today) : []),
-    ...(sources.includes('debt') ? debtItems(data.debts, covered, from, to, today) : []),
+    ...(sources.includes('debt') ? debtItems(data, covered, from, to, today) : []),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 

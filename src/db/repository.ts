@@ -39,6 +39,11 @@ const CREATE_RULES: Partial<Record<RecordTableName, (input: Record<string, unkno
   subscriptions: (input) => ({
     status: 'active', autoRenew: true, notes: '', ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== '')),
   }),
+  debts: (input) => ({
+    status: 'active', autopay: false, ...input,
+    originalBalanceCents: input.originalBalanceCents ?? input.balanceCents ?? null,
+    balanceAsOf: input.balanceAsOf || todayISO(),
+  }),
   accounts: (input, index, existingCount) => {
     const known = input.openingBalanceCents !== null && input.openingBalanceCents !== undefined;
     return {

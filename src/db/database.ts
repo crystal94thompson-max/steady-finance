@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
-import { migrateSpendingV6, migratePaycheckV7, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
+import { migrateDebtV8, migrateSpendingV6, migratePaycheckV7, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -42,6 +42,12 @@ export class SteadyDatabase extends Dexie {
   envelopes!: Table<RecordTables['envelopes'], string>;
   allocationAdjustments!: Table<RecordTables['allocationAdjustments'], string>;
   allocationTemplates!: Table<RecordTables['allocationTemplates'], string>;
+  debtRateChanges!: Table<RecordTables['debtRateChanges'], string>;
+  debtInstallments!: Table<RecordTables['debtInstallments'], string>;
+  debtBalances!: Table<RecordTables['debtBalances'], string>;
+  debtStrategies!: Table<RecordTables['debtStrategies'], string>;
+  debtSimulations!: Table<RecordTables['debtSimulations'], string>;
+  debtMilestones!: Table<RecordTables['debtMilestones'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -120,6 +126,19 @@ export class SteadyDatabase extends Dexie {
         allocationTemplates: 'id, incomeSourceId, archived, isDemo',
       })
       .upgrade((tx) => migratePaycheckV7(tx));
+    // Phase 8: debt details, rate history, installment schedules, balance history, plans, what-ifs and milestones.
+    this.version(8)
+      .stores({
+        debts: 'id, debtType, status, accountId, nextDueDate, archived, isDemo',
+        debtPayments: 'id, debtId, date, dueDate, [debtId+dueDate], kind, transactionId, installmentId, archived, isDemo',
+        debtRateChanges: 'id, debtId, date, archived, isDemo',
+        debtInstallments: 'id, debtId, dueDate, archived, isDemo',
+        debtBalances: 'id, debtId, date, archived, isDemo',
+        debtStrategies: 'id, active, archived, isDemo',
+        debtSimulations: 'id, archived, isDemo',
+        debtMilestones: 'id, kind, debtId, archived, isDemo',
+      })
+      .upgrade((tx) => migrateDebtV8(tx));
   }
 }
 
@@ -155,6 +174,12 @@ export const RECORD_TABLES = [
   'envelopes',
   'allocationAdjustments',
   'allocationTemplates',
+  'debtRateChanges',
+  'debtInstallments',
+  'debtBalances',
+  'debtStrategies',
+  'debtSimulations',
+  'debtMilestones',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

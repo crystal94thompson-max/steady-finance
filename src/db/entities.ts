@@ -1,3 +1,4 @@
+import { DEBT_TYPE_LABELS, ENTRY_LABELS, isBnpl, isInstallment, isLoan, isRevolving } from '../finance/debtTypes';
 import { FREQUENCIES, FREQUENCY_LABELS } from '../lib/recurrence';
 import type { RecordTableName } from './types';
 import { ACCOUNT_COLORS, ACCOUNT_ICONS, ACCOUNT_TYPE_ORDER, ACCOUNT_TYPES, fieldApplies, PURPOSE_LABELS, type AccountDetailField } from '../finance/accountTypes';
@@ -107,6 +108,12 @@ export const ENVELOPE_PURPOSE_OPTIONS = opts({
   extra_debt: 'Extra debt repayment', sinking: 'Sinking fund', other: 'Other',
 });
 export const ENVELOPE_TARGET_OPTIONS = opts({ paycheck: 'Each paycheck', month: 'Each month', total: 'A total to build up' });
+
+export const DEBT_TYPE_OPTIONS = opts(DEBT_TYPE_LABELS);
+export const DEBT_STATUS_OPTIONS = opts({ active: 'Paying it down', paused: 'Paused', paid_off: 'Paid off', closed: 'Closed' });
+export const DEBT_ENTRY_OPTIONS = opts(ENTRY_LABELS);
+export const REPAYMENT_METHOD_OPTIONS = opts({ snowball: 'Smallest balance first (snowball)', avalanche: 'Highest interest first (avalanche)', custom: 'My own order', minimum: 'Minimum payments only', target: 'Debt-free by a date' });
+export const PAYMENT_FREQUENCY_OPTIONS = opts({ monthly: 'Monthly', biweekly: 'Every two weeks', weekly: 'Weekly' });
 
 const notesField: FieldDef = { key: 'notes', label: 'Notes', type: 'textarea', searchable: true };
 
@@ -352,17 +359,24 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
   },
   debtPayments: {
     table: 'debtPayments',
-    singular: 'debt payment',
-    plural: 'debt payments',
+    singular: 'debt entry',
+    plural: 'debt payments and charges',
     titleField: 'date',
     defaultSort: { field: 'date', direction: 'desc' },
     fields: [
       { key: 'debtId', label: 'Debt', type: 'reference', ref: 'debts', required: true, column: true, filterable: true },
-      { key: 'date', label: 'Paid on', type: 'date', required: true, column: true, defaultValue: '@today' },
-      { key: 'amountCents', label: 'Amount paid', type: 'money', required: true, column: true, min: 0 },
+      { key: 'kind', label: 'What it was', type: 'select', options: DEBT_ENTRY_OPTIONS, defaultValue: 'extra', column: true, filterable: true },
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0 },
       { key: 'dueDate', label: 'Payment due date covered', shortLabel: 'For due date', type: 'date', column: true, help: 'Leave blank for an extra payment.' },
       { key: 'accountId', label: 'Paid from account', type: 'reference', ref: 'accounts' },
+      { key: 'principalCents', label: 'Principal part', type: 'money', min: 0 },
+      { key: 'interestCents', label: 'Interest part', type: 'money', min: 0 },
+      { key: 'feeCents', label: 'Fee part', type: 'money', min: 0 },
+      { key: 'effectCents', label: 'Change to what is owed', type: 'money', hidden: true },
       { key: 'transactionId', label: 'Transaction', type: 'reference', ref: 'transactions', hidden: true },
+      { key: 'installmentId', label: 'Installment', type: 'reference', ref: 'debtInstallments', hidden: true },
+      { key: 'reconciledAt', label: 'Checked', type: 'text', hidden: true },
       notesField,
     ],
   },
@@ -502,14 +516,101 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     defaultSort: { field: 'balanceCents', direction: 'asc' },
     fields: [
       { key: 'name', label: 'Debt name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Store card' },
-      { key: 'debtType', label: 'Type', type: 'select', required: true, options: opts({ credit_card: 'Credit card', student_loan: 'Student loan', auto: 'Car loan', medical: 'Medical', personal: 'Personal loan', mortgage: 'Mortgage', other: 'Other' }), defaultValue: 'credit_card', column: true, filterable: true },
-      { key: 'balanceCents', label: 'Amount owed', type: 'money', required: true, column: true, min: 0 },
-      { key: 'minimumPaymentCents', label: 'Minimum payment', shortLabel: 'Minimum', type: 'money', required: true, column: true, min: 0 },
+      { key: 'debtType', label: 'Type', type: 'select', required: true, options: DEBT_TYPE_OPTIONS, defaultValue: 'credit_card', column: true, filterable: true },
+      { key: 'lender', label: 'Bank, lender or service', type: 'text', searchable: true, primary: true },
+      { key: 'merchant', label: 'Bought from', type: 'text', searchable: true, primary: true, when: (v) => isBnpl(v.debtType) },
+      { key: 'balanceCents', label: 'Amount owed now', type: 'money', required: true, column: true, min: 0, help: 'As your statement or app shows it, interest included.' },
+      { key: 'originalBalanceCents', label: 'Starting balance', type: 'money', min: 0, primary: true, help: 'What you owed at the start (the purchase amount for a payment plan). Used for progress.' },
+      { key: 'principalCents', label: 'Principal balance', type: 'money', min: 0, when: (v) => isLoan(v.debtType), help: 'Optional. The part of the balance that is principal, if your statement shows it.' },
       { key: 'aprBps', label: 'Interest rate (APR %)', shortLabel: 'APR', type: 'percent', column: true, primary: true, min: 0, max: 100 },
+      { key: 'minimumPaymentCents', label: 'Minimum payment', shortLabel: 'Minimum', type: 'money', required: true, column: true, min: 0, help: 'For a payment plan, one installment.' },
+      { key: 'scheduledPaymentCents', label: 'Amount you plan to pay', type: 'money', min: 0, when: (v) => !isBnpl(v.debtType), help: 'Optional. If you usually pay more than the minimum.' },
       { key: 'nextDueDate', label: 'Next payment due', shortLabel: 'Next due', type: 'date', column: true, primary: true },
-      { key: 'originalBalanceCents', label: 'Starting balance', type: 'money', min: 0, help: 'What you owed when you started tracking. Used to show payoff progress.' },
-      { key: 'lender', label: 'Lender', type: 'text', searchable: true },
-      { key: 'accountId', label: 'Linked account', type: 'reference', ref: 'accounts' },
+      { key: 'creditLimitCents', label: 'Credit limit', type: 'money', min: 0, primary: true, when: (v) => isRevolving(v.debtType) },
+      { key: 'termMonths', label: 'Loan term (months)', type: 'integer', min: 1, max: 600, when: (v) => isLoan(v.debtType) },
+      { key: 'originationDate', label: 'Start date', type: 'date', when: (v) => isInstallment(v.debtType), help: 'When the loan or purchase started.' },
+      { key: 'promoAprBps', label: 'Promotional rate (APR %)', type: 'percent', min: 0, max: 100, when: (v) => !isBnpl(v.debtType) },
+      { key: 'promoEndDate', label: 'Promotional rate ends', type: 'date', when: (v) => !isBnpl(v.debtType) },
+      { key: 'autopay', label: 'Paid automatically', type: 'boolean', defaultValue: false },
+      { key: 'incomeSourceId', label: 'Paid from paycheck', type: 'reference', ref: 'incomeSources' },
+      { key: 'paymentAccountId', label: 'Payments come from', type: 'reference', ref: 'accounts' },
+      { key: 'accountId', label: 'Tracked as account', type: 'reference', ref: 'accounts', help: 'If this card or loan is also an account in Steady, its balance comes from that account, so it is never counted twice.' },
+      { key: 'balanceAsOf', label: 'Balance last updated', type: 'date', blankIsToday: true },
+      { key: 'status', label: 'Status', type: 'select', options: DEBT_STATUS_OPTIONS, defaultValue: 'active', filterable: true },
+      { key: 'priorityOrder', label: 'Order', type: 'integer', hidden: true },
+      notesField,
+    ],
+  },
+  debtRateChanges: {
+    table: 'debtRateChanges', singular: 'rate change', plural: 'rate changes', titleField: 'date', defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'debtId', label: 'Debt', type: 'reference', ref: 'debts', required: true, column: true, filterable: true },
+      { key: 'date', label: 'From', type: 'date', required: true, column: true },
+      { key: 'aprBps', label: 'Rate (APR %)', type: 'percent', required: true, column: true, min: 0, max: 100 },
+      { key: 'kind', label: 'Kind', type: 'select', options: opts({ standard: 'Standard rate', promo_start: 'Promotional rate starts', promo_end: 'Promotional rate ends', change: 'Rate changed' }), defaultValue: 'change', column: true },
+      notesField,
+    ],
+  },
+  debtInstallments: {
+    table: 'debtInstallments', singular: 'installment', plural: 'installments', titleField: 'dueDate', defaultSort: { field: 'dueDate', direction: 'asc' },
+    fields: [
+      { key: 'debtId', label: 'Debt', type: 'reference', ref: 'debts', required: true, column: true, filterable: true },
+      { key: 'seq', label: 'Number', type: 'integer', required: true, column: true, min: 1 },
+      { key: 'dueDate', label: 'Due', type: 'date', required: true, column: true },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0 },
+      { key: 'interestCents', label: 'Interest in it', type: 'money', min: 0, defaultValue: 0 },
+      notesField,
+    ],
+  },
+  debtBalances: {
+    table: 'debtBalances', singular: 'balance record', plural: 'balance history', titleField: 'date', defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'debtId', label: 'Debt', type: 'reference', ref: 'debts', required: true, column: true, filterable: true },
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true },
+      { key: 'balanceCents', label: 'Balance', type: 'money', required: true, column: true },
+      { key: 'creditLimitCents', label: 'Credit limit', type: 'money' },
+      { key: 'source', label: 'From', type: 'select', options: opts({ opening: 'Start', entry: 'An entry', update: 'Balance update', reconcile: 'Statement check', migration: 'Earlier version' }), defaultValue: 'update', column: true },
+      notesField,
+    ],
+  },
+  debtStrategies: {
+    table: 'debtStrategies', singular: 'repayment plan', plural: 'repayment plans', titleField: 'name', defaultSort: { field: 'name', direction: 'asc' },
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, column: true },
+      { key: 'method', label: 'Method', type: 'select', required: true, options: REPAYMENT_METHOD_OPTIONS, defaultValue: 'avalanche', column: true },
+      { key: 'extraCents', label: 'Extra each payment', type: 'money', required: true, min: 0, defaultValue: 0, column: true },
+      { key: 'frequency', label: 'How often', type: 'select', options: PAYMENT_FREQUENCY_OPTIONS, defaultValue: 'monthly' },
+      { key: 'customOrder', label: 'Order', type: 'text', hidden: true },
+      { key: 'targetDate', label: 'Debt-free by', type: 'date' },
+      { key: 'active', label: 'This is my plan', type: 'boolean', defaultValue: false, column: true },
+      notesField,
+    ],
+  },
+  debtSimulations: {
+    table: 'debtSimulations', singular: 'what-if', plural: 'what-ifs', titleField: 'name', defaultSort: { field: 'name', direction: 'asc' },
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, column: true },
+      { key: 'method', label: 'Method', type: 'select', required: true, options: REPAYMENT_METHOD_OPTIONS, defaultValue: 'avalanche', column: true },
+      { key: 'extraCents', label: 'Extra each payment', type: 'money', required: true, min: 0, defaultValue: 0, column: true },
+      { key: 'frequency', label: 'How often', type: 'select', options: PAYMENT_FREQUENCY_OPTIONS, defaultValue: 'monthly' },
+      { key: 'customOrder', label: 'Order', type: 'text', hidden: true },
+      { key: 'targetDate', label: 'Debt-free by', type: 'date' },
+      { key: 'lumpSums', label: 'One-time payments', type: 'text', hidden: true },
+      { key: 'rateOverrides', label: 'Rates', type: 'text', hidden: true },
+      notesField,
+    ],
+  },
+  debtMilestones: {
+    table: 'debtMilestones', singular: 'milestone', plural: 'milestones', titleField: 'label', defaultSort: { field: 'label', direction: 'asc' },
+    fields: [
+      { key: 'label', label: 'Milestone', type: 'text', required: true, column: true },
+      { key: 'kind', label: 'Kind', type: 'select', required: true, options: opts({ repaid_amount: 'An amount repaid', percent: 'A share of debt eliminated', debt_paid: 'A debt paid off', debt_free: 'Debt-free', custom_amount: 'My own amount' }), defaultValue: 'repaid_amount', column: true },
+      { key: 'amountCents', label: 'Amount repaid', type: 'money', min: 0, when: (v) => v.kind === 'repaid_amount' || v.kind === 'custom_amount' },
+      { key: 'percentBps', label: 'Share eliminated (%)', type: 'percent', min: 0, max: 100, when: (v) => v.kind === 'percent' },
+      { key: 'debtId', label: 'Debt', type: 'reference', ref: 'debts', when: (v) => v.kind === 'debt_paid' },
+      { key: 'enabled', label: 'On', type: 'boolean', defaultValue: true },
+      { key: 'achievedAt', label: 'Reached on', type: 'date', hidden: true, column: true },
+      { key: 'celebratedAt', label: 'Seen', type: 'text', hidden: true },
       notesField,
     ],
   },

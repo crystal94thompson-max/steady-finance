@@ -241,7 +241,7 @@ describe('entering transactions', () => {
     await recordDebtPayment({ debtId: debt.id, date: TODAY, amountCents: 5_000, accountId: acct.id, interestCents: 800 });
     const paid = (await db.transactions.toArray())[0];
     expect(paid.interestCents).toBe(800);
-    expect((await db.debts.get(debt.id))!.balanceCents).toBe(45_800);
+    expect((await db.debts.get(debt.id))!.balanceCents).toBe(45_000);
     expect((await deleteCheck(paid.id)).blockedBy).toMatch(/debt payment/);
     await expect(deleteTransaction(paid.id)).rejects.toThrow(/debt payment/);
   });
