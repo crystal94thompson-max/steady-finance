@@ -1,0 +1,58 @@
+/* Debt management: overview, debt cards, plans, what-ifs, payment plans, credit, milestones, history */
+
+.debt-groups { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.debt-free { margin: var(--space-2) 0 0; }
+.debt-free strong { font-size: var(--text-lg); }
+
+.debt-mini-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.debt-mini-list > li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); align-items: center; }
+.debt-mini-list > li > .progress { grid-column: 1 / -1; }
+
+/* Debt cards */
+.debt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.debt-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.debt-card-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.debt-toggle {
+  flex: 1; min-width: 12rem; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: var(--space-1) 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer;
+}
+.debt-toggle::before { content: ''; }
+.debt-toggle:focus-visible { outline: 2px solid var(--focus, var(--text)); outline-offset: 2px; border-radius: var(--radius-sm); }
+.debt-name { font-weight: 650; font-size: var(--text-lg); }
+.debt-toggle[aria-expanded='false'] .debt-name::after { content: ' ▸'; color: var(--text-muted); font-size: var(--text-sm); }
+.debt-toggle[aria-expanded='true'] .debt-name::after { content: ' ▾'; color: var(--text-muted); font-size: var(--text-sm); }
+.debt-balance { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.debt-facts { display: grid; gap: var(--space-2) var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); margin: 0; }
+.debt-facts dt { font-size: var(--text-sm); color: var(--text-muted); }
+.debt-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Entries */
+.entry-list { list-style: none; margin: 0; padding: 0; }
+.entry-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1) var(--space-3); align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.entry-list > li:last-child { border-bottom: 0; }
+.entry-main { display: flex; flex-direction: column; min-width: 0; }
+.entry-list > li > .num { font-weight: 650; font-variant-numeric: tabular-nums; }
+.entry-list > li.is-reversed .entry-main > span:first-child, .entry-list > li.is-reversed > .num { color: var(--text-muted); text-decoration: line-through; }
+@media (max-width: 520px) {
+  .entry-list > li { grid-template-columns: 1fr auto; }
+  .entry-list > li > .row { grid-column: 1 / -1; }
+}
+
+/* Plans and what-ifs */
+.order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.order-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.report-table tr.is-selected th, .report-table tr.is-selected td { font-weight: 650; background: var(--surface-2); }
+.assumptions { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--space-1); }
+.debt-whatif .sim-grid > .card:first-child { border-style: dashed; }
+.lump-row { padding-bottom: var(--space-2); border-bottom: 1px dashed var(--border); }
+
+/* Milestones */
+.milestone-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.milestone-list > li { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.milestone-list > li > .btn { align-self: flex-start; }
+.milestone-list > li.is-reached { background: var(--surface-2); }
+
+@media print {
+  .debt-card .row, .entry-list .row { display: none; }
+}

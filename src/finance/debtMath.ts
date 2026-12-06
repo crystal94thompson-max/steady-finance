@@ -500,11 +500,16 @@ export const SUGGESTED_MILESTONES: Array<Pick<DebtMilestone, 'kind' | 'label' | 
  */
 export function milestoneTotals(data: FinanceData, views: DebtView[]) {
   const repaid = sumCents(data.debtPayments.filter((p) => !p.archived && isPaymentEntry(p)).map((p) => p.amountCents));
-  const outstanding = sumCents(views.filter((v) => v.debt.status !== 'closed').map((v) => v.balanceCents));
-  return { repaidCents: repaid, outstandingCents: outstanding, share: repaid + outstanding > 0 ? repaid / (repaid + outstanding) : 0, hadDebt: data.debts.length > 0 };
+  const live = views.filter((v) => v.debt.status !== 'closed');
+  const outstanding = sumCents(live.map((v) => v.balanceCents));
+  const start = sumCents(live.map((v) => v.startCents));
+  // The share paid off: from starting balances, or from payments recorded (whichever shows more).
+  const byPayments = repaid + outstanding > 0 ? repaid / (repaid + outstanding) : 0;
+  const byStart = start > 0 ? Math.max(0, (start - outstanding) / start) : 0;
+  return { repaidCents: repaid, outstandingCents: outstanding, share: Math.min(1, Math.max(byPayments, byStart)), hadDebt: data.debts.length > 0 };
 }
 
-export interface MilestoneState { milestone: DebtMilestone; reached: boolean; progress: number; detail: string }
+export interface MilestoneState { milestone: DebtMilestone; reached: boolean; progress: number; detail: string; repaidCents: Cents; share: number }
 
 export function milestoneStates(data: FinanceData, views: DebtView[]): MilestoneState[] {
   const t = milestoneTotals(data, views);
@@ -526,6 +531,6 @@ export function milestoneStates(data: FinanceData, views: DebtView[]): Milestone
       detail = 'of all debt paid off';
     }
     const reachedNow = progress >= 1 && (m.kind !== 'debt_free' || (t.hadDebt && t.outstandingCents === 0));
-    return { milestone: m, reached: Boolean(m.achievedAt) || reachedNow, progress: Math.min(1, progress), detail };
-  });
+    return { milestone: m, reached: Boolean(m.achievedAt) || reachedNow, progress: Math.min(1, progress), detail, repaidCents: t.repaidCents, share: t.share };
+  }).sort((a, b) => Number(a.reached) - Number(b.reached) || b.progress - a.progress);
 }

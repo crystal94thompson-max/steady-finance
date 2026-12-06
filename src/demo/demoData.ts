@@ -40,6 +40,8 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     paycheck: createId(),
     groceriesEnvelope: createId(),
     bufferEnvelope: createId(),
+    bnpl: createId(),
+    medical: createId(),
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
@@ -160,8 +162,28 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       },
     ],
     debts: [
-      { ...demo, id: ids.cardDebt, name: 'Sample Credit Card', debtType: 'credit_card', lender: 'Example Card Co.', originalBalanceCents: 120_000, balanceCents: 61_520, aprBps: 2_299, minimumPaymentCents: 3_500, nextDueDate: d(12), accountId: ids.card },
-      { ...demo, id: ids.studentLoan, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount },
+      { ...demo, id: ids.cardDebt, name: 'Sample Credit Card', debtType: 'credit_card', lender: 'Example Card Co.', originalBalanceCents: 120_000, balanceCents: 61_520, aprBps: 2_299, minimumPaymentCents: 3_500, nextDueDate: d(12), accountId: ids.card, status: 'active', autopay: false, paymentAccountId: ids.checking, incomeSourceId: ids.job, balanceAsOf: d(-3) },
+      { ...demo, id: ids.studentLoan, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount, status: 'active', autopay: false, termMonths: 120, originationDate: addMonths(todayDate, -40), paymentAccountId: ids.checking, balanceAsOf: d(-10) },
+      { ...demo, id: ids.bnpl, name: 'Sample Desk (pay later)', debtType: 'afterpay', lender: 'Afterpay', merchant: 'Example Furniture', originalBalanceCents: 32_000, balanceCents: 24_000, aprBps: null, minimumPaymentCents: 8_000, nextDueDate: d(5), status: 'active', autopay: true, originationDate: d(-9), paymentAccountId: ids.card, balanceAsOf: d(-9) },
+      { ...demo, id: ids.medical, name: 'Sample Clinic Bill', debtType: 'medical', lender: 'Example Clinic', originalBalanceCents: 60_000, balanceCents: 45_000, aprBps: 0, minimumPaymentCents: 5_000, nextDueDate: d(16), status: 'active', autopay: false, paymentAccountId: ids.checking, balanceAsOf: d(-20) },
+    ],
+    debtInstallments: [0, 1, 2, 3].map((i) => ({ ...demo, id: `${ids.bnpl}-i${i + 1}`, debtId: ids.bnpl, seq: i + 1, dueDate: d(-9 + i * 14), amountCents: 8_000, interestCents: 0 })),
+    debtRateChanges: [
+      { ...demo, debtId: ids.cardDebt, date: addMonths(todayDate, -14), aprBps: 2_299, kind: 'standard' },
+      { ...demo, debtId: ids.studentLoan, date: addMonths(todayDate, -40), aprBps: 499, kind: 'standard' },
+    ],
+    debtBalances: [
+      ...[-5, -4, -3, -2, -1].map((m, i) => ({ ...demo, debtId: ids.medical, date: addMonths(todayDate, m), balanceCents: 60_000 - i * 3_000, creditLimitCents: null, source: 'update' as const })),
+      { ...demo, debtId: ids.bnpl, date: d(-9), balanceCents: 32_000, creditLimitCents: null, source: 'opening' },
+    ],
+    debtStrategies: [
+      { ...demo, name: 'Sample plan', method: 'avalanche', extraCents: 10_000, frequency: 'monthly', customOrder: [], targetDate: null, active: true },
+    ],
+    debtMilestones: [
+      { ...demo, kind: 'repaid_amount', label: 'First $500 repaid', amountCents: 50_000, percentBps: null, debtId: null, enabled: true, achievedAt: d(-30), celebratedAt: new Date().toISOString() },
+      { ...demo, kind: 'repaid_amount', label: 'First $1,000 repaid', amountCents: 100_000, percentBps: null, debtId: null, enabled: true, achievedAt: null, celebratedAt: null },
+      { ...demo, kind: 'percent', label: '50% of debt paid off', amountCents: null, percentBps: 5_000, debtId: null, enabled: true, achievedAt: null, celebratedAt: null },
+      { ...demo, kind: 'debt_free', label: 'Debt-free', amountCents: null, percentBps: null, debtId: null, enabled: true, achievedAt: null, celebratedAt: null },
     ],
     purchaseIdeas: [
       { ...demo, item: 'Sample headphones', priceCents: 12_900, reason: 'Old pair is wearing out', priority: 'medium', waitHours: 168, waitStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), intendedDate: null, link: '', goalId: null, categoryId: ids.fun, answers: { planned: 'yes', canWait: 'yes' }, status: 'waiting' },
@@ -174,7 +196,9 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       { ...demo, name: 'Sample Holiday Gifts', goalType: 'sinking_fund', targetCents: 40_000, savedCents: 25_000, monthlyContributionCents: 7_500, targetDate: d(60), priority: 'medium', accountId: ids.savings },
     ],
     debtPayments: [
-      { ...demo, debtId: ids.cardDebt, date: addMonths(d(12), -1), dueDate: addMonths(d(12), -1), amountCents: 5_000, accountId: null, transactionId: null },
+      { ...demo, debtId: ids.cardDebt, date: addMonths(d(12), -1), dueDate: addMonths(d(12), -1), amountCents: 5_000, accountId: null, transactionId: null, kind: 'minimum', effectCents: -5_000, principalCents: 3_860, interestCents: 1_140, feeCents: 0, installmentId: null, reconciledAt: null, createdTransaction: false },
+      { ...demo, debtId: ids.bnpl, date: d(-9), dueDate: d(-9), amountCents: 8_000, accountId: ids.card, transactionId: null, kind: 'minimum', effectCents: -8_000, principalCents: 8_000, interestCents: 0, feeCents: 0, installmentId: `${ids.bnpl}-i1`, reconciledAt: null, createdTransaction: false, notes: 'Paid at checkout' },
+      ...[-4, -3, -2, -1].map((m) => ({ ...demo, debtId: ids.medical, date: addMonths(d(16), m), dueDate: addMonths(d(16), m), amountCents: 3_750, accountId: ids.checking, transactionId: null, kind: 'minimum' as const, effectCents: -3_750, principalCents: null, interestCents: null, feeCents: null, installmentId: null, reconciledAt: null, createdTransaction: false })),
     ],
     goalContributions: [
       { ...demo, goalId: ids.emergency, date: d(-4), amountCents: 10_000, accountId: null, transactionId: null },

@@ -54,9 +54,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'debt', path: '/debt', label: 'Debt Management', icon: 'scale', tables: ['debts', 'debtPayments'],
-    description: 'What you owe, minimum payments, and a plan to pay it down.',
-    planned: ['Snowball and avalanche plans side by side', 'Estimated payoff dates', 'Interest saved by paying extra', 'Progress milestones'],
+    id: 'debt', path: '/debt', label: 'Debt Management', icon: 'scale', tables: ['debts', 'debtPayments', 'debtInstallments', 'debtRateChanges', 'debtBalances', 'debtStrategies', 'debtSimulations', 'debtMilestones'],
+    description: 'What you owe, what is required each month, and a plan to pay it down.',
+    planned: [],
   },
   {
     id: 'savings', path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals', 'goalContributions'],

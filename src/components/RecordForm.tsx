@@ -26,13 +26,15 @@ interface RecordFormProps {
   initial?: Record<string, unknown>;
   onSaved: (record: AnyRecord) => void;
   onCancel: () => void;
+  /** Save through a module action instead of the generic repository (it receives the checked values). */
+  onSubmit?: (values: Record<string, unknown>, record: AnyRecord | null | undefined) => Promise<AnyRecord>;
 }
 
 /**
  * Generic add/edit form generated from an entity definition.
  * Required and key fields come first; everything optional sits in a collapsed "More details" area.
  */
-export function RecordForm({ entity, record, initial, onSaved, onCancel }: RecordFormProps) {
+export function RecordForm({ entity, record, initial, onSaved, onCancel, onSubmit }: RecordFormProps) {
   const [values, setValues] = useState<Record<string, unknown>>(() => {
     const base = record ? { ...initialValues(entity), ...(record as unknown as Record<string, unknown>) } : { ...initialValues(entity), ...initial };
     return Object.fromEntries(entity.fields.map((f) => [f.key, toFormValue(f, base[f.key])]));
@@ -115,7 +117,7 @@ export function RecordForm({ entity, record, initial, onSaved, onCancel }: Recor
     try {
       const { notes, ...data } = result.values;
       const payload = { ...data, notes: (notes as string) ?? '' };
-      const saved = record ? await repo(entity.table).update(record.id, payload as never) : await repo(entity.table).create(payload as never);
+      const saved = onSubmit ? await onSubmit(payload, record) : record ? await repo(entity.table).update(record.id, payload as never) : await repo(entity.table).create(payload as never);
       notify(record ? `Saved changes to ${String((saved as unknown as Record<string, unknown>)[entity.titleField])}.` : `Added ${String((saved as unknown as Record<string, unknown>)[entity.titleField])}.`);
       onSaved(saved as AnyRecord);
     } catch (error) {
@@ -154,10 +156,13 @@ export function RecordForm({ entity, record, initial, onSaved, onCancel }: Recor
   );
 }
 
-export function RecordFormModal({ entity, record, open, onClose, initial, title }: { entity: EntityDef; record?: AnyRecord | null; open: boolean; onClose: () => void; initial?: Record<string, unknown>; title?: string }) {
+export function RecordFormModal({ entity, record, open, onClose, initial, title, onSubmit, description }: {
+  entity: EntityDef; record?: AnyRecord | null; open: boolean; onClose: () => void; initial?: Record<string, unknown>; title?: string; description?: string;
+  onSubmit?: RecordFormProps['onSubmit'];
+}) {
   return (
-    <Modal open={open} onClose={onClose} title={title ?? (record ? `Edit ${entity.singular}` : `Add ${entity.singular}`)} description="Fields marked Required are needed. Everything else can be filled in later.">
-      {open && <RecordForm key={record?.id ?? 'new'} entity={entity} record={record} initial={initial} onSaved={onClose} onCancel={onClose} />}
+    <Modal open={open} onClose={onClose} title={title ?? (record ? `Edit ${entity.singular}` : `Add ${entity.singular}`)} description={description ?? 'Fields marked Required are needed. Everything else can be filled in later.'}>
+      {open && <RecordForm key={record?.id ?? 'new'} entity={entity} record={record} initial={initial} onSaved={onClose} onCancel={onClose} onSubmit={onSubmit} />}
     </Modal>
   );
 }
