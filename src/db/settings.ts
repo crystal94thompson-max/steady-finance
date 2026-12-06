@@ -179,6 +179,34 @@ export interface AppSettings {
   spending: SpendingPrefs;
   paycheck: PaycheckPrefs;
   debt: DebtPrefs;
+  savings: SavingsPrefs;
+}
+
+export type SavingsView = 'overview' | 'goals' | 'sinking' | 'emergency' | 'challenges' | 'rules' | 'simulator' | 'history';
+/** Statistics that can be hidden from goal cards. */
+export type SavingsStat = 'remaining' | 'perPaycheck' | 'perMonth' | 'estimate' | 'pace' | 'average' | 'totals' | 'chart';
+
+export interface SavingsPrefs {
+  view: SavingsView;
+  /** Show only the one goal to focus on. */
+  focusMode: boolean;
+  /** Statistics you chose to hide. */
+  hiddenStats: SavingsStat[];
+  /** A quiet note when a milestone is reached. */
+  celebrations: boolean;
+  /** Goal categories that are folded away. */
+  collapsed: string[];
+  /** Paycheck Planner: give savings to the first goal until it is reached, or share them across goals. */
+  fundingMode: 'one' | 'split';
+  /** Reminders (all optional, off unless chosen). */
+  remindSinking: boolean;
+  sinkingDays: number;
+  remindContributions: boolean;
+  remindRoutine: boolean;
+  /** One summary line on the dashboard instead of one per goal. */
+  summary: boolean;
+  /** Savings check-in: which month, the step you are on and the steps done. */
+  routine: { month: string; step: number; done: string[] };
 }
 
 export type DebtView = 'overview' | 'debts' | 'plan' | 'simulator' | 'bnpl' | 'credit' | 'milestones' | 'history';
@@ -266,6 +294,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   debt: {
     view: 'overview', focusMode: false, celebrations: true, collapsed: [], remindPayments: true, paymentDays: 3, remindPromo: true, promoDays: 30,
     remindRoutine: false, summary: false, routine: { month: '', step: 0, done: [], extraCents: null }, utilizationNoteBps: 3000,
+  },
+  savings: {
+    view: 'overview', focusMode: false, hiddenStats: [], celebrations: true, collapsed: [], fundingMode: 'split',
+    remindSinking: true, sinkingDays: 30, remindContributions: false, remindRoutine: false, summary: true, routine: { month: '', step: 0, done: [] },
   },
   routines: {
     weekly: {

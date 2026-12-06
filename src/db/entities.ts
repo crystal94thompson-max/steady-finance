@@ -115,6 +115,25 @@ export const DEBT_ENTRY_OPTIONS = opts(ENTRY_LABELS);
 export const REPAYMENT_METHOD_OPTIONS = opts({ snowball: 'Smallest balance first (snowball)', avalanche: 'Highest interest first (avalanche)', custom: 'My own order', minimum: 'Minimum payments only', target: 'Debt-free by a date' });
 export const PAYMENT_FREQUENCY_OPTIONS = opts({ monthly: 'Monthly', biweekly: 'Every two weeks', weekly: 'Weekly' });
 
+export const GOAL_TYPE_LABELS: Record<string, string> = {
+  emergency: 'Emergency fund', vacation: 'Vacation', vehicle: 'Vehicle maintenance', education: 'Education', home: 'Home purchase', medical: 'Medical expenses',
+  holiday: 'Holiday spending', gifts: 'Gifts', annual_bills: 'Annual bills', retirement: 'Retirement', purchase: 'Large purchase', custom: 'Custom',
+};
+const GOAL_TYPE_OPTIONS = [...opts(GOAL_TYPE_LABELS), { value: 'sinking_fund', label: 'Planned expense (earlier version)' }, { value: 'other', label: 'Other (earlier version)' }];
+export const CONTRIBUTION_FREQUENCY_LABELS: Record<string, string> = {
+  per_paycheck: 'Each paycheck', weekly: 'Weekly', biweekly: 'Every two weeks', semimonthly: 'Twice a month', monthly: 'Monthly', quarterly: 'Every three months', yearly: 'Yearly',
+};
+const CONTRIBUTION_FREQUENCY_OPTIONS = opts(CONTRIBUTION_FREQUENCY_LABELS);
+export const GOAL_ENTRY_LABELS: Record<string, string> = {
+  regular: 'Regular contribution', additional: 'Extra contribution', automatic: 'Automatic transfer', bonus: 'Bonus or windfall', challenge: 'Savings challenge',
+  withdrawal: 'Withdrawal', expense: 'Spent on what it was for', reallocation_in: 'Moved in from another goal', reallocation_out: 'Moved to another goal',
+};
+const GOAL_ENTRY_OPTIONS = opts(GOAL_ENTRY_LABELS);
+export const CHALLENGE_KIND_LABELS: Record<string, string> = {
+  envelopes: 'Envelope challenge', weeks52: '52-week challenge', monthly: 'Monthly challenge', no_spend: 'No-spend savings', round_up: 'Round-ups', custom: 'Custom challenge',
+};
+const CHALLENGE_KIND_OPTIONS = opts(CHALLENGE_KIND_LABELS);
+
 const notesField: FieldDef = { key: 'notes', label: 'Notes', type: 'textarea', searchable: true };
 
 export const ENTITIES: Record<RecordTableName, EntityDef> = {
@@ -382,16 +401,25 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
   },
   goalContributions: {
     table: 'goalContributions',
-    singular: 'savings contribution',
-    plural: 'savings contributions',
+    singular: 'savings entry',
+    plural: 'savings entries',
     titleField: 'date',
     defaultSort: { field: 'date', direction: 'desc' },
     fields: [
       { key: 'goalId', label: 'Goal', type: 'reference', ref: 'goals', required: true, column: true, filterable: true },
       { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'kind', label: 'What happened', type: 'select', options: GOAL_ENTRY_OPTIONS, defaultValue: 'regular', column: true, filterable: true },
       { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0 },
-      { key: 'accountId', label: 'Moved from account', type: 'reference', ref: 'accounts' },
+      { key: 'effectCents', label: 'Change to the goal', type: 'money', hidden: true },
+      { key: 'method', label: 'How', type: 'select', options: opts({ transfer: 'Moved between accounts', linked: 'Already in your accounts', assigned: 'Assigned (no money moved)' }), defaultValue: 'assigned' },
+      { key: 'accountId', label: 'Other account', type: 'reference', ref: 'accounts' },
       { key: 'transactionId', label: 'Transaction', type: 'reference', ref: 'transactions', hidden: true },
+      { key: 'createdTransaction', label: 'Created its transaction', type: 'boolean', hidden: true },
+      { key: 'reallocationId', label: 'Move between goals', type: 'text', hidden: true },
+      { key: 'cycle', label: 'Round', type: 'integer', hidden: true },
+      { key: 'challengeId', label: 'Challenge', type: 'reference', ref: 'savingsChallenges', hidden: true },
+      { key: 'challengeEntryId', label: 'Challenge entry', type: 'reference', ref: 'challengeEntries', hidden: true },
+      { key: 'allocationId', label: 'Paycheck allocation', type: 'reference', ref: 'paycheckAllocations', hidden: true },
       notesField,
     ],
   },
@@ -624,11 +652,86 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'name', label: 'Goal name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Emergency fund' },
       { key: 'targetCents', label: 'Target amount', shortLabel: 'Target', type: 'money', required: true, column: true, min: 0 },
       { key: 'savedCents', label: 'Saved so far', shortLabel: 'Saved', type: 'money', required: true, column: true, min: 0, defaultValue: 0 },
-      { key: 'goalType', label: 'Type', type: 'select', required: true, options: opts({ emergency: 'Emergency fund', sinking_fund: 'Planned expense', purchase: 'Purchase', other: 'Other' }), defaultValue: 'other', column: true, filterable: true },
+      { key: 'startingCents', label: 'Starting balance', type: 'money', min: 0, hidden: true },
+      { key: 'goalType', label: 'Type', type: 'select', required: true, options: GOAL_TYPE_OPTIONS, defaultValue: 'custom', column: true, filterable: true },
+      { key: 'status', label: 'Status', type: 'select', options: opts({ active: 'Active', paused: 'Paused', completed: 'Reached' }), defaultValue: 'active', filterable: true },
       { key: 'priority', label: 'Priority', type: 'select', required: true, options: opts({ high: 'High', medium: 'Medium', low: 'Low' }), defaultValue: 'medium', filterable: true },
       { key: 'targetDate', label: 'Target date', type: 'date', column: true, primary: true },
-      { key: 'monthlyContributionCents', label: 'Plan to save each month', shortLabel: 'Monthly plan', type: 'money', min: 0, primary: true, help: 'This amount is set aside before safe-to-spend is worked out.' },
+      { key: 'contributionCents', label: 'Plan to add', type: 'money', min: 0, primary: true },
+      { key: 'contributionFrequency', label: 'How often', type: 'select', options: CONTRIBUTION_FREQUENCY_OPTIONS, defaultValue: 'monthly' },
+      { key: 'monthlyContributionCents', label: 'Plan to save each month', shortLabel: 'Monthly plan', type: 'money', min: 0, help: 'This amount is set aside before safe-to-spend is worked out.' },
+      { key: 'incomeSourceId', label: 'Funded from paycheck', type: 'reference', ref: 'incomeSources' },
       { key: 'accountId', label: 'Saved in account', type: 'reference', ref: 'accounts' },
+      { key: 'sinkingFund', label: 'Saving for a planned expense', type: 'boolean', defaultValue: false },
+      { key: 'repeatsYearly', label: 'The expense comes back every year', type: 'boolean', defaultValue: false, when: (v) => Boolean(v.sinkingFund) },
+      { key: 'billId', label: 'Bill it pays', type: 'reference', ref: 'bills', when: (v) => Boolean(v.sinkingFund) },
+      { key: 'sortOrder', label: 'Order', type: 'integer', hidden: true },
+      { key: 'color', label: 'Colour', type: 'text', hidden: true },
+      { key: 'icon', label: 'Icon', type: 'text', hidden: true },
+      { key: 'completedAt', label: 'Reached on', type: 'date', hidden: true },
+      { key: 'spentCents', label: 'Spent on it this round', type: 'money', hidden: true },
+      { key: 'cycle', label: 'Round', type: 'integer', hidden: true },
+      { key: 'cycles', label: 'Earlier rounds', type: 'text', hidden: true },
+      { key: 'emergencyBasis', label: 'Target based on', type: 'text', hidden: true },
+      { key: 'emergencyMonths', label: 'Months of essential costs', type: 'integer', hidden: true },
+      { key: 'essentials', label: 'Essential costs counted', type: 'text', hidden: true },
+      notesField,
+    ],
+  },
+  goalMilestones: {
+    table: 'goalMilestones', singular: 'savings milestone', plural: 'savings milestones', titleField: 'label', defaultSort: { field: 'label', direction: 'asc' },
+    fields: [
+      { key: 'label', label: 'Milestone', type: 'text', required: true, column: true },
+      { key: 'goalId', label: 'Goal', type: 'reference', ref: 'goals', column: true, help: 'Leave empty for all savings together.' },
+      { key: 'kind', label: 'Kind', type: 'select', required: true, options: opts({ percent: 'A share of the target', amount: 'An amount saved', completed: 'Goal reached' }), defaultValue: 'percent', column: true },
+      { key: 'percentBps', label: 'Share of the target (%)', type: 'percent', min: 0, max: 100, when: (v) => v.kind === 'percent' },
+      { key: 'amountCents', label: 'Amount saved', type: 'money', min: 0, when: (v) => v.kind === 'amount' },
+      { key: 'enabled', label: 'On', type: 'boolean', defaultValue: true },
+      { key: 'achievedAt', label: 'Reached on', type: 'date', hidden: true, column: true },
+      { key: 'celebratedAt', label: 'Seen', type: 'text', hidden: true },
+      notesField,
+    ],
+  },
+  savingsChallenges: {
+    table: 'savingsChallenges', singular: 'savings challenge', plural: 'savings challenges', titleField: 'name', defaultSort: { field: 'startDate', direction: 'desc' },
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, column: true },
+      { key: 'kind', label: 'Kind', type: 'select', required: true, options: CHALLENGE_KIND_OPTIONS, defaultValue: 'envelopes', column: true },
+      { key: 'goalId', label: 'Savings goal', type: 'reference', ref: 'goals' },
+      { key: 'status', label: 'Status', type: 'select', options: opts({ active: 'Active', paused: 'Paused', completed: 'Finished' }), defaultValue: 'active', column: true },
+      { key: 'startDate', label: 'Start date', type: 'date', required: true, defaultValue: '@today', column: true },
+      { key: 'frequency', label: 'How often', type: 'select', options: opts({ any: 'Whenever you like', daily: 'Daily', weekly: 'Weekly', biweekly: 'Every two weeks', monthly: 'Monthly' }), defaultValue: 'any' },
+      { key: 'slotCount', label: 'Number of envelopes, weeks or days', type: 'integer', defaultValue: 0 },
+      { key: 'startCents', label: 'Starting amount', type: 'money', min: 0, defaultValue: 0 },
+      { key: 'incrementCents', label: 'Increase each time', type: 'money', min: 0, defaultValue: 0 },
+      { key: 'roundToCents', label: 'Round up to', type: 'money', min: 0 },
+      { key: 'pausedAt', label: 'Paused on', type: 'date', hidden: true },
+      { key: 'completedAt', label: 'Finished on', type: 'date', hidden: true },
+      notesField,
+    ],
+  },
+  challengeEntries: {
+    table: 'challengeEntries', singular: 'challenge entry', plural: 'challenge entries', titleField: 'date', defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'challengeId', label: 'Challenge', type: 'reference', ref: 'savingsChallenges', required: true, column: true },
+      { key: 'slot', label: 'Envelope, week or day', type: 'integer', column: true },
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, min: 0, column: true },
+      { key: 'contributionId', label: 'Contribution', type: 'reference', ref: 'goalContributions', hidden: true },
+      { key: 'transactionIds', label: 'Purchases', type: 'text', hidden: true },
+      notesField,
+    ],
+  },
+  savingsRules: {
+    table: 'savingsRules', singular: 'savings rule', plural: 'savings rules', titleField: 'goalId', defaultSort: { field: 'sortOrder', direction: 'asc' },
+    fields: [
+      { key: 'goalId', label: 'Goal', type: 'reference', ref: 'goals', required: true, column: true },
+      { key: 'kind', label: 'Kind', type: 'select', required: true, options: opts({ percent: 'A percentage of each paycheck', fixed: 'A fixed amount from each paycheck' }), defaultValue: 'fixed', column: true },
+      { key: 'percentBps', label: 'Percentage', type: 'percent', min: 0, max: 100, when: (v) => v.kind === 'percent' },
+      { key: 'amountCents', label: 'Amount', type: 'money', min: 0, when: (v) => v.kind === 'fixed' },
+      { key: 'incomeSourceId', label: 'Only from this income', type: 'reference', ref: 'incomeSources' },
+      { key: 'enabled', label: 'On', type: 'boolean', defaultValue: true, column: true },
+      { key: 'sortOrder', label: 'Order', type: 'integer', defaultValue: 0, hidden: true },
       notesField,
     ],
   },

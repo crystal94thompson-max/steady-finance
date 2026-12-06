@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
-import { migrateDebtV8, migrateSpendingV6, migratePaycheckV7, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
+import { migrateDebtV8, migrateSavingsV9, migrateSpendingV6, migratePaycheckV7, migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -48,6 +48,10 @@ export class SteadyDatabase extends Dexie {
   debtStrategies!: Table<RecordTables['debtStrategies'], string>;
   debtSimulations!: Table<RecordTables['debtSimulations'], string>;
   debtMilestones!: Table<RecordTables['debtMilestones'], string>;
+  goalMilestones!: Table<RecordTables['goalMilestones'], string>;
+  savingsChallenges!: Table<RecordTables['savingsChallenges'], string>;
+  challengeEntries!: Table<RecordTables['challengeEntries'], string>;
+  savingsRules!: Table<RecordTables['savingsRules'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -139,6 +143,17 @@ export class SteadyDatabase extends Dexie {
         debtMilestones: 'id, kind, debtId, archived, isDemo',
       })
       .upgrade((tx) => migrateDebtV8(tx));
+    // Phase 9: goal details and statuses, typed contributions and withdrawals, milestones, challenges and savings rules.
+    this.version(9)
+      .stores({
+        goals: 'id, goalType, status, targetDate, accountId, incomeSourceId, archived, isDemo',
+        goalContributions: 'id, goalId, date, kind, transactionId, reallocationId, challengeEntryId, archived, isDemo',
+        goalMilestones: 'id, goalId, kind, archived, isDemo',
+        savingsChallenges: 'id, kind, status, goalId, archived, isDemo',
+        challengeEntries: 'id, challengeId, slot, date, archived, isDemo',
+        savingsRules: 'id, goalId, incomeSourceId, archived, isDemo',
+      })
+      .upgrade((tx) => migrateSavingsV9(tx));
   }
 }
 
@@ -180,6 +195,10 @@ export const RECORD_TABLES = [
   'debtStrategies',
   'debtSimulations',
   'debtMilestones',
+  'goalMilestones',
+  'savingsChallenges',
+  'challengeEntries',
+  'savingsRules',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

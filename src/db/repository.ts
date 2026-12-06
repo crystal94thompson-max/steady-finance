@@ -44,6 +44,11 @@ const CREATE_RULES: Partial<Record<RecordTableName, (input: Record<string, unkno
     originalBalanceCents: input.originalBalanceCents ?? input.balanceCents ?? null,
     balanceAsOf: input.balanceAsOf || todayISO(),
   }),
+  goals: (input, index, existingCount) => ({
+    status: 'active', spentCents: 0, cycle: 1, cycles: [], ...input,
+    startingCents: typeof input.startingCents === 'number' ? input.startingCents : (input.savedCents ?? 0),
+    sortOrder: typeof input.sortOrder === 'number' ? input.sortOrder : existingCount + index,
+  }),
   accounts: (input, index, existingCount) => {
     const known = input.openingBalanceCents !== null && input.openingBalanceCents !== undefined;
     return {

@@ -440,7 +440,7 @@ describe('version 7 → 8 upgrade', () => {
     const upgraded = new SteadyDatabase();
     await upgraded.open();
     expect(upgraded.verno).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(8);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(8);
     expect(await upgraded.debts.get('d1')).toMatchObject({ status: 'active', autopay: false, balanceCents: 45_800 });
     expect(await upgraded.debtPayments.get('p1')).toMatchObject({ kind: 'minimum', effectCents: -4_200, interestCents: 800, principalCents: 4_200, createdTransaction: true });
     expect(await upgraded.debtPayments.get('p2')).toMatchObject({ kind: 'extra', effectCents: -1_000, interestCents: null, principalCents: null, createdTransaction: false });

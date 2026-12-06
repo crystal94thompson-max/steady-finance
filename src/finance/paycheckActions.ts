@@ -1,6 +1,7 @@
 import { logActivity } from '../db/activity';
+import { applyGoalEntry } from './savingsActions';
 import { db } from '../db/database';
-import type { AllocationAdjustment, AllocationGroup, AllocationTargetType, AllocationTemplate, Envelope, EnvelopePurpose, Goal, GoalContribution, IncomeSource, Paycheck, PaycheckAllocation, TemplateLine, Transaction } from '../db/types';
+import type { AllocationAdjustment, AllocationGroup, AllocationTargetType, AllocationTemplate, Envelope, EnvelopePurpose, IncomeSource, Paycheck, PaycheckAllocation, TemplateLine, Transaction } from '../db/types';
 import { createId } from '../lib/ids';
 import { addDays, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
@@ -215,16 +216,11 @@ export async function settleAllocation(id: string, options: { date: ISODate; fro
     if (!a || a.archived) throw new Error('That allocation could not be found.');
     if (a.settledAt) throw new DuplicateError(`${a.label} is already marked as done.`);
     if (a.targetType === 'goal' && a.targetId && options.recordContribution !== false) {
-      const goal = await db.goals.get(a.targetId);
-      if (!goal) throw new Error('That goal could not be found.');
-      let transactionId: string | null = null;
-      if (options.fromAccountId && options.fromAccountId !== goal.accountId) {
-        transactionId = (await insert<Transaction>('transactions', linkedTransaction({
-          date: options.date, description: `Saved for ${goal.name}`, amountCents: a.amountCents, kind: 'transfer', accountId: options.fromAccountId, transferAccountId: goal.accountId ?? null, linkedTable: 'goals', linkedId: goal.id,
-        }), created)).id;
-      }
-      await insert<GoalContribution>('goalContributions', { goalId: goal.id, date: options.date, amountCents: a.amountCents, accountId: options.fromAccountId ?? null, transactionId }, created);
-      await change<Goal>('goals', goal, { savedCents: goal.savedCents + a.amountCents }, previous);
+      // The contribution you made from this paycheck (a transfer you confirm; nothing is moved for you).
+      await applyGoalEntry({
+        goalId: a.targetId, kind: 'regular', date: options.date, amountCents: a.amountCents, method: options.fromAccountId ? 'transfer' : 'assigned', accountId: options.fromAccountId ?? null,
+        allocationId: a.id, allowDuplicate: true,
+      }, created, previous);
     }
     await change<PaycheckAllocation>('paycheckAllocations', a, { settledAt: new Date().toISOString() }, previous);
     await logActivity({ action: 'update', table: 'paycheckAllocations', recordId: a.id, label: `Done: ${a.label}` });

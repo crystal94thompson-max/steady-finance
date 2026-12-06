@@ -59,9 +59,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'savings', path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals', 'goalContributions'],
-    description: 'Money set aside for the future and for planned expenses.',
-    planned: ['Record contributions to each goal', 'How much to save per paycheck to reach a goal on time', 'Planned-expense (sinking fund) calendar', 'Quiet milestone celebrations'],
+    id: 'savings', path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals', 'goalContributions', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules'],
+    description: 'What you are saving for, planned expenses, your emergency fund and savings challenges.',
+    planned: [],
   },
   {
     id: 'calendar', path: '/calendar', label: 'Financial Calendar', icon: 'calendar', mobileTab: true, tables: ['reminders'],

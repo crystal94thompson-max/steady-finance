@@ -83,7 +83,8 @@ export interface SavingsRow {
 export function savingsProgress(data: FinanceData): SavingsRow[] {
   return active(data.goals).map((g) => ({
     id: g.id, name: g.name, saved: g.savedCents, target: g.targetCents,
-    progress: g.targetCents > 0 ? Math.min(1, g.savedCents / g.targetCents) : 0,
+    // Money spent on what the goal was for still counts as progress.
+    progress: g.targetCents > 0 ? Math.min(1, (g.savedCents + (g.spentCents ?? 0)) / g.targetCents) : 0,
     monthly: g.monthlyContributionCents ?? null, targetDate: g.targetDate ?? null,
   })).sort((a, b) => a.name.localeCompare(b.name));
 }

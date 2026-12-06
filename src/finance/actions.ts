@@ -3,7 +3,7 @@ import { db } from '../db/database';
 import { ENTITIES } from '../db/entities';
 import { buildRecord, repo } from '../db/repository';
 import { incomeSchedule } from './income';
-import type { Account, Goal, GoalContribution, IncomeSource, LinkedTable, Transaction } from '../db/types';
+import type { Account, IncomeSource, LinkedTable, Transaction } from '../db/types';
 import { validateRecord } from '../db/validation';
 import { addDays, type ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
@@ -32,7 +32,7 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['accountGroups', 'reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'paychecks', 'paycheckAllocations', 'envelopes', 'allocationAdjustments', 'allocationTemplates', 'debtRateChanges', 'debtInstallments', 'debtBalances', 'debtStrategies', 'debtSimulations', 'debtMilestones', 'activity'];
+const ACTION_TABLES = ['accountGroups', 'reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'categories', 'budgetAdjustments', 'purchaseIdeas', 'spendingChallenges', 'categoryRules', 'paychecks', 'paycheckAllocations', 'envelopes', 'allocationAdjustments', 'allocationTemplates', 'debtRateChanges', 'debtInstallments', 'debtBalances', 'debtStrategies', 'debtSimulations', 'debtMilestones', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules', 'activity'];
 
 export function actionTables() {
   return ACTION_TABLES.map((t) => db.table(t));
@@ -134,31 +134,8 @@ export { recordDebtPayment } from './debtActions';
 
 // ---------------------------------------------------------------- savings
 
-export async function addSavingsContribution(input: { goalId: string; date: ISODate; amountCents: Cents; fromAccountId?: string | null; allowDuplicate?: boolean }): Promise<UndoInfo> {
-  ensureAmount(input.amountCents);
-  return db.transaction('rw', actionTables(), async () => {
-    const created: UndoInfo['created'] = [];
-    const previous: UndoInfo['previous'] = [];
-    const goal = await db.goals.get(input.goalId);
-    if (!goal) throw new Error('That goal could not be found.');
-    const history = (await db.goalContributions.where('goalId').equals(goal.id).toArray()).filter((c) => !c.archived);
-    if (!input.allowDuplicate && history.some((c) => c.date === input.date && c.amountCents === input.amountCents)) {
-      throw new DuplicateError(`A contribution of this amount to ${goal.name} on this date is already recorded.`, true);
-    }
-    let transactionId: string | null = null;
-    if (input.fromAccountId && input.fromAccountId !== goal.accountId) {
-      const tx = await insert<Transaction>('transactions', linkedTransaction({
-        date: input.date, description: `Saved for ${goal.name}`, amountCents: input.amountCents, kind: 'transfer',
-        accountId: input.fromAccountId, transferAccountId: goal.accountId ?? null, linkedTable: 'goals', linkedId: goal.id,
-      }), created);
-      transactionId = tx.id;
-    }
-    await insert<GoalContribution>('goalContributions', { goalId: goal.id, date: input.date, amountCents: input.amountCents, accountId: input.fromAccountId ?? null, transactionId }, created);
-    await change<Goal>('goals', goal, { savedCents: goal.savedCents + input.amountCents }, previous);
-    await logActivity({ action: 'create', table: 'goalContributions', recordId: goal.id, label: `Added to ${goal.name}`, isDemo: goal.isDemo });
-    return { label: `Removed contribution to ${goal.name}`, created, previous };
-  });
-}
+// Goal entries live in ./savingsActions.ts (contributions, withdrawals, moves between goals, reversals).
+export { addSavingsContribution } from './savingsActions';
 
 // ---------------------------------------------------------------- subscriptions
 

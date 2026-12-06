@@ -1,4 +1,5 @@
 import { addDays, daysBetween, daysInMonth, fromISODate, type ISODate } from '../lib/dates';
+import { isContributionEntry, isLiveGoal, monthlyPlanCents } from './savingsMath';
 import { sumCents, type Cents } from '../lib/money';
 import { nextScheduledPayday } from './income';
 import { billFunding } from './billFunding';
@@ -123,15 +124,17 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate, options: {
   // 5. Savings still to set aside this month.
   const monthKey = monthKeyOf(today);
   const savingsItems: SafeLine['items'] = [];
-  for (const goal of active(data.goals)) {
-    if (!goal.monthlyContributionCents || goal.savedCents >= goal.targetCents) continue;
-    const contributed = sumCents(data.goalContributions.filter((c) => !c.archived && c.goalId === goal.id && inMonth(c.date, monthKey)).map((c) => c.amountCents));
-    const remaining = Math.max(0, goal.monthlyContributionCents - contributed);
+  // Paused and reached goals ask for nothing.
+  for (const goal of data.goals.filter(isLiveGoal)) {
+    const plan = monthlyPlanCents(goal, data.incomeSources);
+    if (!plan || goal.savedCents + (goal.spentCents ?? 0) >= goal.targetCents) continue;
+    const contributed = sumCents(data.goalContributions.filter((c) => !c.archived && c.goalId === goal.id && inMonth(c.date, monthKey) && isContributionEntry(c)).map((c) => c.amountCents));
+    const remaining = Math.max(0, plan - contributed);
     if (remaining > 0) savingsItems.push({ label: goal.name, amount: -remaining });
   }
   // Money set aside from paychecks for a goal and not moved yet. The larger of that and the
   // monthly plan is kept back, never both.
-  for (const goal of active(data.goals)) {
+  for (const goal of data.goals.filter((g) => !g.archived)) {
     const held = sumCents([...states.values()].filter((st) => st.allocation.targetType === 'goal' && st.allocation.targetId === goal.id).map((st) => st.reservedCents));
     if (held <= 0) continue;
     const item = savingsItems.find((i) => i.label === goal.name);

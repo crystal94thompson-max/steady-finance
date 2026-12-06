@@ -9,9 +9,10 @@ import { useSettings } from '../../state/SettingsContext';
 export { useUndoToast } from '../spending/TransactionDialogs';
 
 /** Paycheck preferences and a setter that sends only what changed. */
-export function usePaycheckPrefs(): [PaycheckPrefs, (changes: Partial<PaycheckPrefs>) => void] {
+export function usePaycheckPrefs(): [PaycheckPrefs & { savingsMode: 'one' | 'split' }, (changes: Partial<PaycheckPrefs>) => void] {
   const { settings, update } = useSettings();
-  return [settings.paycheck, (changes) => void update({ paycheck: changes })];
+  // How savings are shared out comes from the Savings settings.
+  return [{ ...settings.paycheck, savingsMode: settings.savings.fundingMode }, (changes) => void update({ paycheck: changes })];
 }
 
 const STATUS_TONE: Record<PaycheckStatus, 'neutral' | 'info' | 'warning' | 'success'> = {

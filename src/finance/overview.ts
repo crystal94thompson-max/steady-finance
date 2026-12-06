@@ -1,4 +1,5 @@
 import { occurrencesBetween } from '../lib/recurrence';
+import { isContributionEntry, isLiveGoal, monthlyPlanCents } from './savingsMath';
 import { sumCents, type Cents } from '../lib/money';
 import { coveredKeys, recurringItems } from './recurring';
 import { incomeSchedule, paycheckTransaction } from './income';
@@ -85,18 +86,19 @@ export function computeOverview(data: FinanceData, month: MonthKey): MonthlyOver
 
   // Savings: planned monthly amounts, or what was actually put in if that is more.
   const goals = active(data.goals);
-  const contributions = data.goalContributions.filter((c) => !c.archived && inMonth(c.date, month));
+  // Contributions only: withdrawals and moves between goals are not new savings.
+  const contributions = data.goalContributions.filter((c) => !c.archived && inMonth(c.date, month) && isContributionEntry(c) && c.kind !== 'reallocation_in');
   let allocated = 0;
   for (const goal of goals) {
     const contributed = sumCents(contributions.filter((c) => c.goalId === goal.id).map((c) => c.amountCents));
-    const planned = goal.savedCents < goal.targetCents ? (goal.monthlyContributionCents ?? 0) : 0;
+    const planned = isLiveGoal(goal) && goal.savedCents + (goal.spentCents ?? 0) < goal.targetCents ? monthlyPlanCents(goal, data.incomeSources) : 0;
     allocated += Math.max(planned, contributed);
   }
   const savings = {
     accountsTotal: sumCents(savingsAccounts.filter((a) => a.balanceKnown).map((a) => a.balanceCents)),
     hasSavingsAccounts: savingsAccounts.length > 0,
     goalsSaved: sumCents(goals.map((g) => g.savedCents)),
-    plannedThisMonth: sumCents(goals.filter((g) => g.savedCents < g.targetCents).map((g) => g.monthlyContributionCents ?? 0)),
+    plannedThisMonth: sumCents(goals.filter((g) => isLiveGoal(g) && g.savedCents + (g.spentCents ?? 0) < g.targetCents).map((g) => monthlyPlanCents(g, data.incomeSources))),
     contributedThisMonth: sumCents(contributions.map((c) => c.amountCents)),
     allocated,
   };

@@ -283,12 +283,41 @@ export interface DebtPayment extends BaseRecord {
   convertedFromExpense?: boolean;
 }
 
+/**
+ * What happened to a goal's money. Contributions add to it; withdrawals, money spent on what the goal
+ * was for ('expense') and moves to another goal take from it. Older entries have no kind: they are
+ * regular contributions.
+ */
+export type GoalEntryKind = 'regular' | 'additional' | 'automatic' | 'bonus' | 'challenge' | 'withdrawal' | 'expense' | 'reallocation_in' | 'reallocation_out';
+/**
+ * How the money got there. 'transfer': this entry created a transfer between accounts. 'linked': an
+ * entry already in your accounts. 'assigned': money already in the goal's account was given to the
+ * goal (a savings allocation; no money moved).
+ */
+export type GoalEntryMethod = 'transfer' | 'linked' | 'assigned';
+
 export interface GoalContribution extends BaseRecord {
   goalId: string;
   date: ISODate;
+  /** Always positive; the kind says which way it went. */
   amountCents: Cents;
+  /** The other account for a transfer (where the money came from or went to). */
   accountId?: string | null;
   transactionId?: string | null;
+  kind?: GoalEntryKind;
+  /** Change to the goal's saved amount (negative = taken out). */
+  effectCents?: Cents;
+  method?: GoalEntryMethod;
+  /** True when recording this entry created its transaction (reversing removes it). */
+  createdTransaction?: boolean;
+  /** The two halves of a move between goals share this id. */
+  reallocationId?: string | null;
+  /** Sinking funds that repeat: which round this belongs to (1 = the first). */
+  cycle?: number;
+  challengeId?: string | null;
+  challengeEntryId?: string | null;
+  /** The paycheck allocation this contribution settled, if any. */
+  allocationId?: string | null;
 }
 
 /**
@@ -665,16 +694,135 @@ export interface DebtMilestone extends BaseRecord {
   celebratedAt?: string | null;
 }
 
+export type GoalType =
+  | 'emergency' | 'vacation' | 'vehicle' | 'education' | 'home' | 'medical' | 'holiday' | 'gifts' | 'annual_bills' | 'retirement' | 'purchase' | 'custom';
+export type GoalStatus = 'active' | 'paused' | 'completed';
+export type ContributionFrequency = 'per_paycheck' | 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'quarterly' | 'yearly';
+
+/** Which essential costs an emergency fund is measured against. null lists mean "everything marked essential". */
+export interface EssentialSelection {
+  /** Bills to count (null = every bill marked essential). */
+  billIds: string[] | null;
+  /** Count required debt payments. */
+  includeDebts: boolean;
+  /** Spending categories to count (null = every category marked essential). Others only when chosen. */
+  categoryIds: string[] | null;
+}
+
+/** One finished round of a repeating sinking fund, kept as history. */
+export interface GoalCycle {
+  cycle: number;
+  dueDate: ISODate;
+  targetCents: Cents;
+  /** Saved by the time the expense was paid (including what was spent). */
+  fundedCents: Cents;
+  spentCents: Cents;
+  closedOn: ISODate;
+}
+
 export interface Goal extends BaseRecord {
   name: string;
-  goalType: 'emergency' | 'sinking_fund' | 'purchase' | 'other';
+  /** 'sinking_fund' and 'other' come from earlier versions (version 9 moves them to 'custom'). */
+  goalType: GoalType | 'sinking_fund' | 'other';
   targetCents: Cents;
+  /** Money in the goal now. */
   savedCents: Cents;
-  /** Planned amount to set aside each month (reserved in safe-to-spend). */
+  /** What was already saved when the goal was set up (not counted as a contribution). */
+  startingCents?: Cents;
+  status?: GoalStatus;
+  completedAt?: ISODate | null;
+  /** Planned amount to set aside each month (reserved in safe-to-spend). Kept in step with the contribution plan. */
   monthlyContributionCents?: Cents | null;
+  /** The contribution plan: this much, this often. */
+  contributionCents?: Cents | null;
+  contributionFrequency?: ContributionFrequency | null;
+  /** The paycheck it is funded from. */
+  incomeSourceId?: string | null;
   targetDate?: ISODate | null;
   priority: 'high' | 'medium' | 'low';
+  /** Your own order (lower first). */
+  sortOrder?: number;
+  /** The real account the money is kept in. Several goals can share one account. */
   accountId?: string | null;
+  color?: string | null;
+  icon?: string | null;
+  /** A sinking fund: saving for a known expense on a known date (the target date). */
+  sinkingFund?: boolean;
+  /** The expense comes back every year: after it is paid the fund starts its next round. */
+  repeatsYearly?: boolean;
+  /** The bill this fund pays, if any. */
+  billId?: string | null;
+  /** Spent on what the goal was for in this round; counts as progress, not as a setback. */
+  spentCents?: Cents;
+  /** Which round a repeating fund is on (1 = first). */
+  cycle?: number;
+  cycles?: GoalCycle[];
+  /** Emergency funds: a fixed amount, or a number of months of essential costs. */
+  emergencyBasis?: 'fixed' | 'months' | null;
+  emergencyMonths?: number | null;
+  essentials?: EssentialSelection | null;
+}
+
+/** A milestone for one goal (goalId) or for all savings together (goalId null). Kept once reached. */
+export interface GoalMilestone extends BaseRecord {
+  goalId: string | null;
+  kind: 'percent' | 'amount' | 'completed';
+  label: string;
+  percentBps?: number | null;
+  amountCents?: Cents | null;
+  enabled: boolean;
+  achievedAt?: ISODate | null;
+  celebratedAt?: string | null;
+}
+
+export type ChallengeKind = 'envelopes' | 'weeks52' | 'monthly' | 'no_spend' | 'round_up' | 'custom';
+export type ChallengeFrequency = 'any' | 'daily' | 'weekly' | 'biweekly' | 'monthly';
+
+/**
+ * A savings challenge. Its slots (envelopes, weeks, months, days) each have an amount:
+ * the starting amount plus the increment for each slot after the first. Picking a slot never
+ * records money; a contribution is recorded only when you say so.
+ */
+export interface SavingsChallenge extends BaseRecord {
+  name: string;
+  kind: ChallengeKind;
+  /** Where its money goes (optional). */
+  goalId?: string | null;
+  status: 'active' | 'paused' | 'completed';
+  startDate: ISODate;
+  frequency: ChallengeFrequency;
+  /** Number of envelopes, weeks, months or days. 0 = open-ended (round-ups). */
+  slotCount: number;
+  startCents: Cents;
+  incrementCents: Cents;
+  /** Round-ups: round each purchase up to this (100 = the next dollar). */
+  roundToCents?: Cents | null;
+  pausedAt?: ISODate | null;
+  completedAt?: ISODate | null;
+}
+
+/** A slot done in a challenge (or a round-up batch, slot null). */
+export interface ChallengeEntry extends BaseRecord {
+  challengeId: string;
+  slot: number | null;
+  date: ISODate;
+  amountCents: Cents;
+  /** The goal contribution recorded with it (none when it was only marked done). */
+  contributionId?: string | null;
+  /** Round-ups: the purchases it covered. */
+  transactionIds?: string[];
+}
+
+/** How savings come out of each paycheck in the Paycheck Planner: a percentage or a fixed amount. */
+export interface SavingsRule extends BaseRecord {
+  goalId: string;
+  kind: 'percent' | 'fixed';
+  percentBps?: number | null;
+  amountCents?: Cents | null;
+  /** Only paychecks from this income (null = every paycheck). */
+  incomeSourceId?: string | null;
+  enabled: boolean;
+  sortOrder: number;
 }
 
 export interface Reminder extends BaseRecord {
@@ -748,6 +896,10 @@ export interface RecordTables {
   debtStrategies: DebtStrategy;
   debtSimulations: DebtSimulation;
   debtMilestones: DebtMilestone;
+  goalMilestones: GoalMilestone;
+  savingsChallenges: SavingsChallenge;
+  challengeEntries: ChallengeEntry;
+  savingsRules: SavingsRule;
 }
 
 export type RecordTableName = keyof RecordTables;

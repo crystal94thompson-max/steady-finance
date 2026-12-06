@@ -8,6 +8,7 @@ import { isLiability } from './ledger';
 import { monthRange } from './period';
 import { billItems, isOpen, recurringItems, type RecurringItem } from './recurring';
 import { categoryTree, hasBudget, monthlyBudgetEquivalent, spendingRows } from './spending';
+import { goalViews, isContributionEntry, oneAtATime, ruleAmounts } from './savingsMath';
 
 /**
  * Paycheck allocation: money from a paycheck reserved for a purpose. An allocation is never a
@@ -329,8 +330,8 @@ export interface Suggestion {
   nextPayday: ISODate | null;
 }
 
-type Prefs = Pick<PaycheckPrefs, 'priorityOrder' | 'splitLookaheadDays'>;
-const DEFAULT_PREFS: Prefs = { priorityOrder: ['bills', 'debts', 'essentials', 'savings', 'discretionary', 'extra_debt', 'buffer'], splitLookaheadDays: 45 };
+type Prefs = Pick<PaycheckPrefs, 'priorityOrder' | 'splitLookaheadDays'> & { savingsMode?: 'one' | 'split' };
+const DEFAULT_PREFS: Prefs = { priorityOrder: ['bills', 'debts', 'essentials', 'savings', 'discretionary', 'extra_debt', 'buffer'], splitLookaheadDays: 45, savingsMode: 'split' };
 
 interface Ctx {
   data: FinanceData;
@@ -341,6 +342,7 @@ interface Ctx {
   paydays: ISODate[];
   nextPayday: ISODate | null;
   lookahead: ISODate;
+  savingsMode: 'one' | 'split';
 }
 
 const thisPaycheckAllocated = (ctx: Ctx, match: (a: PaycheckAllocation) => boolean) => sumCents(ctx.paycheck.allocations.filter(match).map((a) => a.amountCents));
@@ -462,27 +464,67 @@ function envelopeCandidates(ctx: Ctx): SuggestionLine[] {
   return lines;
 }
 
+/**
+ * Savings for this paycheck, goal by goal (in your order). In turn: your savings rule (a percentage or
+ * a fixed amount), a plan made per paycheck, what a dated goal or planned expense needs from each
+ * paycheck before its date, or a share of the monthly plan. With "one goal at a time", the total goes
+ * to the first goal until it is reached, then to the next. Reached, paused and archived goals are
+ * skipped, and a goal tied to a paycheck is only funded from that paycheck.
+ */
 function goalCandidates(ctx: Ctx): SuggestionLine[] {
-  const { data, date, states } = ctx;
+  const { data, date, states, today } = ctx;
   const month = monthRange(date.slice(0, 7));
   const payLeft = paydaysLeftInMonth(ctx);
+  const sourceId = ctx.paycheck.source?.id ?? null;
+  const views = goalViews(data, today);
+  const rules = ruleAmounts(data, ctx.paycheck.amountCents, sourceId);
   const lines: SuggestionLine[] = [];
-  for (const goal of active(data.goals)) {
-    const monthly = goal.monthlyContributionCents ?? 0;
-    if (monthly <= 0 || goal.savedCents >= goal.targetCents) continue;
-    const contributed = sumCents(data.goalContributions.filter((c) => !c.archived && c.goalId === goal.id && c.date >= month.start && c.date <= month.end).map((c) => c.amountCents));
-    // Unsettled plans from other paychecks this month (settled ones are already contributions).
-    const planned = sumCents([...states.values()].filter((s) => s.allocation.targetType === 'goal' && s.allocation.targetId === goal.id && !s.allocation.settledAt && s.paycheckDate >= month.start && s.paycheckDate <= month.end && s.allocation.paycheckId !== ctx.paycheck.record?.id).map((s) => s.allocation.amountCents));
+  const open: Array<{ id: string; remainingCents: Cents }> = [];
+  for (const v of views) {
+    const goal = v.goal;
+    if (v.status !== 'active' || v.remainingCents <= 0) continue;
+    if (goal.incomeSourceId && goal.incomeSourceId !== sourceId) continue;
+    // Plans on other paychecks not settled yet (settled ones are already contributions).
+    const otherPlans = [...states.values()].filter((s) => s.allocation.targetType === 'goal' && s.allocation.targetId === goal.id && !s.allocation.settledAt && s.allocation.paycheckId !== ctx.paycheck.record?.id);
     const already = thisPaycheckAllocated(ctx, (a) => a.targetType === 'goal' && a.targetId === goal.id);
-    const left = Math.max(0, Math.min(monthly, goal.targetCents - goal.savedCents) - contributed - planned - already);
-    const need = ceilDiv(left, payLeft);
+    const room = Math.max(0, v.remainingCents - sumCents(otherPlans.map((s) => s.allocation.amountCents)) - already);
+    open.push({ id: goal.id, remainingCents: Math.max(0, v.remainingCents - sumCents(otherPlans.map((s) => s.allocation.amountCents))) });
+    if (room <= 0) continue;
+    const own = rules.filter((r) => r.goal.id === goal.id);
+    let need = 0;
+    let reason = '';
+    if (own.length) {
+      need = sumCents(own.map((r) => r.amountCents)) - already;
+      reason = `Your savings rule: ${own.map((r) => r.label).join(' and ')}`;
+    } else if (goal.contributionFrequency === 'per_paycheck' && (goal.contributionCents ?? 0) > 0) {
+      need = (goal.contributionCents ?? 0) - already;
+      reason = 'Your plan for each paycheck';
+    } else if (goal.targetDate && v.requiredPerPaycheckCents != null && !(v.monthlyPlanCents > 0)) {
+      need = v.requiredPerPaycheckCents - already;
+      const left = v.paydaysLeft ?? 0;
+      reason = v.sinking
+        ? `To have it ready by ${goal.targetDate}${left > 1 ? `, shared by ${left} paychecks` : ''}`
+        : `To reach the target by ${goal.targetDate}${left > 1 ? `, shared by ${left} paychecks` : ''}`;
+    } else if (v.monthlyPlanCents > 0) {
+      const contributed = sumCents(data.goalContributions.filter((c) => !c.archived && c.goalId === goal.id && c.date >= month.start && c.date <= month.end && isContributionEntry(c)).map((c) => c.amountCents));
+      const planned = sumCents(otherPlans.filter((s) => s.paycheckDate >= month.start && s.paycheckDate <= month.end).map((s) => s.allocation.amountCents));
+      need = ceilDiv(Math.max(0, v.monthlyPlanCents - contributed - planned - already), payLeft);
+      reason = payLeft > 1 ? `Monthly savings, shared by ${payLeft} paychecks this month` : 'This month’s savings';
+    }
+    need = Math.min(room, Math.max(0, need));
     if (need <= 0) continue;
-    lines.push({
-      id: `goal:${goal.id}`, group: 'savings', targetType: 'goal', targetId: goal.id, dueKey: null, dueDate: null, label: goal.name, amountCents: 0, needCents: need, must: false, reduced: false,
-      reason: payLeft > 1 ? `Monthly savings, shared by ${payLeft} paychecks this month` : 'This month’s savings',
-    });
+    lines.push({ id: `goal:${goal.id}`, group: 'savings', targetType: 'goal', targetId: goal.id, dueKey: null, dueDate: null, label: goal.name, amountCents: 0, needCents: need, must: false, reduced: false, reason });
   }
-  return lines;
+  if (ctx.savingsMode !== 'one' || lines.length === 0) return lines;
+  // One goal at a time: the same total, given to goals in your order.
+  const pool = sumCents(lines.map((l) => l.needCents));
+  const shares = oneAtATime(pool, open);
+  const first = views.find((v) => shares.has(v.goal.id));
+  return views.filter((v) => shares.has(v.goal.id)).map((v) => ({
+    id: `goal:${v.goal.id}`, group: 'savings' as const, targetType: 'goal' as const, targetId: v.goal.id, dueKey: null, dueDate: null, label: v.goal.name, amountCents: 0,
+    needCents: shares.get(v.goal.id)!, must: false, reduced: false,
+    reason: v === first ? 'One goal at a time: this one comes first in your order' : `One goal at a time: what ${first?.goal.name ?? 'the first goal'} still needs is covered, so the rest comes here`,
+  }));
 }
 
 function context(data: FinanceData, paycheck: PaycheckView, today: ISODate, prefs: Prefs): Ctx {
@@ -494,7 +536,7 @@ function context(data: FinanceData, paycheck: PaycheckView, today: ISODate, pref
   const paydays = allPaydays(regular, addDays(date, -31), addDays(lookahead, 31));
   if (!paydays.includes(date)) paydays.push(date);
   paydays.sort();
-  return { data, today, paycheck, date, states: allocationStates(data, today), paydays, nextPayday: paydays.find((d) => d > date) ?? null, lookahead };
+  return { data, today, paycheck, date, states: allocationStates(data, today), paydays, nextPayday: paydays.find((d) => d > date) ?? null, lookahead, savingsMode: prefs.savingsMode ?? 'split' };
 }
 
 /** Everything this paycheck could fund, with what each needs from it (amounts not filled in yet). */

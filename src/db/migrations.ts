@@ -209,3 +209,52 @@ export async function migrateDebtV8(tx: DexieTransaction): Promise<void> {
     }
   }
 }
+
+/**
+ * Version 9: goals get a status, a contribution plan, an order and their sinking-fund and emergency
+ * details; every earlier contribution becomes a typed entry. 'Planned expense' goals become sinking
+ * funds and 'other' becomes custom. Nothing is removed.
+ */
+export async function migrateSavingsV9(tx: DexieTransaction): Promise<void> {
+  const goals = (await tx.table('goals').toArray()) as Array<Record<string, unknown>>;
+  const order: Record<string, number> = { high: 0, medium: 1, low: 2 };
+  const sorted = [...goals].sort((a, b) => (order[String(a.priority)] ?? 1) - (order[String(b.priority)] ?? 1) || String(a.targetDate ?? '9999').localeCompare(String(b.targetDate ?? '9999')));
+  for (const [i, g] of sorted.entries()) {
+    const type = String(g.goalType ?? 'other');
+    const sinking = type === 'sinking_fund';
+    const saved = Number(g.savedCents) || 0;
+    const target = Number(g.targetCents) || 0;
+    const monthly = typeof g.monthlyContributionCents === 'number' ? (g.monthlyContributionCents as number) : null;
+    await tx.table('goals').update(g.id as string, {
+      goalType: sinking || type === 'other' ? 'custom' : type,
+      sinkingFund: g.sinkingFund ?? sinking,
+      repeatsYearly: g.repeatsYearly ?? false,
+      status: g.status ?? (target > 0 && saved >= target ? 'completed' : 'active'),
+      completedAt: g.completedAt ?? null,
+      contributionCents: g.contributionCents ?? monthly,
+      contributionFrequency: g.contributionFrequency ?? (monthly ? 'monthly' : null),
+      incomeSourceId: g.incomeSourceId ?? null,
+      sortOrder: typeof g.sortOrder === 'number' ? g.sortOrder : i,
+      startingCents: typeof g.startingCents === 'number' ? g.startingCents : null,
+      spentCents: g.spentCents ?? 0,
+      cycle: g.cycle ?? 1,
+      cycles: g.cycles ?? [],
+      emergencyBasis: g.emergencyBasis ?? (type === 'emergency' ? 'fixed' : null),
+    });
+  }
+  await tx.table('goalContributions').toCollection().modify((c: Record<string, unknown>) => {
+    if (c.kind) return;
+    c.kind = 'regular';
+    c.effectCents = c.amountCents;
+    c.method = c.transactionId ? 'transfer' : 'assigned';
+    c.createdTransaction = Boolean(c.transactionId);
+    c.cycle = 1;
+  });
+  // Goals saved before any contribution was recorded: what was there counts as the starting balance.
+  const contributions = (await tx.table('goalContributions').toArray()) as Array<Record<string, unknown>>;
+  for (const g of goals) {
+    if (typeof g.startingCents === 'number') continue;
+    const added = contributions.filter((c) => c.goalId === g.id && !c.archived).reduce((sum, c) => sum + (Number(c.effectCents) || 0), 0);
+    await tx.table('goals').update(g.id as string, { startingCents: Math.max(0, (Number(g.savedCents) || 0) - added) });
+  }
+}
