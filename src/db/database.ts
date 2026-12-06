@@ -9,7 +9,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -17,6 +17,8 @@ export class SteadyDatabase extends Dexie {
   transactions!: Table<RecordTables['transactions'], string>;
   bills!: Table<RecordTables['bills'], string>;
   billPayments!: Table<RecordTables['billPayments'], string>;
+  debtPayments!: Table<RecordTables['debtPayments'], string>;
+  goalContributions!: Table<RecordTables['goalContributions'], string>;
   subscriptions!: Table<RecordTables['subscriptions'], string>;
   incomeSources!: Table<RecordTables['incomeSources'], string>;
   paycheckPlans!: Table<RecordTables['paycheckPlans'], string>;
@@ -45,8 +47,13 @@ export class SteadyDatabase extends Dexie {
       snapshots: 'id, createdAt',
       settings: 'key',
     });
-    // Example for the future:
-    // this.version(2).stores({ budgets: 'id, month, categoryId, archived, isDemo' });
+    // Phase 2: payment history, transfers and links. Existing records need no changes.
+    this.version(2).stores({
+      transactions: 'id, date, accountId, transferAccountId, categoryId, kind, linkedId, archived, isDemo',
+      billPayments: 'id, billId, dueDate, paidDate, [billId+dueDate], transactionId, archived, isDemo',
+      debtPayments: 'id, debtId, date, dueDate, [debtId+dueDate], transactionId, archived, isDemo',
+      goalContributions: 'id, goalId, date, transactionId, archived, isDemo',
+    });
   }
 }
 
@@ -58,6 +65,8 @@ export const RECORD_TABLES = [
   'transactions',
   'bills',
   'billPayments',
+  'debtPayments',
+  'goalContributions',
   'subscriptions',
   'incomeSources',
   'paycheckPlans',

@@ -10,6 +10,8 @@ interface SettingsContextValue {
   update: typeof updateSettings;
   resolvedTheme: 'light' | 'dark';
   money: (cents: Cents | null | undefined, options?: { signDisplay?: 'auto' | 'always' | 'exceptZero' }) => string;
+  /** Like money(), but returns "Hidden" when privacy mode is on. For charts, tooltips and screen-reader labels. */
+  moneyText: (cents: Cents | null | undefined) => string;
   date: (value: ISODate | null | undefined, style?: 'short' | 'medium' | 'long') => string;
 }
 
@@ -53,7 +55,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
   const date = useCallback((value: ISODate | null | undefined, style: 'short' | 'medium' | 'long' = 'medium') => formatDate(value, settings.locale, style), [settings.locale]);
 
-  const value = useMemo(() => ({ settings, update: updateSettings, resolvedTheme, money, date }), [settings, resolvedTheme, money, date]);
+  const moneyText = useCallback((cents: Cents | null | undefined) => (settings.hideAmounts ? 'Hidden' : money(cents)), [settings.hideAmounts, money]);
+  const value = useMemo(() => ({ settings, update: updateSettings, resolvedTheme, money, moneyText, date }), [settings, resolvedTheme, money, moneyText, date]);
   if (!loaded) return null;
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

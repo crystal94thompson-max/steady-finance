@@ -1,163 +1,146 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { Link } from 'react-router-dom';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { Checklist } from '../../components/Checklist';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
-import { Amount, Notice, PageHeader, ProgressBar, StatCard } from '../../components/display';
-import { db } from '../../db/database';
-import { netWorth, progress, totalMonthly } from '../../lib/calculations';
+import { EmptyState, PageHeader } from '../../components/display';
+import { budgetVsActual, debtProgress, incomeAllocation, savingsProgress, spendingTrend } from '../../finance/charts';
+import { buildObligations } from '../../finance/obligations';
+import { computeOverview } from '../../finance/overview';
+import { isValidMonthKey, monthKeyOf, monthLabel } from '../../finance/period';
+import { buildPriorities } from '../../finance/priorities';
+import { computeSafeToSpend } from '../../finance/safeToSpend';
+import { useFinanceData } from '../../hooks/useFinanceData';
 import { formatDate, today } from '../../lib/dates';
-import { sumCents } from '../../lib/money';
 import { useSettings } from '../../state/SettingsContext';
-import { AgendaList, useAgenda } from './Agenda';
-import { PlannedFeatures } from '../ModulePlaceholder';
-import { MODULES } from '../../app/modules';
-
-function useSummary() {
-  return useLiveQuery(async () => {
-    const [accounts, bills, subscriptions, goals, counts] = await Promise.all([
-      db.accounts.toArray(),
-      db.bills.toArray(),
-      db.subscriptions.toArray(),
-      db.goals.toArray(),
-      Promise.all([db.accounts.count(), db.bills.count(), db.transactions.count()]),
-    ]);
-    const activeGoals = goals.filter((g) => !g.archived);
-    return {
-      worth: netWorth(accounts),
-      hasAccounts: accounts.some((a) => !a.archived),
-      billsMonthly: totalMonthly(bills),
-      hasBills: bills.some((b) => !b.archived),
-      subsMonthly: totalMonthly(subscriptions.filter((s) => s.status === 'active' || s.status === 'trial')),
-      hasSubs: subscriptions.some((s) => !s.archived),
-      goalSaved: sumCents(activeGoals.map((g) => g.savedCents)),
-      goalTarget: sumCents(activeGoals.map((g) => g.targetCents)),
-      hasGoals: activeGoals.length > 0,
-      counts: { accounts: counts[0], bills: counts[1], transactions: counts[2] },
-    };
-  }, []);
-}
-
-function GettingStarted({ summary }: { summary: NonNullable<ReturnType<typeof useSummary>> }) {
-  const { settings, update } = useSettings();
-  const steps = [
-    { id: 'display', label: 'Choose how the app looks (text size, light or dark)', done: settings.theme !== 'system' || settings.textSize !== 'standard', to: '/settings', required: false },
-    { id: 'account', label: 'Add your main account', done: summary.counts.accounts > 0, to: '/accounts', required: true },
-    { id: 'bills', label: 'Add the bills you pay regularly', done: summary.counts.bills > 0, to: '/bills', required: true },
-    { id: 'backup', label: 'Save your first backup file', done: Boolean(settings.backup.lastExportAt), to: '/settings', required: true },
-    { id: 'lock', label: 'Turn on the app lock (if others use this device)', done: settings.lock.enabled, to: '/settings', required: false },
-  ];
-  const doneCount = steps.filter((s) => s.done).length;
-  return (
-    <Card
-      tone="blush"
-      title="Getting started"
-      description={`${doneCount} of ${steps.length} steps done. Take them in any order, at your own pace.`}
-      actions={
-        <Button size="sm" variant="ghost" onClick={() => update({ onboardingDismissed: true })}>
-          Hide this
-        </Button>
-      }
-    >
-      <ProgressBar value={doneCount / steps.length} label="Getting started progress" tone="blush" />
-      <ol className="steps">
-        {steps.map((step) => (
-          <li key={step.id} className={step.done ? 'is-done' : ''}>
-            <span className="step-mark" aria-hidden="true">{step.done ? '✓' : ''}</span>
-            <span className="step-text">
-              {step.done ? <span>{step.label}</span> : <Link to={step.to}>{step.label}</Link>}
-              {!step.required && <span className="tag tag-optional">Optional</span>}
-              <span className="visually-hidden">{step.done ? ' (done)' : ' (not done yet)'}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Card>
-  );
-}
-
-function DailyCheckin() {
-  const { settings, update } = useSettings();
-  const todayDate = today();
-  const done = settings.checkin.progress.date === todayDate ? settings.checkin.progress.done : [];
-  const items = settings.checkin.items.map((item) => ({ ...item, done: done.includes(item.id) }));
-  return (
-    <Card title="Today's money check-in" description="A short routine. It resets each day.">
-      <Checklist
-        title="Today's money check-in"
-        items={items}
-        onToggle={(id, checked) =>
-          update({ checkin: { progress: { date: todayDate, done: checked ? [...new Set([...done, id])] : done.filter((d) => d !== id) } } })
-        }
-      />
-    </Card>
-  );
-}
+import { AllocationChart, BudgetChart, DebtProgressList, SavingsProgressList, TrendChart } from './charts';
+import { CustomizeDialog, MonthPicker } from './DashboardControls';
+import { DashboardActionsProvider } from './QuickActions';
+import { SECTION_BY_ID, visibleSections, type SectionId } from './sections';
+import { FocusView, GettingStarted, Obligations, Overview, Priorities, QuickActionsBar, Routines, SafeToSpend } from './widgets';
 
 export function DashboardPage() {
-  const { settings } = useSettings();
-  const summary = useSummary();
-  const agenda = useAgenda(7);
-  const dashboardModule = MODULES.find((m) => m.id === 'dashboard')!;
+  const data = useFinanceData();
+  const { settings, update } = useSettings();
+  const [customizing, setCustomizing] = useState(false);
+  const prefs = settings.dashboard;
+  const todayDate = today();
+  const currentMonth = monthKeyOf(todayDate);
+  const month = prefs.month && isValidMonthKey(prefs.month) ? prefs.month : currentMonth;
   const greeting = settings.displayName ? `Hello, ${settings.displayName}.` : 'Hello.';
 
-  const attention = (agenda ?? []).filter((i) => i.required && ['overdue', 'due-today', 'due-soon'].includes(i.status));
-  const comingUp = (agenda ?? []).filter((i) => !attention.includes(i));
-  const overdueCount = attention.filter((i) => i.status === 'overdue').length;
+  // Every figure is derived from the live records, so any change anywhere recalculates it.
+  const view = useMemo(() => {
+    if (!data) return null;
+    const overview = computeOverview(data, month);
+    return {
+      overview,
+      safe: computeSafeToSpend(data, todayDate),
+      obligations: buildObligations(data, todayDate),
+      priorities: buildPriorities(data, settings, todayDate),
+      allocation: incomeAllocation(overview),
+      budget: budgetVsActual(data, month),
+      trend: spendingTrend(data, month),
+      debt: debtProgress(data),
+      savings: savingsProgress(data),
+    };
+  }, [data, month, settings, todayDate]);
+
+  const setFocus = (focusMode: boolean) => void update({ dashboard: { focusMode } });
+  const setCollapsed = (id: SectionId, open: boolean) =>
+    void update({ dashboard: { collapsed: open ? prefs.collapsed.filter((c) => c !== id) : [...new Set([...prefs.collapsed, id])] } });
+
+  const header = (
+    <PageHeader
+      title="Dashboard"
+      icon="home"
+      description={`${greeting} Today is ${formatDate(todayDate, settings.locale, 'long')}.`}
+      actions={
+        <>
+          <Button variant={prefs.focusMode ? 'primary' : 'secondary'} icon="focus" aria-pressed={prefs.focusMode} onClick={() => setFocus(!prefs.focusMode)}>
+            Focus mode
+          </Button>
+          {!prefs.focusMode && <Button variant="ghost" icon="sliders" onClick={() => setCustomizing(true)}>Customize</Button>}
+        </>
+      }
+    />
+  );
+
+  if (!data || !view) {
+    return (
+      <div className="page stack">
+        <PageHeader title="Dashboard" icon="home" description={`${greeting} Today is ${formatDate(todayDate, settings.locale, 'long')}.`} />
+        <p className="muted" role="status">Loading your dashboard…</p>
+      </div>
+    );
+  }
+
+  const monthName = monthLabel(month, settings.locale);
+  const sections = visibleSections(prefs).filter((id) => id !== 'gettingStarted' || !settings.onboardingDismissed);
+
+  const content: Record<SectionId, () => { body: ReactNode; meta?: string }> = {
+    gettingStarted: () => ({ body: <GettingStarted data={data} /> }),
+    priorities: () => ({ body: <Priorities tasks={view.priorities} />, meta: view.priorities.length ? `${Math.min(3, view.priorities.length)} of ${view.priorities.length}` : undefined }),
+    safeToSpend: () => ({ body: <SafeToSpend result={view.safe} /> }),
+    quickActions: () => ({ body: <QuickActionsBar /> }),
+    obligations: () => ({ body: <Obligations items={view.obligations} />, meta: view.obligations.length ? `${view.obligations.length}` : undefined }),
+    overview: () => ({ body: <Overview overview={view.overview} isCurrentMonth={month === currentMonth} />, meta: monthName }),
+    allocation: () => ({
+      meta: monthName,
+      body: view.allocation.income > 0 || view.allocation.parts.some((p) => p.amount > 0)
+        ? <AllocationChart {...view.allocation} />
+        : <EmptyState icon="paycheck" title="No income for this month yet">Add your income on the Paycheck Planner page, or log a paycheck, to see how it is split between bills, savings, debt and spending.</EmptyState>,
+    }),
+    budget: () => ({
+      meta: monthName,
+      body: view.budget.length > 0
+        ? <BudgetChart rows={view.budget} />
+        : <EmptyState icon="list" title="No budgets or spending yet">Give a category a monthly budget on the Spending page, or add a transaction, to compare them here.</EmptyState>,
+    }),
+    trend: () => ({
+      meta: `6 months to ${monthLabel(month, settings.locale, 'short')}`,
+      body: view.trend.some((p) => p.amount > 0)
+        ? <TrendChart points={view.trend} selected={month} />
+        : <EmptyState icon="chart" title="No everyday spending recorded">Add transactions on the Spending page and the monthly trend appears here.</EmptyState>,
+    }),
+    debt: () => ({ body: <DebtProgressList rows={view.debt} /> }),
+    savings: () => ({ body: <SavingsProgressList rows={view.savings} /> }),
+    routines: () => ({ body: <Routines /> }),
+  };
 
   return (
-    <div className="page stack">
-      <PageHeader title="Dashboard" icon="home" description={`${greeting} Today is ${formatDate(today(), settings.locale, 'long')}.`} />
-
-      {summary && !settings.onboardingDismissed && <GettingStarted summary={summary} />}
-
-      <Card
-        title="Needs your attention"
-        description="Required actions due soon or overdue. Autopay items are not listed here."
-        actions={attention.length > 0 ? <span className="count-pill">{attention.length}</span> : undefined}
-      >
-        {agenda === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : attention.length === 0 ? (
-          <Notice tone="success" title="Nothing needs your attention right now.">
-            When a bill, debt payment or required reminder is due within {settings.reminders.dueSoonDays} days, it will show up here.
-          </Notice>
+    <DashboardActionsProvider data={data}>
+      <div className="page stack">
+        {header}
+        {prefs.focusMode ? (
+          <FocusView tasks={view.priorities} onExit={() => setFocus(false)} />
         ) : (
-          <div className="stack">
-            {overdueCount > 0 && (
-              <Notice tone="danger" title={`${overdueCount} ${overdueCount === 1 ? 'item is' : 'items are'} past due.`}>
-                It is okay. Start with the first one on the list.
-              </Notice>
+          <>
+            <div className="dash-toolbar">
+              <MonthPicker month={month} onChange={(m) => void update({ dashboard: { month: m } })} />
+              <p className="muted small">The month applies to the overview and charts. Safe to spend and priorities always use today.</p>
+            </div>
+            {sections.length === 0 ? (
+              <EmptyState icon="sliders" title="All sections are hidden" action={<Button variant="primary" onClick={() => setCustomizing(true)}>Choose sections</Button>}>
+                Choose which sections to show.
+              </EmptyState>
+            ) : (
+              <div className="dash-grid">
+                {sections.map((id) => {
+                  const def = SECTION_BY_ID.get(id)!;
+                  const { body, meta } = content[id]();
+                  return (
+                    <div key={id} className={`dash-section card span-${def.width}${def.optional ? '' : ' is-essential'}`} data-section={id}>
+                      <CollapsibleSection title={def.title} optional={def.optional} meta={meta} open={!prefs.collapsed.includes(id)} onOpenChange={(open) => setCollapsed(id, open)}>
+                        {body}
+                      </CollapsibleSection>
+                    </div>
+                  );
+                })}
+              </div>
             )}
-            <AgendaList items={attention} />
-          </div>
+          </>
         )}
-      </Card>
-
-      {settings.checkin.enabled && <DailyCheckin />}
-
-      <CollapsibleSection title="At a glance" storageId="dashboard-glance" optional>
-        {summary && (
-          <div className="grid grid-stats">
-            <StatCard icon="wallet" label="Net worth" value={summary.hasAccounts ? <Amount cents={summary.worth.net} /> : '—'} hint={summary.hasAccounts ? <>Assets <Amount cents={summary.worth.assets} /> · Owed <Amount cents={summary.worth.liabilities} /></> : <Link to="/accounts">Add accounts to see this</Link>} />
-            <StatCard icon="receipt" label="Bills per month" value={summary.hasBills ? <Amount cents={summary.billsMonthly} /> : '—'} hint={summary.hasBills ? 'Average across all schedules' : <Link to="/bills">Add bills to see this</Link>} />
-            <StatCard icon="repeat" label="Subscriptions per month" value={summary.hasSubs ? <Amount cents={summary.subsMonthly} /> : '—'} hint={summary.hasSubs ? 'Active and trial services' : <Link to="/subscriptions">Add subscriptions to see this</Link>} />
-            <StatCard
-              icon="sprout"
-              label="Saved toward goals"
-              value={summary.hasGoals ? <Amount cents={summary.goalSaved} /> : '—'}
-              hint={summary.hasGoals ? <><ProgressBar value={progress(summary.goalSaved, summary.goalTarget)} label="All goals progress" />of <Amount cents={summary.goalTarget} /> total</> : <Link to="/savings">Add a goal to see this</Link>}
-            />
-          </div>
-        )}
-      </CollapsibleSection>
-
-      <CollapsibleSection title="Coming up this week" storageId="dashboard-coming-up" optional meta={agenda ? `${comingUp.length}` : undefined}>
-        {agenda && <AgendaList items={comingUp} emptyTitle="A quiet week" emptyText="Nothing else is scheduled in the next 7 days." />}
-      </CollapsibleSection>
-
-      <PlannedFeatures items={dashboardModule.planned} storageId="planned-dashboard" />
-    </div>
+      </div>
+      <CustomizeDialog open={customizing} onClose={() => setCustomizing(false)} />
+    </DashboardActionsProvider>
   );
 }

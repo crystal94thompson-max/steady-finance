@@ -35,7 +35,8 @@ describe('app', () => {
   it('starts empty, with no fictional data', async () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'Dashboard' });
-    expect(await screen.findByText('Nothing needs your attention right now.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing urgent today')).toBeInTheDocument();
+    expect(screen.getByText('Not enough information yet')).toBeInTheDocument();
     for (const table of db.tables) {
       if (table.name !== 'settings') expect(await table.count()).toBe(0);
     }

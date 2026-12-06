@@ -25,7 +25,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'dashboard', path: '/', label: 'Dashboard', icon: 'home', mobileTab: true,
     description: 'What needs your attention, and what is coming up.',
-    planned: ['Customisable dashboard cards', 'Safe-to-spend amount until next payday', 'Weekly money check-in summary'],
+    planned: [],
   },
   {
     id: 'accounts', path: '/accounts', label: 'Accounts', icon: 'wallet', tables: ['accounts'],
@@ -53,12 +53,12 @@ export const MODULES: ModuleDef[] = [
     planned: ['Step-by-step plan for each paycheck', 'Bills due before the next payday, calculated automatically', 'Amounts set aside for goals and debts', 'A checklist to follow on payday'],
   },
   {
-    id: 'debt', path: '/debt', label: 'Debt Management', icon: 'scale', tables: ['debts'],
+    id: 'debt', path: '/debt', label: 'Debt Management', icon: 'scale', tables: ['debts', 'debtPayments'],
     description: 'What you owe, minimum payments, and a plan to pay it down.',
     planned: ['Snowball and avalanche plans side by side', 'Estimated payoff dates', 'Interest saved by paying extra', 'Progress milestones'],
   },
   {
-    id: 'savings', path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals'],
+    id: 'savings', path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals', 'goalContributions'],
     description: 'Money set aside for the future and for planned expenses.',
     planned: ['Record contributions to each goal', 'How much to save per paycheck to reach a goal on time', 'Planned-expense (sinking fund) calendar', 'Quiet milestone celebrations'],
   },

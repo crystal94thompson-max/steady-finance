@@ -22,6 +22,26 @@ export interface ReferenceSummary {
   count: number;
 }
 
+/** Fill in system fields for a new record (used by the repository and by multi-step finance actions). */
+export function buildRecord<T>(input: object, isDemo: 0 | 1 = 0): T {
+  const now = nowISO();
+  return { ...input, id: (input as { id?: string }).id ?? createId(), createdAt: now, updatedAt: now, archived: 0, archivedAt: null, isDemo } as T;
+}
+
+/**
+ * Per-table rules applied on every edit, wherever it comes from.
+ * Accounts: changing the balance by hand means "this is what the bank shows now",
+ * so the balance anchor moves and earlier entries stop adjusting it.
+ */
+const UPDATE_RULES: Partial<Record<RecordTableName, (existing: Record<string, unknown>, changes: Record<string, unknown>) => Record<string, unknown>>> = {
+  accounts: (existing, changes) => {
+    if (changes.balanceCents === undefined || changes.balanceCents === existing.balanceCents) return changes;
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    return { ...changes, balanceUpdatedAt: nowISO(), balanceAsOf: changes.balanceAsOf && changes.balanceAsOf !== existing.balanceAsOf ? changes.balanceAsOf : iso };
+  },
+};
+
 function titleOf(table: RecordTableName, record: object): string {
   const value = (record as Record<string, unknown>)[getEntity(table).titleField];
   return value ? String(value) : getEntity(table).singular;
@@ -102,7 +122,9 @@ export class Repository<K extends RecordTableName> {
     return db.transaction('rw', this.table, db.activity, async () => {
       const existing = await this.table.get(id);
       if (!existing) throw new Error(`That ${getEntity(this.tableName).singular} could not be found.`);
-      const { id: _ignoredId, createdAt: _c, isDemo: _d, ...safe } = changes as Record<string, unknown>;
+      const { id: _ignoredId, createdAt: _c, isDemo: _d, ...rest } = changes as Record<string, unknown>;
+      const rule = UPDATE_RULES[this.tableName];
+      const safe = rule ? rule(existing as unknown as Record<string, unknown>, rest) : rest;
       const updated = { ...existing, ...safe, updatedAt: nowISO() } as RecordTables[K];
       await this.table.put(updated);
       await logActivity({ action: 'update', table: this.tableName, recordId: id, label: `Edited ${titleOf(this.tableName, updated)}`, isDemo: updated.isDemo });

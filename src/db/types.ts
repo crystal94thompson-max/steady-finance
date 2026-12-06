@@ -22,6 +22,8 @@ export interface Account extends BaseRecord {
   institution?: string;
   balanceCents: Cents;
   balanceAsOf?: ISODate | null;
+  /** When the balance was last set from the bank (Phase 2). Entries created after this adjust the balance shown. */
+  balanceUpdatedAt?: string | null;
   includeInNetWorth: boolean;
 }
 
@@ -29,6 +31,8 @@ export interface Category extends BaseRecord {
   name: string;
   kind: 'expense' | 'income' | 'transfer';
   monthlyBudgetCents?: Cents | null;
+  /** Needed every month (groceries, fuel…); its remaining budget is reserved in safe-to-spend. */
+  isEssential?: boolean;
 }
 
 export interface Transaction extends BaseRecord {
@@ -37,9 +41,17 @@ export interface Transaction extends BaseRecord {
   amountCents: Cents; // always positive; direction comes from `kind`
   kind: 'expense' | 'income' | 'transfer';
   accountId?: string | null;
+  /** For transfers and card payments: where the money went. */
+  transferAccountId?: string | null;
   categoryId?: string | null;
   status: 'cleared' | 'pending';
+  /** What this transaction settles (a bill, debt, paycheck, subscription or goal) and which scheduled date. */
+  linkedTable?: LinkedTable | null;
+  linkedId?: string | null;
+  linkedDate?: ISODate | null;
 }
+
+export type LinkedTable = 'bills' | 'debts' | 'incomeSources' | 'subscriptions' | 'goals';
 
 export interface Bill extends BaseRecord {
   name: string;
@@ -60,6 +72,26 @@ export interface BillPayment extends BaseRecord {
   dueDate: ISODate;
   paidDate: ISODate;
   amountCents: Cents;
+  accountId?: string | null;
+  transactionId?: string | null;
+}
+
+export interface DebtPayment extends BaseRecord {
+  debtId: string;
+  date: ISODate;
+  /** The due date this payment covers; null for an extra payment. */
+  dueDate?: ISODate | null;
+  amountCents: Cents;
+  accountId?: string | null;
+  transactionId?: string | null;
+}
+
+export interface GoalContribution extends BaseRecord {
+  goalId: string;
+  date: ISODate;
+  amountCents: Cents;
+  accountId?: string | null;
+  transactionId?: string | null;
 }
 
 export interface Subscription extends BaseRecord {
@@ -105,6 +137,8 @@ export interface Debt extends BaseRecord {
   debtType: 'credit_card' | 'student_loan' | 'auto' | 'medical' | 'personal' | 'mortgage' | 'other';
   lender?: string;
   balanceCents: Cents;
+  /** Balance when tracking started, used for payoff progress. */
+  originalBalanceCents?: Cents | null;
   aprBps?: number | null;
   minimumPaymentCents: Cents;
   nextDueDate?: ISODate | null;
@@ -116,6 +150,8 @@ export interface Goal extends BaseRecord {
   goalType: 'emergency' | 'sinking_fund' | 'purchase' | 'other';
   targetCents: Cents;
   savedCents: Cents;
+  /** Planned amount to set aside each month (reserved in safe-to-spend). */
+  monthlyContributionCents?: Cents | null;
   targetDate?: ISODate | null;
   priority: 'high' | 'medium' | 'low';
   accountId?: string | null;
@@ -159,6 +195,8 @@ export interface RecordTables {
   transactions: Transaction;
   bills: Bill;
   billPayments: BillPayment;
+  debtPayments: DebtPayment;
+  goalContributions: GoalContribution;
   subscriptions: Subscription;
   incomeSources: IncomeSource;
   paycheckPlans: PaycheckPlan;

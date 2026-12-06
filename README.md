@@ -1,10 +1,14 @@
 # Steady — personal finance, calm and predictable
 
 A private personal-finance web app designed for structure, predictability and low
-cognitive load (built with ADHD and autism in mind). **Phase 1** delivers the
-foundation: data architecture, navigation, reusable components, settings,
-backup/recovery, CSV import/export, an optional demo mode, and placeholder pages
-for every module.
+cognitive load (built with ADHD and autism in mind).
+
+- **Phase 1**: the foundation. Data architecture, navigation, reusable components,
+  settings, backup and recovery, CSV import and export, an optional demo mode, and
+  record pages for every module.
+- **Phase 2**: the main financial dashboard. It has a monthly overview, a safe-to-spend
+  calculator, quick actions, upcoming obligations, charts, today's priorities, focus mode,
+  reset routines, and a customisable layout.
 
 ## Run it
 
@@ -22,8 +26,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 51 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 11 browser tests in Chromium, incl. axe accessibility
+npm test             # 87 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 13 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -31,6 +35,82 @@ after reload, overdue bills surface on the Dashboard, demo mode adds/removes onl
 encrypted backup → erase → restore, CSV export/import with preview, app lock, theme/text-size
 persistence, mobile layout (no sideways scrolling, stacked cards, menu), and WCAG 2.2 AA
 checks with axe on every page in light and dark mode. Screenshots land in `e2e/screenshots/`.
+
+For the Phase 2 dashboard, the tests also check:
+- quick actions recalculate the totals straight away
+- a duplicate entry is caught (for example, the same bill and due date)
+- the layout, collapsed sections, chosen month and focus mode survive a reload
+- the dashboard passes axe in light and dark mode, with charts shown as tables, dialogs
+  open, and focus mode on
+- there is no sideways scrolling on a phone
+
+The unit tests cover every calculation:
+- ledger and derived balances
+- monthly overview
+- safe to spend, including the incomplete state
+- obligations and priorities
+- charts, periods and routines
+- quick actions and undo
+- the version 1 → 2 database upgrade
+
+## The dashboard (Phase 2)
+
+Every figure is calculated from your saved records each time something changes. No totals
+are stored. The logic lives in `src/finance/`, separate from the screens, and is tested on
+its own.
+
+- **Balances.** The balance you enter is what your bank shows. The app adds only the
+  cleared entries made after that date. Pending entries are kept separate: they are set
+  aside in safe-to-spend instead of being taken off the balance. For credit cards and loans,
+  the balance is the amount owed.
+- **No double counting.**
+  - Transfers and credit card payments only move money between your own accounts, so they
+    are never counted as spending or income.
+  - Bill payments, debt payments and savings contributions each count once, in their own
+    total, and never again as everyday spending.
+  - Logging a paycheck moves the next payday forward, so that paycheck is not counted as
+    both received and still expected.
+- **Duplicate prevention.** The app refuses to record a second payment for:
+  - the same bill and due date
+  - the same debt and due date
+  - the same payday
+  - the same subscription renewal
+
+  For an entry that looks identical to an earlier one, it asks first and lets you add it
+  anyway.
+- **Safe to spend.**
+  - It starts with the money in checking and cash accounts.
+  - It then sets aside, up to the day before your next payday:
+    - pending charges
+    - bills
+    - debt payments
+    - this month's planned savings
+    - subscription renewals
+    - the rest of each essential budget
+  - Expected income is shown separately and is never added in.
+  - If something essential is missing (for example, no account or a debt with no due
+    date), the card says the calculation is incomplete and lists what to add, instead of
+    showing a number that could mislead you.
+  - It says "Estimate" when it has to assume something, such as a bill whose amount varies.
+- **Executive-function support.**
+  - Today's priorities shows at most 3 tasks, most urgent first. "Not now" sets a task
+    aside until tomorrow.
+  - Focus mode shows only the next step.
+  - The daily, weekly and monthly reset checklists reset on their own each period. You can
+    edit their steps in Settings → Reminders.
+- **Customising.**
+  - Customize lets you move sections up or down, or show and hide them.
+  - Each section can be collapsed.
+  - The month selector changes the overview and charts.
+  - All of these choices are saved in settings, so they survive a reload and are included
+    in backups.
+  - Hide amounts also hides the figures in charts and tables.
+- **Charts.** Each chart has:
+  - a legend
+  - a "Show as table" view
+  - hover and keyboard tooltips
+  - colour-blind-checked colours for light and dark mode (tokens `--series-*` in
+    `styles/dashboard.css`)
 
 ## Privacy and security
 
@@ -62,6 +142,8 @@ src/
     csv.ts              CSV export/import with header mapping, preview and row errors
     activity.ts         Change history for accountability
   lib/                  Pure logic: money, dates, recurrence, calculations, query, agenda, crypto
+  finance/              Dashboard logic: ledger, overview, safe-to-spend, obligations, charts,
+                        priorities, routines, quick actions (one transaction each, with undo)
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -86,9 +168,10 @@ src/
   monthly (Jan 31 → Feb 28 → Mar 31), quarterly, yearly, one-time — used for due dates,
   monthly equivalents and the agenda.
 - **Required vs optional is explicit**: form fields are tagged Required/Optional and optional
-  ones live in a collapsed "More details" area; Dashboard separates "Needs your attention"
-  (required actions) from "Coming up" (optional information); checklists group "Needs doing"
-  and "If you have time".
+  ones live in a collapsed "More details" area. On the Dashboard, sections about things that
+  need doing (priorities, safe to spend, quick actions, coming up) have a blush edge, and
+  informational sections are tagged Optional. Checklists group "Needs doing" and "If you
+  have time".
 - **Status never relies on colour alone**: badges always pair a muted colour with an icon and words.
 - **Safety nets**: undo for archive/delete/reminders, typed confirmation for erase/restore,
   automatic daily recovery points plus one before every big change.
@@ -97,8 +180,8 @@ src/
 
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
-- **New indexed field or table:** add `this.version(2).stores({...})` in `db/database.ts`
-  (never edit version 1), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+- **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
+  (never edit an earlier version; version 2 added debt payments and goal contributions), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** module pages currently use the generic `RecordManager` plus a

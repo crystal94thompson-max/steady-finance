@@ -89,7 +89,8 @@ await test('desktop: sidebar shows all 11 sections and each page loads', async (
 
 await test('first run is empty, with no fictional records', async () => {
   const { context, page } = await freshPage();
-  await page.getByText('Nothing needs your attention right now.').waitFor();
+  await page.getByText('Nothing urgent today').waitFor();
+  await page.getByText('Not enough information yet').waitFor();
   await page.goto(`${BASE}#/accounts`);
   await page.getByRole('heading', { name: 'No accounts yet' }).waitFor();
   await page.goto(`${BASE}#/bills`);
@@ -120,9 +121,9 @@ await test('records persist after reload; overdue bills appear on the Dashboard'
   await page.getByRole('cell', { name: '$980.25' }).waitFor();
 
   await page.goto(BASE);
-  const attention = page.getByRole('region', { name: 'Needs your attention' }).or(page.locator('section.card', { hasText: 'Needs your attention' }));
-  await attention.getByText('Phone').waitFor();
-  await attention.getByText('1 item is past due.').waitFor();
+  const overdue = page.locator('[data-section="obligations"]').getByRole('region', { name: 'Overdue' });
+  await overdue.getByText('Phone').waitFor();
+  await page.locator('[data-section="priorities"]').getByText('Pay Phone').waitFor();
   await context.close();
 });
 
@@ -234,6 +235,113 @@ await test('dark mode and text size persist after reload', async () => {
   await context.close();
 });
 
+
+const hero = (page) => page.locator('[data-section="safeToSpend"] .hero-figure');
+
+await test('dashboard: quick actions recalculate totals, duplicates are caught, layout and focus mode persist', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '1,000');
+  await page.goto(BASE);
+  await page.locator('[data-section="safeToSpend"]').getByText('Estimate').waitFor();
+  assert.equal(await hero(page).innerText(), '$1,000.00');
+
+  const addGroceries = async () => {
+    await page.locator('[data-section="quickActions"]').getByRole('button', { name: 'Add transaction' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a transaction' });
+    await dialog.getByRole('textbox', { name: /^Amount/ }).fill('30.25');
+    await dialog.getByLabel(/Description/).fill('Groceries');
+    await dialog.getByLabel(/^Account/).selectOption({ label: 'Everyday' });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    return dialog;
+  };
+  const first = await addGroceries();
+  await first.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.querySelector('[data-section="safeToSpend"] .hero-figure')?.textContent === '$969.75');
+  await page.locator('[data-section="overview"]').getByText('$30.25').first().waitFor();
+
+  const second = await addGroceries();
+  await second.getByText('This looks like it is already recorded.').waitFor();
+  await second.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await hero(page).innerText(), '$969.75', 'nothing was counted twice');
+
+  // Undo from the toast puts things back.
+  await page.goto(`${BASE}#/spending`);
+  await page.getByRole('cell', { name: 'Groceries', exact: true }).waitFor();
+  await page.goto(BASE);
+
+  // Customize: hide the trend chart, move safe to spend first, collapse the overview.
+  await page.getByRole('button', { name: 'Customize' }).click();
+  const customize = page.getByRole('dialog', { name: 'Customize the dashboard' });
+  const trendBox = customize.getByRole('checkbox', { name: /Spending trend/ });
+  await trendBox.click();
+  await page.waitForFunction(() => document.querySelector('[data-section="trend"]') === null);
+  assert.equal(await trendBox.isChecked(), false);
+  await customize.getByRole('button', { name: 'Move Safe to spend up' }).click();
+  await customize.getByRole('button', { name: 'Done' }).click();
+  await page.locator('[data-section="overview"]').getByRole('button', { name: /Monthly overview/ }).click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.locator('[data-section="safeToSpend"]').waitFor();
+  assert.equal(await page.locator('[data-section="trend"]').count(), 0, 'hidden section stays hidden');
+  const order = await page.locator('[data-section]').evaluateAll((els) => els.map((e) => e.dataset.section));
+  assert.ok(order.indexOf('safeToSpend') < order.indexOf('priorities'), `order kept: ${order.join(',')}`);
+  assert.equal(await page.locator('[data-section="overview"]').getByRole('button', { name: /Monthly overview/ }).getAttribute('aria-expanded'), 'false');
+
+  // Month picker scopes the overview and is remembered.
+  await page.getByRole('button', { name: 'Previous month' }).click();
+  await page.getByRole('button', { name: 'This month' }).waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'This month' }).click();
+  await page.getByRole('button', { name: 'This month' }).waitFor({ state: 'hidden' });
+
+  await page.getByRole('button', { name: 'Focus mode' }).click();
+  await page.getByRole('button', { name: 'Show the full dashboard' }).waitFor();
+  assert.equal(await page.locator('[data-section]').count(), 0, 'focus mode hides everything else');
+  await page.reload();
+  await page.getByRole('button', { name: 'Show the full dashboard' }).waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-focus-mode.png` });
+  await page.getByRole('button', { name: 'Show the full dashboard' }).click();
+  await page.locator('[data-section="priorities"]').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+await test('dashboard: bill marked paid from the list moves to its next date and cannot be paid twice', async () => {
+  const { context, page } = await freshPage();
+  await addAccount(page, 'Everyday', '500');
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('button', { name: 'Add your first bill' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add bill' });
+  await dialog.getByLabel(/Bill name/).fill('Water');
+  await dialog.getByRole('textbox', { name: /^Amount/ }).fill('60');
+  const t = new Date();
+  const iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  await dialog.getByLabel(/Next due date/).fill(iso);
+  await dialog.getByRole('button', { name: 'Add bill' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.goto(BASE);
+  const today = page.locator('[data-section="obligations"]').getByRole('region', { name: 'Due today' });
+  await today.getByRole('button', { name: 'Mark paid: Water' }).click();
+  const pay = page.getByRole('dialog', { name: 'Record a bill payment' });
+  await pay.getByLabel(/Paid from/).selectOption({ label: 'Everyday' });
+  await pay.getByRole('button', { name: 'Save' }).click();
+  await pay.waitFor({ state: 'hidden' });
+  await today.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.querySelector('[data-section="overview"]')?.textContent?.includes('$440.00'));
+
+  await page.locator('[data-section="quickActions"]').getByRole('button', { name: 'Record bill payment' }).click();
+  const again = page.getByRole('dialog', { name: 'Record a bill payment' });
+  await again.getByLabel(/^Bill/).selectOption({ label: 'Water' });
+  await again.getByLabel(/Due date this covers/).fill(iso);
+  await again.getByRole('button', { name: 'Save' }).click();
+  await again.getByText('This looks like it is already recorded.').waitFor();
+  assert.equal(await again.getByRole('button', { name: 'Add anyway' }).count(), 0);
+  await again.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.locator('[data-section="obligations"]').getByRole('button', { name: 'Details: Water' }).waitFor({ state: 'detached' });
+  await context.close();
+});
+
 await test('mobile: bottom tabs, full menu, stacked cards, no sideways scrolling', async () => {
   const { context, page } = await freshPage({ ...devices['iPhone 13'] });
   assert.equal(await page.locator('.sidebar').isVisible(), false);
@@ -261,8 +369,8 @@ await test('mobile: bottom tabs, full menu, stacked cards, no sideways scrolling
   assert.equal(display, 'block', 'table rows become cards on mobile');
   await page.screenshot({ path: `${SHOTS}/mobile-bills.png` });
   await page.goto(BASE);
-  await page.waitForTimeout(200);
-  await page.screenshot({ path: `${SHOTS}/mobile-dashboard.png` });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/mobile-dashboard.png`, fullPage: true });
   await context.close();
 });
 
@@ -276,7 +384,7 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
   await page.getByRole('switch', { name: 'Show sample data' }).click();
   await page.getByText('Demo mode is on.', { exact: true }).waitFor();
   await page.evaluate(() => {
-    const names = ['dashboard-glance', 'settings-display', 'settings-reminders', 'settings-privacy', 'settings-data', 'settings-demo', 'settings-activity', 'calendar-reminders', 'spending-categories'];
+    const names = ['dashboard-safe-breakdown', 'dashboard-account-balances', 'settings-display', 'settings-reminders', 'settings-privacy', 'settings-data', 'settings-demo', 'settings-activity', 'calendar-reminders', 'spending-categories'];
     names.forEach((n) => localStorage.setItem(`steady.collapsed.${n}`, 'true'));
   });
   const problems = [];
@@ -295,6 +403,41 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
       for (const v of result) problems.push(`[${theme}] /${route} ${v.id} (${v.impact}): ${v.nodes.join(' | ')}`);
     }
   }
+  // Dashboard states: charts as tables, dialogs open, focus mode.
+  const axeCheck = async (label) => {
+    await page.waitForTimeout(400); // let open animations and colour transitions finish
+    await page.addScriptTag({ path: axePath });
+    const result = await page.evaluate(async () => {
+      const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' :: ' + n.failureSummary.split('\n').slice(0, 2).join(' ')) }));
+    });
+    for (const v of result) problems.push(`${label} ${v.id} (${v.impact}): ${v.nodes.join(' | ')}`);
+  };
+  for (const theme of ['light', 'dark']) {
+    await page.goto(BASE);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.locator('[data-section="allocation"]').waitFor();
+    while (await page.getByRole('button', { name: 'Show as table' }).count()) await page.getByRole('button', { name: 'Show as table' }).first().click();
+    await axeCheck(`[${theme}] dashboard tables`);
+    await page.locator('[data-section="quickActions"]').getByRole('button', { name: 'Record debt payment' }).click();
+    await page.getByRole('dialog', { name: 'Record a debt payment' }).waitFor();
+    await axeCheck(`[${theme}] quick action dialog`);
+    await page.keyboard.press('Escape');
+    await page.locator('[data-section="obligations"]').getByRole('button', { name: /^Details:/ }).first().click();
+    await page.locator('dialog[open]').waitFor();
+    await axeCheck(`[${theme}] details dialog`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Customize' }).click();
+    await page.getByRole('dialog', { name: 'Customize the dashboard' }).waitFor();
+    await axeCheck(`[${theme}] customize dialog`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Focus mode' }).click();
+    await page.getByRole('button', { name: 'Show the full dashboard' }).waitFor();
+    await axeCheck(`[${theme}] focus mode`);
+    await page.getByRole('button', { name: 'Show the full dashboard' }).click();
+    await page.locator('[data-section="priorities"]').waitFor();
+    await page.waitForTimeout(200);
+  }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
   await context.close();
@@ -309,6 +452,15 @@ await test('screenshots for review (desktop, light and dark)', async () => {
   await page.goto(BASE);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/desktop-dashboard-light.png`, fullPage: true });
+  await page.locator('.segbar-part').first().focus();
+  await page.locator('.chart-tooltip').waitFor();
+  await page.locator('[data-section="allocation"]').screenshot({ path: `${SHOTS}/chart-allocation-tooltip.png` });
+  await page.locator('[data-section="budget"]').screenshot({ path: `${SHOTS}/chart-budget.png` });
+  await page.locator('[data-section="trend"]').screenshot({ path: `${SHOTS}/chart-trend.png` });
+  await page.locator('[data-section="quickActions"]').getByRole('button', { name: 'Log paycheck' }).click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/desktop-quick-action.png` });
+  await page.keyboard.press('Escape');
   await page.goto(`${BASE}#/bills`);
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/desktop-bills-light.png` });

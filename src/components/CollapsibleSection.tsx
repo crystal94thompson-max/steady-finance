@@ -24,17 +24,23 @@ interface CollapsibleSectionProps {
   optional?: boolean;
   headingLevel?: 2 | 3;
   actions?: ReactNode;
+  /** Controlled mode: the parent owns open/closed (e.g. saved in settings). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  id?: string;
   children: ReactNode;
 }
 
 /** Hides detail until wanted, to reduce information overload. Remembers its state. */
-export function CollapsibleSection({ title, storageId, defaultOpen = true, meta, optional, headingLevel = 2, actions, children }: CollapsibleSectionProps) {
-  const [open, setOpen] = useState(() => readStored(storageId, defaultOpen));
+export function CollapsibleSection({ title, storageId, defaultOpen = true, meta, optional, headingLevel = 2, actions, children, open: controlledOpen, onOpenChange, id }: CollapsibleSectionProps) {
+  const [uncontrolledOpen, setOpen] = useState(() => readStored(storageId, defaultOpen));
+  const open = controlledOpen ?? uncontrolledOpen;
   const contentId = useId();
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
 
   const toggle = () => {
     const next = !open;
+    if (onOpenChange) return onOpenChange(next);
     setOpen(next);
     if (storageId) {
       try {
@@ -46,7 +52,7 @@ export function CollapsibleSection({ title, storageId, defaultOpen = true, meta,
   };
 
   return (
-    <section className={`collapsible ${open ? 'is-open' : ''}`}>
+    <section className={`collapsible ${open ? 'is-open' : ''}`} id={id}>
       <div className="collapsible-header">
         <Heading className="collapsible-heading">
           <button type="button" className="collapsible-toggle" aria-expanded={open} aria-controls={contentId} onClick={toggle}>

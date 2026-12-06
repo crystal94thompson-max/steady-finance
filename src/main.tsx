@@ -6,6 +6,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
+import './styles/dashboard.css';
 
 // Ask the browser to keep our data even when storage is low (silently ignored if unsupported).
 void requestPersistentStorage().catch(() => undefined);

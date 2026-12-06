@@ -49,6 +49,8 @@ export interface EntityDef {
   titleField: string;
   fields: FieldDef[];
   defaultSort: { field: string; direction: 'asc' | 'desc' };
+  /** Rules that involve more than one field. Returns field key -> message. */
+  validate?: (values: Record<string, unknown>) => Record<string, string>;
 }
 
 const opts = (pairs: Record<string, string>): FieldOption[] => Object.entries(pairs).map(([value, label]) => ({ value, label }));
@@ -78,7 +80,7 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     fields: [
       { key: 'name', label: 'Account name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Everyday checking' },
       { key: 'type', label: 'Type', type: 'select', required: true, options: ACCOUNT_TYPE_OPTIONS, defaultValue: 'checking', column: true, filterable: true },
-      { key: 'balanceCents', label: 'Current balance', shortLabel: 'Balance', type: 'money', required: true, column: true, help: 'For credit cards and loans, enter the amount owed.' },
+      { key: 'balanceCents', label: 'Current balance', shortLabel: 'Balance', type: 'money', required: true, help: 'What your bank shows now. For credit cards and loans, enter the amount owed. Entries you add afterwards adjust it automatically.' },
       { key: 'institution', label: 'Bank or provider', shortLabel: 'Bank', type: 'text', column: true, searchable: true, primary: true },
       { key: 'balanceAsOf', label: 'Balance checked on', type: 'date' },
       { key: 'includeInNetWorth', label: 'Include in net worth', type: 'boolean', defaultValue: true },
@@ -95,6 +97,7 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'name', label: 'Category name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Groceries' },
       { key: 'kind', label: 'Used for', type: 'select', required: true, options: opts({ expense: 'Spending', income: 'Income', transfer: 'Transfers' }), defaultValue: 'expense', column: true, filterable: true },
       { key: 'monthlyBudgetCents', label: 'Monthly budget', shortLabel: 'Budget', type: 'money', column: true, primary: true, help: 'Optional. Leave blank for no limit.' },
+      { key: 'isEssential', label: 'Essential (needed every month)', shortLabel: 'Essential', type: 'boolean', defaultValue: false, primary: true, column: true, filterable: true, help: 'The rest of an essential budget is set aside in safe-to-spend.' },
       notesField,
     ],
   },
@@ -104,14 +107,25 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     plural: 'transactions',
     titleField: 'description',
     defaultSort: { field: 'date', direction: 'desc' },
+    validate: (v) => {
+      const errors: Record<string, string> = {};
+      if (v.kind === 'transfer') {
+        if (!v.accountId) errors.accountId = 'Choose the account the money leaves.';
+        if (v.transferAccountId && v.transferAccountId === v.accountId) errors.transferAccountId = 'Choose a different account to move money to.';
+      } else if (v.transferAccountId) {
+        errors.transferAccountId = 'Only transfers have a “to” account. Change the type to Transfer or clear this.';
+      }
+      return errors;
+    },
     fields: [
       { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
       { key: 'description', label: 'Description', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Grocery store' },
       { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0, help: 'Enter a positive amount.' },
       { key: 'kind', label: 'Type', type: 'select', required: true, options: opts({ expense: 'Money out', income: 'Money in', transfer: 'Transfer' }), defaultValue: 'expense', column: true, filterable: true },
       { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories', column: true, filterable: true, primary: true },
-      { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', column: true, filterable: true },
-      { key: 'status', label: 'Status', type: 'select', options: opts({ cleared: 'Cleared', pending: 'Pending' }), defaultValue: 'cleared', filterable: true },
+      { key: 'accountId', label: 'Account', type: 'reference', ref: 'accounts', column: true, filterable: true, help: 'For a transfer or card payment, the account the money leaves.' },
+      { key: 'transferAccountId', label: 'To account (transfers only)', type: 'reference', ref: 'accounts', help: 'For a transfer or credit card payment: where the money goes.' },
+      { key: 'status', label: 'Status', type: 'select', options: opts({ cleared: 'Cleared', pending: 'Pending' }), defaultValue: 'cleared', filterable: true, help: 'Pending means it has not left the account yet.' },
       notesField,
     ],
   },
@@ -147,6 +161,39 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'dueDate', label: 'Was due', type: 'date', required: true, column: true },
       { key: 'paidDate', label: 'Paid on', type: 'date', required: true, column: true, defaultValue: '@today' },
       { key: 'amountCents', label: 'Amount paid', type: 'money', required: true, column: true, min: 0 },
+      { key: 'accountId', label: 'Paid from account', type: 'reference', ref: 'accounts' },
+      { key: 'transactionId', label: 'Transaction', type: 'reference', ref: 'transactions', hidden: true },
+      notesField,
+    ],
+  },
+  debtPayments: {
+    table: 'debtPayments',
+    singular: 'debt payment',
+    plural: 'debt payments',
+    titleField: 'date',
+    defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'debtId', label: 'Debt', type: 'reference', ref: 'debts', required: true, column: true, filterable: true },
+      { key: 'date', label: 'Paid on', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'amountCents', label: 'Amount paid', type: 'money', required: true, column: true, min: 0 },
+      { key: 'dueDate', label: 'Payment due date covered', shortLabel: 'For due date', type: 'date', column: true, help: 'Leave blank for an extra payment.' },
+      { key: 'accountId', label: 'Paid from account', type: 'reference', ref: 'accounts' },
+      { key: 'transactionId', label: 'Transaction', type: 'reference', ref: 'transactions', hidden: true },
+      notesField,
+    ],
+  },
+  goalContributions: {
+    table: 'goalContributions',
+    singular: 'savings contribution',
+    plural: 'savings contributions',
+    titleField: 'date',
+    defaultSort: { field: 'date', direction: 'desc' },
+    fields: [
+      { key: 'goalId', label: 'Goal', type: 'reference', ref: 'goals', required: true, column: true, filterable: true },
+      { key: 'date', label: 'Date', type: 'date', required: true, column: true, defaultValue: '@today' },
+      { key: 'amountCents', label: 'Amount', type: 'money', required: true, column: true, min: 0 },
+      { key: 'accountId', label: 'Moved from account', type: 'reference', ref: 'accounts' },
+      { key: 'transactionId', label: 'Transaction', type: 'reference', ref: 'transactions', hidden: true },
       notesField,
     ],
   },
@@ -214,6 +261,7 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'minimumPaymentCents', label: 'Minimum payment', shortLabel: 'Minimum', type: 'money', required: true, column: true, min: 0 },
       { key: 'aprBps', label: 'Interest rate (APR %)', shortLabel: 'APR', type: 'percent', column: true, primary: true, min: 0, max: 100 },
       { key: 'nextDueDate', label: 'Next payment due', shortLabel: 'Next due', type: 'date', column: true, primary: true },
+      { key: 'originalBalanceCents', label: 'Starting balance', type: 'money', min: 0, help: 'What you owed when you started tracking. Used to show payoff progress.' },
       { key: 'lender', label: 'Lender', type: 'text', searchable: true },
       { key: 'accountId', label: 'Linked account', type: 'reference', ref: 'accounts' },
       notesField,
@@ -232,6 +280,7 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'goalType', label: 'Type', type: 'select', required: true, options: opts({ emergency: 'Emergency fund', sinking_fund: 'Planned expense', purchase: 'Purchase', other: 'Other' }), defaultValue: 'other', column: true, filterable: true },
       { key: 'priority', label: 'Priority', type: 'select', required: true, options: opts({ high: 'High', medium: 'Medium', low: 'Low' }), defaultValue: 'medium', filterable: true },
       { key: 'targetDate', label: 'Target date', type: 'date', column: true, primary: true },
+      { key: 'monthlyContributionCents', label: 'Plan to save each month', shortLabel: 'Monthly plan', type: 'money', min: 0, primary: true, help: 'This amount is set aside before safe-to-spend is worked out.' },
       { key: 'accountId', label: 'Saved in account', type: 'reference', ref: 'accounts' },
       notesField,
     ],

@@ -2,7 +2,9 @@ import { CollapsibleSection } from '../components/CollapsibleSection';
 import { DueBadge, Amount, ProgressBar } from '../components/display';
 import { RecordManager } from '../components/RecordManager';
 import type { Column } from '../components/DataTable';
-import type { AnyRecord, Bill, Debt, Goal, Subscription } from '../db/types';
+import type { Account, AnyRecord, Bill, Debt, Goal, Subscription } from '../db/types';
+import { useRecords } from '../hooks/useRecords';
+import { currentBalance, isLiability } from '../finance/ledger';
 import { dueStatus, monthlyInterest, progress } from '../lib/calculations';
 import { today } from '../lib/dates';
 import { monthlyEquivalent } from '../lib/recurrence';
@@ -10,9 +12,25 @@ import { useSettings } from '../state/SettingsContext';
 import { ModulePage } from './ModulePlaceholder';
 
 export function AccountsPage() {
+  const transactions = useRecords('transactions', { includeArchived: false }) ?? [];
+  const balance = (row: AnyRecord) => currentBalance(row as Account, transactions);
+  const balanceColumn: Column<AnyRecord> = {
+    key: 'currentBalance',
+    label: 'Balance',
+    align: 'end',
+    sortable: true,
+    sortValue: balance,
+    render: (row) => (
+      <span className="stack-xs">
+        <Amount cents={balance(row)} />
+        {isLiability(row as Account) && <span className="muted small">owed</span>}
+      </span>
+    ),
+  };
   return (
     <ModulePage moduleId="accounts">
-      <RecordManager table="accounts" emptyIcon="wallet" emptyText="Add the accounts you use: checking, savings, cards, cash, or loans. No account numbers are needed." />
+      <p className="muted small">Balances include entries added since you last updated them. Update a balance any time from the dashboard (“Update balance”) or by editing the account.</p>
+      <RecordManager table="accounts" extraColumns={[balanceColumn]} emptyIcon="wallet" emptyText="Add the accounts you use: checking, savings, cards, cash, or loans. No account numbers are needed." />
     </ModulePage>
   );
 }
@@ -29,6 +47,9 @@ export function BillsPage() {
   return (
     <ModulePage moduleId="bills">
       <RecordManager table="bills" extraColumns={[statusColumn]} emptyIcon="receipt" emptyText="Add bills like rent, phone, or insurance. Each one needs a name, an amount, and a next due date." />
+      <CollapsibleSection title="Payment history" storageId="bills-payments" defaultOpen={false} optional>
+        <RecordManager table="billPayments" emptyIcon="history" emptyText="Payments you mark as paid on the dashboard appear here." />
+      </CollapsibleSection>
     </ModulePage>
   );
 }
@@ -84,6 +105,9 @@ export function DebtPage() {
   return (
     <ModulePage moduleId="debt">
       <RecordManager table="debts" extraColumns={[interestColumn]} emptyIcon="scale" emptyText="Add what you owe. The balance and minimum payment are enough to start." />
+      <CollapsibleSection title="Payment history" storageId="debt-payments" defaultOpen={false} optional>
+        <RecordManager table="debtPayments" emptyIcon="history" emptyText="Debt payments you record on the dashboard appear here." />
+      </CollapsibleSection>
     </ModulePage>
   );
 }
@@ -107,6 +131,9 @@ export function SavingsPage() {
   return (
     <ModulePage moduleId="savings">
       <RecordManager table="goals" extraColumns={[progressColumn]} emptyIcon="sprout" emptyText="Add something you are saving toward, like an emergency fund or a planned purchase." />
+      <CollapsibleSection title="Contribution history" storageId="savings-contributions" defaultOpen={false} optional>
+        <RecordManager table="goalContributions" emptyIcon="history" emptyText="Savings you add on the dashboard appear here." />
+      </CollapsibleSection>
     </ModulePage>
   );
 }

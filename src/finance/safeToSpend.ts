@@ -1,0 +1,152 @@
+import { addDays, daysBetween, daysInMonth, fromISODate, type ISODate } from '../lib/dates';
+import { sumCents, type Cents } from '../lib/money';
+import { nextOccurrence, occurrencesBetween } from '../lib/recurrence';
+import { active, type FinanceData } from './data';
+import { currentBalance, isLiability, isSpending, pendingOutflow, SPENDABLE_ACCOUNT_TYPES } from './ledger';
+import { inMonth, monthKeyOf } from './period';
+
+export type SafeToSpendStatus = 'complete' | 'estimate' | 'incomplete' | 'empty';
+
+export interface SafeLine {
+  key: 'cash' | 'pending' | 'bills' | 'debts' | 'savings' | 'subscriptions' | 'essentials';
+  label: string;
+  /** Positive amounts add, negative amounts are set aside. */
+  amount: Cents;
+  items: Array<{ label: string; amount: Cents; date?: ISODate }>;
+}
+
+export interface SafeToSpendResult {
+  status: SafeToSpendStatus;
+  amount: Cents;
+  perDay: Cents;
+  until: ISODate;
+  untilReason: 'payday' | 'month-end';
+  days: number;
+  lines: SafeLine[];
+  /** Information that must be added before the number can be trusted. */
+  missing: Array<{ key: string; message: string; to: string }>;
+  /** Assumptions that make this an estimate. */
+  warnings: string[];
+  /** Projected income — shown separately, never included in the amount. */
+  projected: { date: ISODate; amount: Cents; name: string } | null;
+}
+
+export const STALE_BALANCE_DAYS = 14;
+
+/**
+ * Money that can be spent freely from now until the next payday, using only money you
+ * already have. Projected income is reported separately and is never added in.
+ */
+export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpendResult {
+  const transactions = data.transactions.filter((t) => !t.archived);
+  const accounts = active(data.accounts);
+  const accountById = new Map(data.accounts.map((a) => [a.id, a]));
+  const spendable = accounts.filter((a) => SPENDABLE_ACCOUNT_TYPES.has(a.type));
+  const paidFromCash = (accountId: string | null | undefined) => !accountId || !isLiability(accountById.get(accountId));
+
+  const missing: SafeToSpendResult['missing'] = [];
+  const warnings: string[] = [];
+
+  // Horizon: until the day before the next payday (or the end of the month if no payday is set).
+  const tomorrow = addDays(today, 1);
+  const paydays = active(data.incomeSources)
+    .map((s) => ({ s, date: nextOccurrence(s.nextPayDate, s.frequency, tomorrow) }))
+    .filter((p): p is { s: (typeof p)['s']; date: string } => Boolean(p.date))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const next = paydays[0];
+  const monthEnd = `${monthKeyOf(today)}-${String(daysInMonth(fromISODate(today).getFullYear(), fromISODate(today).getMonth())).padStart(2, '0')}`;
+  const until = next ? addDays(next.date, -1) : monthEnd;
+  const untilReason = next ? 'payday' : 'month-end';
+  if (!next) warnings.push('No upcoming payday is set, so this covers the rest of the month.');
+  const days = Math.max(1, daysBetween(today, until) + 1);
+
+  // 1. Money you have now.
+  if (spendable.length === 0) missing.push({ key: 'accounts', message: 'Add a checking or cash account with its current balance.', to: '/accounts' });
+  const cashItems = spendable.map((a) => ({ label: a.name, amount: currentBalance(a, transactions) }));
+  for (const a of spendable) {
+    const checked = a.balanceAsOf ?? a.balanceUpdatedAt?.slice(0, 10) ?? a.createdAt.slice(0, 10);
+    const age = daysBetween(checked, today);
+    if (age > STALE_BALANCE_DAYS) warnings.push(`The balance for ${a.name} was last checked ${age} days ago.`);
+  }
+
+  // 2. Pending money out.
+  const pendingItems = spendable.map((a) => ({ label: a.name, amount: -pendingOutflow(a, transactions) })).filter((i) => i.amount !== 0);
+
+  // 3. Bills due by the horizon (including overdue), paid from cash, not already paid.
+  const billItems: SafeLine['items'] = [];
+  for (const bill of active(data.bills)) {
+    if (!paidFromCash(bill.accountId)) continue;
+    for (const date of occurrencesBetween(bill.dueDate, bill.frequency, bill.dueDate, until)) {
+      billItems.push({ label: bill.name, amount: -bill.amountCents, date });
+    }
+    if (bill.isVariableAmount && bill.dueDate <= until) warnings.push(`${bill.name} changes each time; its usual amount is used.`);
+  }
+
+  // 4. Scheduled debt payments by the horizon.
+  const debtItems: SafeLine['items'] = [];
+  for (const debt of active(data.debts).filter((d) => d.balanceCents > 0)) {
+    if (!debt.nextDueDate) {
+      missing.push({ key: `debt-${debt.id}`, message: `Add the next payment date for ${debt.name}.`, to: '/debt' });
+      continue;
+    }
+    if (debt.nextDueDate <= until) debtItems.push({ label: debt.name, amount: -Math.min(debt.minimumPaymentCents, debt.balanceCents), date: debt.nextDueDate });
+  }
+
+  // 5. Savings still to set aside this month.
+  const monthKey = monthKeyOf(today);
+  const savingsItems: SafeLine['items'] = [];
+  for (const goal of active(data.goals)) {
+    if (!goal.monthlyContributionCents || goal.savedCents >= goal.targetCents) continue;
+    const contributed = sumCents(data.goalContributions.filter((c) => !c.archived && c.goalId === goal.id && inMonth(c.date, monthKey)).map((c) => c.amountCents));
+    const remaining = Math.max(0, goal.monthlyContributionCents - contributed);
+    if (remaining > 0) savingsItems.push({ label: goal.name, amount: -remaining });
+  }
+
+  // 6. Subscriptions renewing by the horizon, charged to cash.
+  const subItems: SafeLine['items'] = [];
+  for (const sub of active(data.subscriptions).filter((s) => s.status === 'active' || s.status === 'trial')) {
+    if (!paidFromCash(sub.accountId)) continue;
+    for (const date of occurrencesBetween(sub.nextRenewalDate, sub.frequency, today, until)) {
+      subItems.push({ label: sub.name, amount: -sub.amountCents, date });
+    }
+  }
+
+  // 7. Essential spending still needed (rest of each essential budget, for the part of the month covered).
+  const essentialItems: SafeLine['items'] = [];
+  const daysLeftInMonth = daysBetween(today, monthEnd) + 1;
+  const share = Math.min(1, days / Math.max(1, daysLeftInMonth));
+  for (const category of active(data.categories).filter((c) => c.isEssential && c.monthlyBudgetCents)) {
+    const spent = sumCents(transactions.filter((t) => isSpending(t) && t.categoryId === category.id && inMonth(t.date, monthKey)).map((t) => t.amountCents));
+    const remaining = Math.max(0, category.monthlyBudgetCents! - spent);
+    const reserve = Math.round(remaining * share);
+    if (reserve > 0) essentialItems.push({ label: category.name, amount: -reserve });
+  }
+
+  const line = (key: SafeLine['key'], label: string, items: SafeLine['items']): SafeLine => ({ key, label, items, amount: sumCents(items.map((i) => i.amount)) });
+  const lines = [
+    line('cash', 'Money in your accounts now', cashItems),
+    line('pending', 'Pending, not yet taken out', pendingItems),
+    line('bills', 'Bills due before then', billItems),
+    line('debts', 'Debt payments due before then', debtItems),
+    line('savings', 'Savings still to set aside this month', savingsItems),
+    line('subscriptions', 'Subscriptions renewing before then', subItems),
+    line('essentials', 'Essential spending still needed', essentialItems),
+  ];
+  const amount = sumCents(lines.map((l) => l.amount));
+
+  const hasAnyData = accounts.length + data.bills.length + data.incomeSources.length + data.debts.length > 0;
+  const status: SafeToSpendStatus = !hasAnyData ? 'empty' : missing.length > 0 ? 'incomplete' : warnings.length > 0 ? 'estimate' : 'complete';
+
+  return {
+    status,
+    amount,
+    perDay: amount > 0 ? Math.floor(amount / days) : 0,
+    until,
+    untilReason,
+    days,
+    lines,
+    missing,
+    warnings: [...new Set(warnings)],
+    projected: next ? { date: next.date, amount: next.s.amountCents, name: next.s.name } : null,
+  };
+}

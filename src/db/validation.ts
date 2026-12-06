@@ -108,5 +108,8 @@ export function validateRecord(entity: EntityDef, input: Record<string, unknown>
     values[field.key] = value;
     if (error) errors[field.key] = error;
   }
+  if (entity.validate) {
+    for (const [key, message] of Object.entries(entity.validate(values))) if (!errors[key]) errors[key] = message;
+  }
   return { ok: Object.keys(errors).length === 0, values, errors };
 }

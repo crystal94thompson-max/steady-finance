@@ -9,6 +9,24 @@ export interface ChecklistItem {
   required: boolean;
 }
 
+export interface RoutineState {
+  items: ChecklistItem[];
+  /** Completed item ids for one period ("YYYY-MM-DD" week start, or "YYYY-MM"); resets automatically. */
+  progress: { period: string; done: string[] };
+}
+
+export interface DashboardPrefs {
+  /** Section ids in display order. Unknown/new sections are added automatically. */
+  order: string[];
+  hidden: string[];
+  collapsed: string[];
+  focusMode: boolean;
+  /** "YYYY-MM" for the overview and charts, or null for the current month. */
+  month: string | null;
+  /** Priorities set aside with "Not now" (only for that day). */
+  skipped: { date: string; ids: string[] };
+}
+
 export interface AppSettings {
   displayName: string;
   theme: ThemePreference;
@@ -45,6 +63,8 @@ export interface AppSettings {
   };
   demoMode: boolean;
   onboardingDismissed: boolean;
+  dashboard: DashboardPrefs;
+  routines: { weekly: RoutineState; monthly: RoutineState };
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -71,6 +91,28 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backup: { autoSnapshots: true, keepSnapshots: 10, lastSnapshotAt: null, lastExportAt: null },
   demoMode: false,
   onboardingDismissed: false,
+  dashboard: { order: [], hidden: [], collapsed: [], focusMode: false, month: null, skipped: { date: '', ids: [] } },
+  routines: {
+    weekly: {
+      items: [
+        { id: 'w-log-spending', label: 'Log any spending you have not entered yet', required: true },
+        { id: 'w-next-bills', label: 'Look at bills due next week', required: true },
+        { id: 'w-balances', label: 'Update account balances from your bank', required: false },
+        { id: 'w-subscriptions', label: 'Check subscriptions renewing soon', required: false },
+      ],
+      progress: { period: '', done: [] },
+    },
+    monthly: {
+      items: [
+        { id: 'm-budget', label: 'Compare spending with your budgets', required: true },
+        { id: 'm-backup', label: 'Download a backup file', required: true },
+        { id: 'm-goals', label: 'Review savings goals and debt progress', required: false },
+        { id: 'm-unused', label: 'Cancel subscriptions you no longer use', required: false },
+        { id: 'm-next-month', label: 'Look ahead at next month’s bills and paydays', required: false },
+      ],
+      progress: { period: '', done: [] },
+    },
+  },
 };
 
 const SETTINGS_KEY = 'app';
