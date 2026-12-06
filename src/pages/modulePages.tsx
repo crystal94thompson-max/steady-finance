@@ -1,32 +1,14 @@
 import { CollapsibleSection } from '../components/CollapsibleSection';
-import { DueBadge, Amount, ProgressBar } from '../components/display';
+import { Amount, ProgressBar } from '../components/display';
 import { RecordManager } from '../components/RecordManager';
 import type { Column } from '../components/DataTable';
-import type { AnyRecord, Bill, Debt, Goal, Subscription } from '../db/types';
-import { dueStatus, monthlyInterest, progress } from '../lib/calculations';
-import { today } from '../lib/dates';
+import type { AnyRecord, Debt, Goal, Subscription } from '../db/types';
+import { monthlyInterest, progress } from '../lib/calculations';
 import { monthlyEquivalent } from '../lib/recurrence';
-import { useSettings } from '../state/SettingsContext';
 import { ModulePage } from './ModulePlaceholder';
+import { PaycheckBills } from './bills/PaycheckBills';
 
-export function BillsPage() {
-  const { settings } = useSettings();
-  const statusColumn: Column<AnyRecord> = {
-    key: 'status',
-    label: 'Status',
-    sortable: true,
-    sortValue: (row) => (row as Bill).dueDate,
-    render: (row) => <DueBadge status={dueStatus((row as Bill).dueDate, today(), { soonDays: settings.reminders.dueSoonDays })} />,
-  };
-  return (
-    <ModulePage moduleId="bills">
-      <RecordManager table="bills" extraColumns={[statusColumn]} emptyIcon="receipt" emptyText="Add bills like rent, phone, or insurance. Each one needs a name, an amount, and a next due date." />
-      <CollapsibleSection title="Payment history" storageId="bills-payments" defaultOpen={false} optional>
-        <RecordManager table="billPayments" emptyIcon="history" emptyText="Payments you mark as paid on the dashboard appear here." />
-      </CollapsibleSection>
-    </ModulePage>
-  );
-}
+export { BillsPage } from './bills/BillsPage';
 
 export function SubscriptionsPage() {
   const monthlyColumn: Column<AnyRecord> = {
@@ -62,6 +44,9 @@ export function PaycheckPage() {
     <ModulePage moduleId="paycheck">
       <CollapsibleSection title="Income" storageId="paycheck-income">
         <RecordManager table="incomeSources" emptyIcon="paycheck" emptyText="Add where your money comes from and when it arrives. This will power the paycheck plan." />
+      </CollapsibleSection>
+      <CollapsibleSection title="Bills by paycheck" storageId="paycheck-bills">
+        <PaycheckBills />
       </CollapsibleSection>
     </ModulePage>
   );

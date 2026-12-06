@@ -1,4 +1,6 @@
-import type { Bill, Debt, IncomeSource, Reminder, Subscription } from '../db/types';
+import type { Bill, BillOccurrence, BillPayment, Debt, IncomeSource, Reminder, Subscription } from '../db/types';
+import { EMPTY_FINANCE_DATA, type FinanceData } from '../finance/data';
+import { isOpen, recurringItems } from '../finance/recurring';
 import { dueStatus, type DueStatus } from './calculations';
 import { addDays, type ISODate } from './dates';
 import { occurrencesBetween } from './recurrence';
@@ -17,10 +19,16 @@ export interface AgendaItem {
   autopay?: boolean;
   sourceTable: string;
   sourceId: string;
+  /** Bills: the due date (occurrence) this is for, when stored. */
+  occurrenceId?: string | null;
+  /** Bills: part of it is paid; amountCents is what is left. */
+  partial?: boolean;
 }
 
 export interface AgendaSources {
   bills?: Bill[];
+  billOccurrences?: BillOccurrence[];
+  billPayments?: BillPayment[];
   subscriptions?: Subscription[];
   incomeSources?: IncomeSource[];
   debts?: Debt[];
@@ -36,35 +44,31 @@ export function buildAgenda(sources: AgendaSources, from: ISODate, days: number,
   const items: AgendaItem[] = [];
   const active = <T extends { archived: number }>(rows: T[] = []) => rows.filter((r) => !r.archived);
 
-  for (const bill of active(sources.bills)) {
-    // A bill's dueDate is the next unpaid due date; if it is in the past, it is overdue.
-    const dates = bill.dueDate < from ? [bill.dueDate, ...occurrencesBetween(bill.dueDate, bill.frequency, from, to).filter((d) => d !== bill.dueDate)] : occurrencesBetween(bill.dueDate, bill.frequency, from, to);
-    for (const date of dates) {
-      items.push({
-        key: `bill-${bill.id}-${date}`, date, kind: 'bill', title: bill.name, amountCents: bill.amountCents,
-        status: dueStatus(date, from, { soonDays }), required: !bill.autopay, autopay: bill.autopay, sourceTable: 'bills', sourceId: bill.id,
-      });
-    }
-  }
-  for (const sub of active(sources.subscriptions).filter((s) => s.status === 'active' || s.status === 'trial')) {
-    for (const date of occurrencesBetween(sub.nextRenewalDate, sub.frequency, from, to)) {
-      items.push({
-        key: `sub-${sub.id}-${date}`, date, kind: 'subscription', title: sub.status === 'trial' ? `${sub.name} (trial ends)` : sub.name,
-        amountCents: sub.amountCents, status: dueStatus(date, from, { soonDays }), required: sub.status === 'trial', sourceTable: 'subscriptions', sourceId: sub.id,
-      });
-    }
+  // Bills, subscriptions and debt payments come from the shared recurring list, so a subscription
+  // or debt that a bill stands for appears once. Unpaid bills from before `from` are included.
+  const data: FinanceData = {
+    ...EMPTY_FINANCE_DATA, bills: sources.bills ?? [], billOccurrences: sources.billOccurrences ?? [], billPayments: sources.billPayments ?? [],
+    subscriptions: sources.subscriptions ?? [], debts: sources.debts ?? [],
+  };
+  for (const item of recurringItems(data, addDays(from, -120), to, from)) {
+    if (item.source === 'bill' && !isOpen(item)) continue;
+    if (item.source === 'debt' && item.date < from && item.date !== data.debts.find((d) => d.id === item.sourceId)?.nextDueDate) continue;
+    const kind: AgendaKind = item.source;
+    const sub = item.source === 'subscription' ? data.subscriptions.find((x) => x.id === item.sourceId) : undefined;
+    items.push({
+      key: item.key, date: item.date, kind, title: sub?.status === 'trial' ? `${sub.name} (trial ends)` : item.title,
+      amountCents: item.source === 'bill' ? item.remainingCents : item.amountDueCents,
+      status: dueStatus(item.date, from, { soonDays }),
+      required: item.source === 'bill' ? !item.autopay || item.date < from : item.source === 'subscription' ? sub?.status === 'trial' : true,
+      autopay: item.source === 'bill' ? item.autopay : undefined,
+      sourceTable: item.source === 'bill' ? 'bills' : item.source === 'debt' ? 'debts' : 'subscriptions', sourceId: item.sourceId,
+      occurrenceId: item.occurrence?.id ?? null, partial: item.status === 'partial',
+    });
   }
   for (const income of active(sources.incomeSources)) {
     for (const date of occurrencesBetween(income.nextPayDate, income.frequency, from, to)) {
       items.push({ key: `inc-${income.id}-${date}`, date, kind: 'income', title: income.name, amountCents: income.amountCents, status: 'upcoming', required: false, sourceTable: 'incomeSources', sourceId: income.id });
     }
-  }
-  for (const debt of active(sources.debts)) {
-    if (!debt.nextDueDate || debt.nextDueDate > to) continue;
-    items.push({
-      key: `debt-${debt.id}`, date: debt.nextDueDate, kind: 'debt', title: `${debt.name} payment`, amountCents: debt.minimumPaymentCents,
-      status: dueStatus(debt.nextDueDate, from, { soonDays }), required: true, sourceTable: 'debts', sourceId: debt.id,
-    });
   }
   for (const reminder of active(sources.reminders).filter((r) => !r.done)) {
     if (reminder.dueDate > to) continue;

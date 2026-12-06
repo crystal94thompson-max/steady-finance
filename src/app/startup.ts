@@ -1,14 +1,16 @@
 import { pruneActivity } from '../db/activity';
 import { dailySnapshotIfDue } from '../db/backup';
-import { db } from '../db/database';
 import { getSettings, updateSettings } from '../db/settings';
-import { buildAgenda } from '../lib/agenda';
 import { today } from '../lib/dates';
 import { takeDailySnapshots } from '../finance/accounts';
+import { billReminderSummary } from '../finance/billReminders';
+import { ensureBillOccurrences } from '../finance/bills';
+import { loadFinanceData } from '../finance/data';
 
 /** Quiet housekeeping when the app opens. Failures here never block the app. */
 export async function runStartupTasks(): Promise<void> {
   try {
+    await syncBills();
     await dailySnapshotIfDue();
     await takeDailySnapshots();
     await pruneActivity();
@@ -19,20 +21,33 @@ export async function runStartupTasks(): Promise<void> {
 
 const NOTIFIED_KEY = 'steady.lastNotified';
 
-/** At most one device notification per day, only if turned on and something needs attention. */
+/**
+ * At most one device notification per day, only if turned on: a single summary of upcoming
+ * bills (never one alert per bill) plus any required reminders. Nothing is ever paid automatically.
+ */
 export async function maybeNotify(): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
   const settings = await getSettings();
   if (!settings.reminders.enabled || !settings.reminders.browserNotifications) return;
   const todayDate = today();
   if (localStorage.getItem(NOTIFIED_KEY) === todayDate) return;
-  const [bills, debts, reminders] = await Promise.all([db.bills.toArray(), db.debts.toArray(), db.reminders.toArray()]);
-  const needs = buildAgenda({ bills, debts, reminders }, todayDate, settings.reminders.dueSoonDays, settings.reminders.dueSoonDays).filter(
-    (i) => i.required && i.status !== 'upcoming',
-  );
-  if (needs.length === 0) return;
+  if (settings.bills.summarySnoozedUntil && settings.bills.summarySnoozedUntil > todayDate) return;
+  const data = await loadFinanceData();
+  const summary = billReminderSummary(data, settings, todayDate);
+  const reminders = data.reminders.filter((r) => !r.archived && !r.done && r.isRequired && r.dueDate <= todayDate).length;
+  if (summary.items.length === 0 && reminders === 0) return;
   localStorage.setItem(NOTIFIED_KEY, todayDate);
-  new Notification('Steady', { body: `${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} your attention. Open the Dashboard to see.`, tag: 'steady-daily' });
+  const parts = [summary.text, reminders ? `${reminders} ${reminders === 1 ? 'reminder' : 'reminders'} for today.` : ''].filter(Boolean);
+  new Notification('Steady', { body: `${parts.join(' ')} Open Bills to see them together.`, tag: 'steady-daily' });
+}
+
+/** Bring bill due dates up to date when the app opens (also kept in sync while it is open). */
+export async function syncBills(): Promise<void> {
+  try {
+    await ensureBillOccurrences(today());
+  } catch (error) {
+    console.warn('Bill schedule sync skipped:', error);
+  }
 }
 
 export { updateSettings };

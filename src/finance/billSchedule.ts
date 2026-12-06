@@ -1,5 +1,5 @@
-import type { Bill, BillOccurrence, BillPayment } from '../db/types';
-import { addDays, type ISODate } from '../lib/dates';
+import type { Bill, BillOccurrence, BillPayment, Transaction } from '../db/types';
+import { addDays, daysBetween, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
 import { adjustForWeekend, monthlyEquivalent, occurrencesBetween, yearlyEquivalent, type Schedule } from '../lib/recurrence';
 
@@ -94,4 +94,12 @@ export function isUntouched(occurrence: BillOccurrence, payments: BillPayment[])
 /** Which month's checklist an occurrence belongs to: the month it was rolled into, or the month it is due. */
 export function checklistMonthOf(occurrence: BillOccurrence): string {
   return occurrence.carriedToMonth ?? occurrence.dueDate.slice(0, 7);
+}
+
+/** Entries that look like a bill payment already recorded (same amount, within 4 days, not linked to anything). */
+export function matchingTransactions(transactions: Transaction[], input: { amountCents: Cents; date: ISODate; accountId?: string | null }, usedIds: Set<string> = new Set()): Transaction[] {
+  return transactions
+    .filter((t) => !t.archived && !t.linkedId && !usedIds.has(t.id) && (t.kind === 'expense' || t.kind === 'transfer') && t.amountCents === input.amountCents
+      && Math.abs(daysBetween(t.date, input.date)) <= 4 && (!input.accountId || t.accountId === input.accountId))
+    .sort((a, b) => Math.abs(daysBetween(a.date, input.date)) - Math.abs(daysBetween(b.date, input.date)));
 }

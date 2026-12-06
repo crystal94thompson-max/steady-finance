@@ -21,14 +21,16 @@ const KIND: Record<AgendaKind, { label: string; icon: IconName }> = {
 export function useAgenda(days: number): AgendaItem[] | undefined {
   const { settings } = useSettings();
   return useLiveQuery(async () => {
-    const [bills, subscriptions, incomeSources, debts, reminders] = await Promise.all([
+    const [bills, billOccurrences, billPayments, subscriptions, incomeSources, debts, reminders] = await Promise.all([
       db.bills.toArray(),
+      db.billOccurrences.toArray(),
+      db.billPayments.toArray(),
       db.subscriptions.toArray(),
       db.incomeSources.toArray(),
       db.debts.toArray(),
       db.reminders.toArray(),
     ]);
-    return buildAgenda({ bills, subscriptions, incomeSources, debts, reminders }, today(), days, settings.reminders.dueSoonDays);
+    return buildAgenda({ bills, billOccurrences, billPayments, subscriptions, incomeSources, debts, reminders }, today(), days, settings.reminders.dueSoonDays);
   }, [days, settings.reminders.dueSoonDays]);
 }
 

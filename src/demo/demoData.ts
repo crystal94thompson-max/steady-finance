@@ -29,6 +29,8 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     retirement: createId(),
     loanAccount: createId(),
     household: createId(),
+    electric: createId(),
+    studentLoan: createId(),
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
@@ -82,9 +84,18 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     ],
     transactions: recent,
     bills: [
-      { ...demo, id: ids.rent, name: 'Sample Rent', amountCents: 120_000, isVariableAmount: false, frequency: 'monthly', dueDate: d(6), accountId: ids.checking, categoryId: ids.housing, autopay: false, isEssential: true, reminderDaysBefore: 3, website: '' },
-      { ...demo, name: 'Sample Electric', amountCents: 8_400, isVariableAmount: true, frequency: 'monthly', dueDate: d(2), accountId: ids.checking, categoryId: ids.utilities, autopay: true, isEssential: true, reminderDaysBefore: 2, website: '' },
+      // The due date is the first one on the schedule; later ones follow from it.
+      { ...demo, id: ids.rent, name: 'Sample Rent', amountCents: 120_000, isVariableAmount: false, frequency: 'monthly', dueDate: addMonths(d(6), -3), accountId: ids.checking, categoryId: ids.housing, autopay: false, isEssential: true, reminderDaysBefore: 5, website: '', incomeSourceId: ids.job, paycheckSplit: '2' },
+      { ...demo, id: ids.electric, name: 'Sample Electric', amountCents: 8_400, isVariableAmount: true, frequency: 'monthly', dueDate: addMonths(d(2), -3), accountId: ids.checking, categoryId: ids.utilities, autopay: true, isEssential: true, reminderDaysBefore: 2, website: 'https://example.com/pay' },
       { ...demo, name: 'Sample Phone', amountCents: 4_500, isVariableAmount: false, frequency: 'monthly', dueDate: d(-1), accountId: ids.card, categoryId: ids.utilities, autopay: false, isEssential: true, reminderDaysBefore: 2, website: '' },
+      { ...demo, name: 'Sample Internet', amountCents: 6_000, isVariableAmount: false, frequency: 'every4weeks', dueDate: d(11), accountId: ids.checking, categoryId: ids.utilities, autopay: true, isEssential: true, weekendRule: 'after', website: '' },
+      { ...demo, name: 'Sample Car Insurance', amountCents: 32_000, isVariableAmount: false, frequency: 'quarterly', dueDate: d(24), accountId: ids.checking, categoryId: null, autopay: false, isEssential: true, website: '' },
+      { ...demo, name: 'Sample Student Loan', amountCents: 11_200, isVariableAmount: false, frequency: 'monthly', dueDate: d(20), accountId: ids.checking, categoryId: null, autopay: false, isEssential: true, coversTable: 'debts', coversId: ids.studentLoan, website: '' },
+    ],
+    // Earlier due dates that were already paid, so history and averages have something to show.
+    billOccurrences: [
+      ...[-3, -2, -1].map((m) => ({ ...demo, id: `${ids.rent}-${m}`, billId: ids.rent, scheduledDate: addMonths(d(6), m), dueDate: addMonths(d(6), m), amountDueCents: 120_000 })),
+      ...[[-3, 7_900], [-2, 8_650], [-1, 9_300]].map(([m, amount]) => ({ ...demo, id: `${ids.electric}-${m}`, billId: ids.electric, scheduledDate: addMonths(d(2), m), dueDate: addMonths(d(2), m), amountDueCents: amount, amountIsActual: true })),
     ],
     subscriptions: [
       { ...demo, name: 'Sample Video Streaming', amountCents: 1_549, frequency: 'monthly', nextRenewalDate: d(9), status: 'active', stillUseful: 'yes', accountId: ids.card, categoryId: ids.fun, cancelHowTo: '' },
@@ -92,12 +103,13 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       { ...demo, name: 'Sample Fitness App', amountCents: 999, frequency: 'monthly', nextRenewalDate: d(4), status: 'trial', trialEndsOn: d(4), stillUseful: 'unsure', accountId: ids.card, categoryId: ids.fun, cancelHowTo: 'Settings → Account → Cancel' },
     ],
     billPayments: [
-      { ...demo, billId: ids.rent, dueDate: addMonths(d(6), -1), paidDate: addMonths(d(4), -1), amountCents: 120_000, accountId: null, transactionId: null },
+      ...[-3, -2, -1].map((m) => ({ ...demo, billId: ids.rent, occurrenceId: `${ids.rent}-${m}`, dueDate: addMonths(d(6), m), paidDate: addMonths(d(4), m), amountCents: 120_000, accountId: null, transactionId: null, createdTransaction: false })),
+      ...[[-3, 7_900], [-2, 8_650], [-1, 9_300]].map(([m, amount]) => ({ ...demo, billId: ids.electric, occurrenceId: `${ids.electric}-${m}`, dueDate: addMonths(d(2), m), paidDate: addMonths(d(2), m), amountCents: amount, accountId: null, transactionId: null, createdTransaction: false })),
     ],
     incomeSources: [{ ...demo, id: ids.job, name: 'Sample Job', amountCents: 165_000, isVariableAmount: false, frequency: 'biweekly', nextPayDate: d(9), accountId: ids.checking }],
     debts: [
       { ...demo, id: ids.cardDebt, name: 'Sample Credit Card', debtType: 'credit_card', lender: 'Example Card Co.', originalBalanceCents: 120_000, balanceCents: 61_520, aprBps: 2_299, minimumPaymentCents: 3_500, nextDueDate: d(12), accountId: ids.card },
-      { ...demo, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount },
+      { ...demo, id: ids.studentLoan, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount },
     ],
     goals: [
       { ...demo, id: ids.emergency, name: 'Sample Emergency Fund', goalType: 'emergency', targetCents: 300_000, savedCents: 120_000, monthlyContributionCents: 20_000, targetDate: d(180), priority: 'high', accountId: ids.savings },

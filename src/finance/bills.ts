@@ -4,12 +4,12 @@ import { ENTITIES } from '../db/entities';
 import { buildRecord, repo } from '../db/repository';
 import type { Bill, BillAttachment, BillChecklist, BillOccurrence, BillPayment, Debt, DebtPayment, Transaction } from '../db/types';
 import { validateRecord } from '../db/validation';
-import { addDays, addMonths, daysBetween, today as todayISO, type ISODate } from '../lib/dates';
+import { addDays, addMonths, today as todayISO, type ISODate } from '../lib/dates';
 import { createId, nowISO } from '../lib/ids';
 import type { Cents } from '../lib/money';
 import { DuplicateError, type UndoInfo } from './actions';
 import {
-  BILL_HORIZON_DAYS, checklistMonthOf, expectedDates, isBillActive, isUntouched, occurrenceStatus, OPEN_STATUSES, paidAmount, paymentsFor,
+  BILL_HORIZON_DAYS, checklistMonthOf, matchingTransactions, expectedDates, isBillActive, isUntouched, occurrenceStatus, OPEN_STATUSES, paidAmount, paymentsFor,
 } from './billSchedule';
 
 /**
@@ -110,6 +110,8 @@ async function ensureChecklistInTx(month: string): Promise<BillChecklist> {
   const ids = occurrences.map((o) => o.id);
   if (!existing) {
     const record = buildRecord<BillChecklist>({ month, occurrenceIds: ids });
+    // Nothing due that month yet: no record is stored (an empty app stays empty).
+    if (ids.length === 0) return record;
     await db.billChecklists.add(record);
     return record;
   }
@@ -170,12 +172,9 @@ export async function removeBillAttachment(billId: string, attachmentId: string)
 
 /** Unlinked entries that look like this payment (same amount, within a few days), so it can be linked instead of entered twice. */
 export async function findMatchingTransactions(input: { amountCents: Cents; date: ISODate; accountId?: string | null }): Promise<Transaction[]> {
-  const from = addDays(input.date, -4);
-  const to = addDays(input.date, 4);
-  const candidates = await db.transactions.where('date').between(from, to, true, true).toArray();
-  return candidates
-    .filter((t) => !t.archived && !t.linkedId && (t.kind === 'expense' || t.kind === 'transfer') && t.amountCents === input.amountCents && (!input.accountId || t.accountId === input.accountId))
-    .sort((a, b) => Math.abs(daysBetween(a.date, input.date)) - Math.abs(daysBetween(b.date, input.date)));
+  const candidates = await db.transactions.where('date').between(addDays(input.date, -4), addDays(input.date, 4), true, true).toArray();
+  const used = new Set((await db.billPayments.toArray()).filter((p) => !p.archived && p.transactionId).map((p) => p.transactionId!));
+  return matchingTransactions(candidates, input, used);
 }
 
 export interface RecordBillPaymentInput {

@@ -7,12 +7,14 @@ import {
   addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment, recordSubscriptionCharge,
   undoAction, updateAccountBalance, type UndoInfo,
 } from '../../finance/actions';
+import { matchingTransactions } from '../../finance/billSchedule';
 import { recordBillPayment } from '../../finance/bills';
+import { openBillsThrough, recurringItems } from '../../finance/recurring';
 import { active, type FinanceData } from '../../finance/data';
 import { currentBalance, isLiability, SPENDABLE_ACCOUNT_TYPES } from '../../finance/ledger';
 import type { ActionRequest, QuickActionType } from '../../finance/priorities';
-import { today } from '../../lib/dates';
-import { centsToDecimalString, parseMoney, type Cents } from '../../lib/money';
+import { addDays, today } from '../../lib/dates';
+import { centsToDecimalString, parseMoney, sumCents, type Cents } from '../../lib/money';
 import { useSettings } from '../../state/SettingsContext';
 import { useToast } from '../../state/ToastContext';
 import { RecordDetails, type DetailsTarget } from './RecordDetails';
@@ -71,6 +73,17 @@ function moneyStr(cents: Cents | null | undefined): string {
   return typeof cents === 'number' ? centsToDecimalString(cents) : '';
 }
 
+/** The due date a bill payment is for: the one asked for, or the earliest still open. */
+function billPaymentValues(data: FinanceData, billId: string, occurrenceId = '', dueDate = ''): Values {
+  if (!billId) return { billId: '', occurrenceId: '', dueDate: '', amount: '' };
+  const open = openBillsThrough(data, addDays(today(), 400), today()).filter((i) => i.sourceId === billId);
+  const all = recurringItems(data, addDays(today(), -400), addDays(today(), 400), today(), { sources: ['bill'] }).filter((i) => i.sourceId === billId);
+  const item = (occurrenceId && all.find((i) => i.occurrence?.id === occurrenceId)) || (dueDate && all.find((i) => i.date === dueDate)) || open[0];
+  const bill = data.bills.find((b) => b.id === billId);
+  if (!item) return { billId, occurrenceId: '', dueDate: dueDate || bill?.dueDate || '', amount: moneyStr(bill?.amountCents) };
+  return { billId, occurrenceId: item.occurrence?.id ?? '', dueDate: item.date, amount: moneyStr(item.remainingCents || item.amountDueCents) };
+}
+
 /** Starting values, so the usual case needs no typing at all. */
 function initialFor(request: ActionRequest, data: FinanceData): Values {
   const p = request.prefill ?? {};
@@ -82,7 +95,7 @@ function initialFor(request: ActionRequest, data: FinanceData): Values {
       return { date: now, description: '', amount: '', kind: str(p.kind) || 'expense', categoryId: '', accountId: defaultAccount, transferAccountId: '', pending: false };
     case 'billPayment': {
       const bill = data.bills.find((b) => b.id === p.billId);
-      return { billId: bill?.id ?? '', dueDate: str(p.dueDate) || bill?.dueDate || '', paidDate: now, amount: moneyStr(bill?.amountCents), accountId: bill?.autopay ? '' : defaultAccount };
+      return { ...billPaymentValues(data, bill?.id ?? '', str(p.occurrenceId), str(p.dueDate)), ...(str(p.amount) ? { amount: str(p.amount) } : {}), paidDate: now, accountId: bill?.accountId || defaultAccount, actualAmount: '', linkTransactionId: '' };
     }
     case 'paycheck': {
       const source = data.incomeSources.find((s) => s.id === p.incomeSourceId) ?? (active(data.incomeSources).length === 1 ? active(data.incomeSources)[0] : undefined);
@@ -148,10 +161,21 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
           break;
         }
         case 'billPayment':
+        {
           if (!v('billId')) throw new Error('Choose which bill you paid.');
-          undo = await recordBillPayment({ billId: v('billId'), dueDate: v('dueDate') || undefined, paidDate: v('paidDate'), amountCents: amount!, accountId: v('accountId') || null });
-          message = 'Bill marked as paid.';
+          const actual = v('actualAmount') ? parseMoney(v('actualAmount')) : null;
+          if (v('actualAmount') && actual === null) throw new Error('Enter the bill amount like 84.20, or leave it empty.');
+          const occurrence = data.billOccurrences.find((o) => o.id === v('occurrenceId'));
+          undo = await recordBillPayment({
+            billId: v('billId'), occurrenceId: occurrence && occurrence.dueDate === v('dueDate') ? occurrence.id : null, dueDate: v('dueDate') || undefined,
+            paidDate: v('paidDate'), amountCents: amount!, accountId: v('linkTransactionId') ? null : v('accountId') || null,
+            actualAmountCents: actual, linkTransactionId: v('linkTransactionId') || null, allowDuplicate,
+          });
+          const due = actual ?? occurrence?.amountDueCents ?? data.bills.find((b) => b.id === v('billId'))?.amountCents ?? 0;
+          const before = occurrence ? sumCents(data.billPayments.filter((bp) => !bp.archived && bp.occurrenceId === occurrence.id).map((bp) => bp.amountCents)) : 0;
+          message = before + amount! < due ? 'Part payment recorded.' : 'Bill marked as paid.';
           break;
+        }
         case 'paycheck':
           if (!v('incomeSourceId') && !v('description').trim()) throw new Error('Choose the income source, or describe the income.');
           undo = await logPaycheck({ incomeSourceId: v('incomeSourceId') || null, scheduledDate: v('scheduledDate') || null, date: v('date'), amountCents: amount!, accountId: v('accountId') || null, description: v('description'), allowDuplicate });
@@ -229,14 +253,30 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
     }
     case 'billPayment': {
       const bill = data.bills.find((b) => b.id === v('billId'));
+      const item = bill ? recurringItems(data, addDays(today(), -400), addDays(today(), 400), today(), { sources: ['bill'] }).find((i) => i.sourceId === bill.id && i.date === v('dueDate')) : undefined;
+      const used = new Set(data.billPayments.filter((bp) => !bp.archived && bp.transactionId).map((bp) => bp.transactionId!));
+      const matches = bill && amount ? matchingTransactions(data.transactions, { amountCents: amount, date: v('paidDate') || today() }, used).slice(0, 3) : [];
       body = active(data.bills).length === 0 ? noneYet('bills', '/bills') : (
-        <div className="form-grid">
-          <Select label="Bill" required value={v('billId')} onChange={(x) => { const b = data.bills.find((bb) => bb.id === x); setValues((s) => ({ ...s, billId: x, dueDate: b?.dueDate ?? '', amount: moneyStr(b?.amountCents) })); setDuplicate(null); setError(null); }} options={nameOptions(data.bills)} placeholder="Choose a bill" />
-          <MoneyInput label="Amount paid" required value={v('amount')} onChange={(raw) => set('amount', raw)} />
-          <DateInput label="Due date this covers" required value={v('dueDate')} onChange={(x) => set('dueDate', x)} help={bill ? `The next due date on file is ${bill.dueDate}.` : undefined} />
-          <DateInput label="Date paid" required value={v('paidDate')} onChange={(x) => set('paidDate', x)} />
-          {accountField('accountId', 'Paid from', 'Choose the account to take it off that balance. Leave empty if the balance already reflects it.')}
-        </div>
+        <>
+          <div className="form-grid">
+            <Select label="Bill" required value={v('billId')} onChange={(x) => { const b = data.bills.find((bb) => bb.id === x); setValues((s) => ({ ...s, ...billPaymentValues(data, x), accountId: b?.accountId || str(s.accountId), linkTransactionId: '' })); setDuplicate(null); setError(null); }} options={nameOptions(data.bills)} placeholder="Choose a bill" />
+            <MoneyInput label="Amount paid" required value={v('amount')} onChange={(raw) => { set('amount', raw); set('linkTransactionId', ''); }} help="Paid part of it? Enter what you paid. The rest stays open." />
+            <DateInput label="Due date this covers" required value={v('dueDate')} onChange={(x) => set('dueDate', x)}
+              help={item ? `${item.paidCents > 0 ? `${money(item.paidCents)} paid so far, ${money(item.remainingCents)} left.` : `${money(item.amountDueCents)} due.`}` : bill ? 'No due date on file for that day. It will be added as an extra one.' : undefined} />
+            <DateInput label="Date paid" required value={v('paidDate')} onChange={(x) => set('paidDate', x)} />
+            {!v('linkTransactionId') && accountField('accountId', 'Paid from', 'Takes it off this account’s balance. Leave empty if the balance already shows it.')}
+            {bill?.isVariableAmount && <MoneyInput label="This time the bill was" value={v('actualAmount')} onChange={(raw) => set('actualAmount', raw)} help="Optional. The real amount on this bill, if it differs from the usual one." />}
+          </div>
+          {matches.length > 0 && (
+            <fieldset className="bill-match">
+              <legend>Already entered?</legend>
+              <p className="muted small">This entry looks like the same payment. Linking it avoids counting it twice.</p>
+              <Select label="Use an existing entry" value={v('linkTransactionId')} onChange={(x) => set('linkTransactionId', x)} placeholder="No, add a new entry"
+                options={matches.map((t) => ({ value: t.id, label: `${t.description} · ${t.date} · ${money(t.amountCents)}` }))} />
+            </fieldset>
+          )}
+          <p className="muted small">This only notes a payment you made. Steady never sends money.</p>
+        </>
       );
       break;
     }

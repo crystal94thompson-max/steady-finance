@@ -1,14 +1,54 @@
 import { useState } from 'react';
 import { Agenda } from './dashboard/Agenda';
+import { Card } from '../components/Card';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { SegmentedControl } from '../components/fields';
 import { RecordManager } from '../components/RecordManager';
+import { paydaysBetween } from '../finance/billFunding';
+import { recurringItems } from '../finance/recurring';
+import { useFinanceData } from '../hooks/useFinanceData';
+import { addDays, addMonths, today as todayISO } from '../lib/dates';
+import { useSettings } from '../state/SettingsContext';
+import { MonthCalendar, type CalendarEntry } from './bills/MonthCalendar';
+import { statusLabel } from './bills/BillStatusBadge';
 import { ModulePage } from './ModulePlaceholder';
+
+/** Month view of everything that recurs. Bills, subscriptions and debt payments come from one shared list, so nothing appears twice. */
+function MonthView() {
+  const data = useFinanceData();
+  const { moneyText } = useSettings();
+  const today = todayISO();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  if (!data) return <p className="muted">Loading…</p>;
+  const start = `${month}-01`;
+  const end = addDays(addMonths(start, 1), -1);
+  const entries: CalendarEntry[] = [
+    ...recurringItems(data, start, end, today).map((i) => ({
+      key: i.key, date: i.date, kind: i.source, label: `${i.title} ${moneyText(i.source === 'bill' && i.paidCents ? i.remainingCents : i.amountDueCents)}`,
+      done: i.status === 'paid' || i.status === 'skipped', note: i.source === 'bill' && (i.status === 'paid' || i.status === 'partial' || i.status === 'skipped') ? statusLabel(i.status) : undefined,
+    })),
+    ...data.incomeSources.filter((s) => !s.archived).flatMap((s) => paydaysBetween(s, start, end).map((d) => ({ key: `pay-${s.id}-${d}`, date: d, kind: 'payday' as const, label: `Payday: ${s.name}` }))),
+  ];
+  return (
+    <div className="stack">
+      <ul className="cal-legend" aria-label="Colour key">
+        <li><span className="cal-entry cal-bill"><span>Bill</span></span></li>
+        <li><span className="cal-entry cal-subscription"><span>Subscription</span></span></li>
+        <li><span className="cal-entry cal-debt"><span>Debt payment</span></span></li>
+        <li><span className="cal-entry cal-payday"><span>Payday</span></span></li>
+      </ul>
+      <MonthCalendar entries={entries} month={month} onMonthChange={setMonth} caption="Bills, subscriptions, debt payments and paydays" />
+    </div>
+  );
+}
 
 export function CalendarPage() {
   const [days, setDays] = useState<'14' | '30' | '60'>('30');
   return (
     <ModulePage moduleId="calendar">
+      <CollapsibleSection title="Month" storageId="calendar-month">
+        <Card><MonthView /></Card>
+      </CollapsibleSection>
       <CollapsibleSection title="Timeline" storageId="calendar-timeline">
         <div className="stack">
           <SegmentedControl

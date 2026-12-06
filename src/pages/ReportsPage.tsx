@@ -1,15 +1,92 @@
 import { Card } from '../components/Card';
-import { EmptyState } from '../components/display';
+import { Amount, EmptyState, ProgressBar } from '../components/display';
+import { billReports } from '../finance/billReports';
+import { useFinanceData } from '../hooks/useFinanceData';
+import { formatBps } from '../lib/money';
+import { today as todayISO } from '../lib/dates';
+import { useSettings } from '../state/SettingsContext';
 import { ModulePage } from './ModulePlaceholder';
 
+/** Bill reports in plain words. Every figure is worked out from your records each time. */
 export function ReportsPage() {
+  const data = useFinanceData();
+  const { date } = useSettings();
+  const today = todayISO();
+  if (!data) return <ModulePage moduleId="reports"><p className="muted">Loading…</p></ModulePage>;
+  if (data.bills.filter((b) => !b.archived).length + data.subscriptions.length + data.debts.length === 0) {
+    return (
+      <ModulePage moduleId="reports">
+        <Card><EmptyState icon="chart" title="Nothing to report yet">Add a few bills, subscriptions or debts and this page will sum them up in plain language.</EmptyState></Card>
+      </ModulePage>
+    );
+  }
+  const r = billReports(data, today);
+  const m = r.thisMonth;
   return (
     <ModulePage moduleId="reports">
-      <Card>
-        <EmptyState icon="chart" title="Reports are coming next">
-          Once you have added a few weeks of records, this page will show simple summaries in plain language. Your data is already being saved in a way that will support them.
-        </EmptyState>
-      </Card>
+      <div className="report-grid">
+        <Card title="Bills this month" description="Everything due this month, counted once.">
+          <dl className="bill-funding">
+            <div><dt>Committed</dt><dd><Amount cents={m.committedCents} /></dd></div>
+            <div><dt>Paid</dt><dd><Amount cents={m.paidCents} /></dd></div>
+            <div><dt>Still to pay</dt><dd><Amount cents={m.remainingCents} /></dd></div>
+          </dl>
+          <ProgressBar value={m.count ? Math.round((m.paidCount / m.count) * 100) : 0} label={`${m.paidCount} of ${m.count} bills paid this month`} />
+          <p className="small">{m.paidCount} of {m.count} bills paid{m.skippedCount ? `, ${m.skippedCount} skipped` : ''}.</p>
+        </Card>
+        <Card title="Yearly cost of everything that repeats" description="Bills, subscriptions and debt minimums. Something tracked twice is counted once.">
+          <p className="report-big"><Amount cents={r.annual.yearlyCents} /> a year</p>
+          <p className="muted small">About <Amount cents={r.annual.monthlyCents} /> a month.</p>
+          <table className="report-table">
+            <caption className="visually-hidden">Yearly cost by item</caption>
+            <thead><tr><th scope="col">Item</th><th scope="col">Type</th><th scope="col" className="num">Per year</th></tr></thead>
+            <tbody>
+              {r.annual.lines.map((l) => <tr key={`${l.source}-${l.id}`}><td>{l.name}</td><td>{l.source === 'bill' ? 'Bill' : l.source === 'subscription' ? 'Subscription' : 'Debt'}</td><td className="num"><Amount cents={l.yearlyCents} /></td></tr>)}
+            </tbody>
+          </table>
+        </Card>
+        <Card title="Bills that change" description="Averages from the amounts you recorded.">
+          {r.variable.length === 0 ? <p className="muted small">No bills are marked “amount changes each time”.</p> : (
+            <table className="report-table">
+              <caption className="visually-hidden">Variable bills</caption>
+              <thead><tr><th scope="col">Bill</th><th scope="col" className="num">Average</th><th scope="col" className="num">Range</th><th scope="col" className="num">Times</th></tr></thead>
+              <tbody>
+                {r.variable.map((v) => (
+                  <tr key={v.billId}>
+                    <td>{v.name}</td>
+                    <td className="num">{v.averageCents === null ? '—' : <Amount cents={v.averageCents} />}</td>
+                    <td className="num">{v.lowestCents === null ? '—' : <><Amount cents={v.lowestCents} />–<Amount cents={v.highestCents} /></>}</td>
+                    <td className="num">{v.samples}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <Card title="Changes over time" description="The latest amount compared with the first one on record.">
+          {r.changes.length === 0 ? <p className="muted small">No changes yet. This fills in as you record payments.</p> : (
+            <ul className="occ-payments">
+              {r.changes.map((c) => (
+                <li key={c.billId}>
+                  <span>{c.name}: <Amount cents={c.firstCents} /> → <Amount cents={c.latestCents} /> <span className="muted small">since {date(c.since)}</span></span>
+                  <span>{c.changeCents > 0 ? 'up' : 'down'} {formatBps(Math.abs(c.changeBps))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card title="Coming up, by paycheck" description="The bill money each upcoming paycheck should set aside.">
+          {r.byPaycheck.length === 0 ? <p className="muted small">Add income on the Paycheck Planner to see this.</p> : (
+            <table className="report-table">
+              <caption className="visually-hidden">Bills by paycheck</caption>
+              <thead><tr><th scope="col">Payday</th><th scope="col" className="num">For bills</th><th scope="col" className="num">Left</th></tr></thead>
+              <tbody>
+                {r.byPaycheck.map((p) => <tr key={`${p.income.id}-${p.date}`}><td>{p.income.name}, {date(p.date)}</td><td className="num"><Amount cents={p.setAsideCents} /></td><td className="num"><Amount cents={p.leftCents} /></td></tr>)}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
     </ModulePage>
   );
 }

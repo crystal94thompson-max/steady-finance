@@ -154,7 +154,8 @@ export interface Bill extends BaseRecord {
   /** The paycheck (income source) this bill is paid from. */
   incomeSourceId?: string | null;
   /** 1 = set aside from one paycheck; 2 or more = split evenly across that many paychecks before it is due. */
-  paycheckSplit?: number | null;
+  /** How many paychecks share it ('1'–'4'; forms store it as text). */
+  paycheckSplit?: number | string | null;
   /** Days before the due date to include it in the reminder summary. */
   reminderDaysBefore?: number | null;
   /** False turns reminders off for this bill only. */

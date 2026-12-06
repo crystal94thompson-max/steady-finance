@@ -33,9 +33,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'bills', path: '/bills', label: 'Bills', icon: 'receipt', mobileTab: true, tables: ['bills', 'billPayments'],
-    description: 'Regular bills, when they are due, and whether they are paid.',
-    planned: ['Mark a bill paid in one tap (next due date moves forward automatically)', 'Payment history for each bill', 'Autopay double-check reminders', 'Monthly bill total by account'],
+    id: 'bills', path: '/bills', label: 'Bills', icon: 'receipt', mobileTab: true, tables: ['bills', 'billOccurrences', 'billPayments', 'billChecklists'],
+    description: 'Regular bills, when each one is due, and what is paid. Steady only records payments; it never sends money.',
+    planned: [],
   },
   {
     id: 'subscriptions', path: '/subscriptions', label: 'Subscriptions', icon: 'repeat', tables: ['subscriptions'],
@@ -50,7 +50,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'paycheck', path: '/paycheck', label: 'Paycheck Planner', icon: 'paycheck', tables: ['incomeSources', 'paycheckPlans'],
     description: 'Give every paycheck a plan before it arrives.',
-    planned: ['Step-by-step plan for each paycheck', 'Bills due before the next payday, calculated automatically', 'Amounts set aside for goals and debts', 'A checklist to follow on payday'],
+    planned: ['Step-by-step plan for each paycheck', 'Amounts set aside for goals and debts', 'A checklist to follow on payday'],
   },
   {
     id: 'debt', path: '/debt', label: 'Debt Management', icon: 'scale', tables: ['debts', 'debtPayments'],
@@ -65,12 +65,12 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'calendar', path: '/calendar', label: 'Financial Calendar', icon: 'calendar', mobileTab: true, tables: ['reminders'],
     description: 'Every due date, payday and renewal in one timeline.',
-    planned: ['Month grid view', 'Export dates to your phone calendar (.ics)', 'Drag to reschedule reminders'],
+    planned: ['Export dates to your phone calendar (.ics)', 'Drag to reschedule reminders'],
   },
   {
     id: 'reports', path: '/reports', label: 'Reports', icon: 'chart',
     description: 'Simple summaries of how things are going.',
-    planned: ['Monthly summary in plain language', 'Spending by category', 'Net worth over time', 'Bills paid on time', 'Print or save as PDF'],
+    planned: ['Monthly summary in plain language', 'Spending by category', 'Net worth over time', 'Print or save as PDF'],
   },
   {
     id: 'settings', path: '/settings', label: 'Settings', icon: 'settings',
