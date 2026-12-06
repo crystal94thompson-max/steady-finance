@@ -26,8 +26,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 123 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 14 browser tests in Chromium, incl. axe accessibility
+npm test             # 152 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 16 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -64,6 +64,66 @@ For Phase 3 (accounts), the tests also check:
 - validation of type-specific fields, and CSV column aliases and duplicate detection
 - in the browser: the setup wizard, a card repayment from the dashboard, a balance check,
   account details, groups, archive, reload, and axe with every account dialog open
+
+For Phase 4 (bills), the tests also check:
+- every schedule (weekly, every 2 weeks, twice a month, every 4 weeks, monthly, quarterly,
+  yearly, custom every N days/weeks/months), shorter months, leap years and weekend moves
+- due dates are created once however often the sync runs (also enforced by a unique index),
+  follow a change of due date or amount without touching paid ones, and pause/resume
+- partial payments, overpayment rules, the "same payment twice?" check, linking an existing
+  entry instead of adding a second one, and account balances after each step
+- reversing a payment (created entry removed, linked entry kept and unlinked) and undo
+- a bill linked to a debt lowers the debt once and is counted once everywhere
+- the monthly checklist, rolling unpaid bills forward without copying them, paycheck
+  set-aside (split rent), reserved money in safe-to-spend, the reminder summary (snooze,
+  dismiss, off), reports, and the dashboard totals after a part payment
+- the version 3 → 4 upgrade keeps every bill payment
+- in the browser: guided setup, part payment, reversal, all views, reports, calendar,
+  paycheck plan, phone layout, and axe with every bill view and dialog open
+
+## Bills (Phase 4)
+
+- **A bill and its due dates are stored separately.** A bill is the definition (name,
+  amount, schedule, account, autopay, paycheck, reminders, website, notes, attachments,
+  active or paused). Each time it is due is a *bill occurrence* with its own status, amount
+  and payments. Occurrences are created up to 62 days ahead by `ensureBillOccurrences`,
+  which is safe to run any time: it runs when the app opens and whenever a bill changes,
+  never creates the same date twice, and never changes a due date you acted on.
+- **Schedules**: weekly, every 2 weeks, twice a month, every 4 weeks, monthly, every 3
+  months, yearly, one time, or custom (every N days, weeks or months). An optional end
+  date. A weekend rule can move a due date to the Friday before or the Monday after. A
+  31st stays the last day of shorter months, and 29 February is handled. One due date can
+  be moved, skipped or given its real amount without changing the schedule.
+- **Statuses**: Upcoming, Due today, Overdue, Scheduled, Partly paid, Paid, Skipped.
+  Autopay is shown as Scheduled, never as Paid, until you record the payment.
+- **Recording a payment** creates one transaction (which updates the account balance), or
+  links an entry you already added (matching amounts within a few days are suggested), so
+  the same money is never counted twice. Several part payments can go towards one due
+  date. A payment can be reversed: an entry it created is removed, one it linked is kept.
+  **Steady never sends or schedules real payments**; it only notes what you paid.
+- **Views**: list, cards, calendar and a monthly checklist. Filters (all, unpaid,
+  upcoming, overdue, done) and grouping (due date, category, account, paycheck, status,
+  autopay). The choices are remembered.
+- **Monthly checklist**: each month gets its own list with a progress bar; earlier months
+  are kept. Unpaid bills can be moved into the next month: the same record moves (nothing is
+  copied), so it is never owed twice.
+- **Paycheck set-aside**: a bill can be paid from a paycheck, or split evenly across the last
+  2–4 paychecks before it is due (for example half the rent from each). Steady shows what is
+  set aside now, what is still to set aside, and whether each bill is fully covered. Money
+  set aside for later bills is taken out of safe-to-spend.
+- **Reminders**: one summary of what is coming up (on the page, and at most one device
+  notification a day) instead of one alert per bill. Each bill chooses how many days ahead,
+  or turns reminders off; a reminder can be snoozed or dismissed.
+- **Focus mode** shows only the next bill to pay. Statuses use calm colours with icons and
+  words; overdue is a soft amber, not red. The guided setup asks one question at a time and
+  only needs a name, amount and date.
+- **One recurring list for the whole app** (`finance/recurring.ts`): bills, subscription
+  renewals and debt payments together. A bill marked "same payment as" a subscription or
+  debt replaces it, so the dashboard, calendar, reports, safe-to-spend and paycheck plan
+  count it once.
+- **Reports**: this month's committed, paid and remaining bills; averages and ranges for
+  bills that change; changes over time; the yearly cost of everything that repeats; and the
+  bill money each upcoming paycheck should set aside.
 
 ## Accounts (Phase 3)
 
@@ -182,13 +242,16 @@ src/
     settings.ts         Typed settings with defaults and forward-compatible deep merge
     backup.ts           Backup/restore (plain or encrypted), recovery points, erase
     csv.ts              CSV export/import with header mapping, preview, row errors and duplicates
-    migrations.ts       Data upgrades (version 3: anchored balances → transaction ledger)
+    migrations.ts       Data upgrades (v3: balances → transaction ledger; v4: bill occurrences)
     activity.ts         Change history for accountability
   lib/                  Pure logic: money, dates, recurrence, calculations, query, agenda, crypto
   finance/              Dashboard logic: ledger, overview, safe-to-spend, obligations, charts,
                         priorities, routines, quick actions (one transaction each, with undo);
                         accountTypes, accounts (create/reconcile/archive/groups/snapshots),
-                        accountView (sections, card summaries, running ledger), netWorth
+                        accountView (sections, card summaries, running ledger), netWorth;
+                        billSchedule (pure dates/status), bills (occurrences, payments,
+                        reversals, checklist), recurring (shared obligations list),
+                        billFunding (paycheck set-aside), billReminders, billReports, billView
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -210,8 +273,8 @@ src/
   identically everywhere.
 - **Money is integer cents; percentages are basis points.** No floating-point drift.
 - **Recurrence engine** (`lib/recurrence.ts`) handles weekly, every 2 weeks, twice a month,
-  monthly (Jan 31 → Feb 28 → Mar 31), quarterly, yearly, one-time — used for due dates,
-  monthly equivalents and the agenda.
+  every 4 weeks, monthly (Jan 31 → Feb 28 → Mar 31), quarterly, yearly, one-time and custom
+  intervals, plus weekend rules — used for due dates, paydays, monthly equivalents and the agenda.
 - **Required vs optional is explicit**: form fields are tagged Required/Optional and optional
   ones live in a collapsed "More details" area. On the Dashboard, sections about things that
   need doing (priorities, safe to spend, quick actions, coming up) have a blush edge, and
@@ -226,13 +289,13 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
-- **Module features:** module pages currently use the generic `RecordManager` plus a
-  "Coming in the next phase" list. Specialised views (mark bill paid, paycheck allocation,
-  payoff plans, calendar grid, reports) can be built on top of the same repository and
-  calculation libraries without changing the data layer.
+- **Module features:** some module pages still use the generic `RecordManager` plus a
+  "Coming in the next phase" list. Specialised views (payoff plans, subscription reviews)
+  can be built on the same repository, the shared recurring list and the calculation
+  libraries without changing the data layer.
 
 ### Removing demo mode
 

@@ -87,7 +87,7 @@ export function BillsPage() {
 function BillsContent({ data, onPay, onOpen }: { data: FinanceData; onPay: (i: RecurringItem) => void; onOpen: (i: RecurringItem) => void }) {
   const { settings, update } = useSettings();
   const prefs = settings.bills;
-  const setPrefs = (changes: Partial<typeof prefs>) => void update({ bills: { ...prefs, ...changes } });
+  const setPrefs = (changes: Partial<typeof prefs>) => void update({ bills: changes });
   const today = todayISO();
   const items = useMemo(() => billsInView(data, today), [data]);
   const filtered = applyBillFilter(items, prefs.filter, today);

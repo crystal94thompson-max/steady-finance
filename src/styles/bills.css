@@ -104,3 +104,4 @@
 .report-table th { text-align: start; font-weight: 600; color: var(--text-muted); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
 .report-table td { padding: var(--space-2); border-bottom: 1px solid var(--border); }
 .report-table .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bill-focus .badge { align-self: center; }

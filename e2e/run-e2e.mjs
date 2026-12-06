@@ -112,20 +112,20 @@ await test('records persist after reload; overdue bills appear on the Dashboard'
   const { context, page } = await freshPage();
   await addAccount(page, 'My checking', '980.25');
   await page.goto(`${BASE}#/bills`);
-  await page.getByRole('button', { name: 'Add your first bill' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add bill' });
+  await page.getByRole('button', { name: 'Full form' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a bill' });
   await dialog.getByLabel(/Bill name/).fill('Phone');
-  await dialog.getByRole('textbox', { name: /^Amount/ }).fill('45');
+  await dialog.getByRole('textbox', { name: /^Expected amount/ }).fill('45');
   const yesterday = new Date(Date.now() - 86400000);
   const iso = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
   await dialog.getByLabel(/Next due date/).fill(iso);
   await dialog.getByRole('button', { name: 'Add bill' }).click();
   await dialog.waitFor({ state: 'hidden' });
-  await page.getByRole('cell', { name: 'Phone', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Phone', exact: true }).first().waitFor();
   await page.getByText('Overdue').first().waitFor();
 
   await page.reload();
-  await page.getByRole('cell', { name: 'Phone', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Phone', exact: true }).first().waitFor();
   await page.goto(`${BASE}#/accounts`);
   await accountCard(page, 'My checking').getByText('$980.25').waitFor();
 
@@ -317,14 +317,14 @@ await test('dashboard: quick actions recalculate totals, duplicates are caught, 
   await context.close();
 });
 
-await test('dashboard: bill marked paid from the list moves to its next date and cannot be paid twice', async () => {
+await test('dashboard: bill marked paid from the list leaves the list and cannot be paid twice', async () => {
   const { context, page } = await freshPage();
   await addAccount(page, 'Everyday', '500');
   await page.goto(`${BASE}#/bills`);
-  await page.getByRole('button', { name: 'Add your first bill' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add bill' });
+  await page.getByRole('button', { name: 'Full form' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a bill' });
   await dialog.getByLabel(/Bill name/).fill('Water');
-  await dialog.getByRole('textbox', { name: /^Amount/ }).fill('60');
+  await dialog.getByRole('textbox', { name: /^Expected amount/ }).fill('60');
   const t = new Date();
   const iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   await dialog.getByLabel(/Next due date/).fill(iso);
@@ -474,6 +474,117 @@ await test('mobile: bottom tabs, full menu, stacked cards, no sideways scrolling
   await context.close();
 });
 
+await test('bills: part payment updates the balance, reversal restores it, views and checklist work', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '1000');
+  await page.goto(`${BASE}#/bills`);
+  // Guided setup
+  await page.getByRole('button', { name: 'Add your first bill' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Add a bill' });
+  await wizard.getByLabel(/Bill name/).fill('Rent');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('textbox', { name: /^Amount/ }).fill('800');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('heading', { name: 'When is it due?' }).waitFor();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel(/Paid from/).selectOption({ label: 'Everyday' });
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Skip' }).click();
+  await wizard.getByRole('button', { name: 'Save bill' }).click();
+  await wizard.waitFor({ state: 'hidden' });
+
+  // Part payment, then the rest
+  await page.getByRole('button', { name: 'Record payment: Rent' }).first().click();
+  let pay = page.getByRole('dialog', { name: 'Record a bill payment' });
+  await pay.getByLabel(/Amount paid/).fill('300');
+  await pay.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Part payment recorded.').waitFor();
+  await page.getByText('Partly paid').first().waitFor();
+  await page.getByRole('button', { name: 'Record payment: Rent' }).first().click();
+  pay = page.getByRole('dialog', { name: 'Record a bill payment' });
+  assert.equal(await pay.getByLabel(/Amount paid/).inputValue(), '500.00');
+  await pay.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Bill marked as paid.').waitFor();
+  await page.goto(`${BASE}#/accounts`);
+  await accountCard(page, 'Everyday').getByText('$200.00').waitFor();
+
+  // Reverse the second payment
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('button', { name: 'Rent', exact: true }).first().click();
+  const occ = page.getByRole('dialog', { name: /^Rent · due/ });
+  await occ.getByRole('button', { name: 'Reverse' }).nth(1).click();
+  await page.getByText(/Payment reversed/).waitFor();
+  await page.keyboard.press('Escape');
+  await page.goto(`${BASE}#/accounts`);
+  await accountCard(page, 'Everyday').getByText('$700.00').waitFor();
+
+  // Views and checklist
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('radio', { name: 'Checklist', exact: true }).click();
+  await page.getByText(/0 of \d+/).first().waitFor();
+  await page.getByRole('radio', { name: 'Calendar', exact: true }).click();
+  await page.locator('.month-cal-grid').waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-bills-calendar.png`, fullPage: true });
+  await page.reload();
+  await page.locator('.month-cal-grid').waitFor(); // the chosen view is remembered
+  await page.getByRole('radio', { name: 'List', exact: true }).click();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+await test('bills with sample data: reports, calendar, paycheck plan and screenshots', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Demo mode');
+  await page.getByRole('switch', { name: 'Show sample data' }).click();
+  await page.getByText('Demo mode is on.', { exact: true }).waitFor();
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('button', { name: 'Record payment: Sample Rent' }).first().waitFor();
+  await page.getByText(/coming up/).first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-bills-list.png`, fullPage: true });
+  await page.getByRole('radio', { name: 'Cards', exact: true }).click();
+  await page.screenshot({ path: `${SHOTS}/desktop-bills-cards.png`, fullPage: true });
+  await page.getByRole('radio', { name: 'Checklist', exact: true }).click();
+  await page.screenshot({ path: `${SHOTS}/desktop-bills-checklist.png`, fullPage: true });
+  await page.getByRole('radio', { name: 'List', exact: true }).click();
+  await page.getByRole('switch', { name: /Focus mode/ }).click();
+  await page.getByRole('heading', { name: 'Next bill' }).waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-bills-focus.png` });
+  await page.getByRole('switch', { name: /Focus mode/ }).click();
+  await page.getByRole('button', { name: 'Sample Electric', exact: true }).first().click();
+  await page.getByRole('dialog', { name: /^Sample Electric · due/ }).waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-bill-due-date.png` });
+  await page.keyboard.press('Escape');
+
+  await page.goto(`${BASE}#/reports`);
+  await page.getByRole('heading', { name: 'Bills this month' }).waitFor();
+  await page.getByText('Sample Electric').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-reports.png`, fullPage: true });
+  // The student loan bill stands for the debt, so it is listed once in yearly costs.
+  const yearly = page.locator('table', { has: page.getByText('Yearly cost by item') });
+  assert.equal(await yearly.getByText('Sample Student Loan', { exact: false }).count(), 1);
+
+  await page.goto(`${BASE}#/calendar`);
+  await page.locator('.month-cal-grid').waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-financial-calendar.png`, fullPage: true });
+  await page.goto(`${BASE}#/paycheck`);
+  await page.getByText('Left after bills').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-paycheck-bills.png`, fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('button', { name: 'Record payment: Sample Rent' }).first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/mobile-bills-list.png`, fullPage: true });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
+  await page.getByRole('radio', { name: 'Calendar', exact: true }).click();
+  await page.locator('.month-cal-list').waitFor();
+  await page.screenshot({ path: `${SHOTS}/mobile-bills-calendar.png`, fullPage: true });
+  await page.getByRole('radio', { name: 'List', exact: true }).click();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -561,6 +672,36 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await page.getByRole('dialog', { name: 'Account groups' }).waitFor();
     await axeCheck(`[${theme}] account groups`);
     await page.keyboard.press('Escape');
+
+    // Bills states: each view, the due-date dialog, bill details, payment form, guided setup, focus mode.
+    await page.goto(`${BASE}#/bills`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.getByRole('heading', { level: 1, name: 'Bills' }).waitFor();
+    await page.getByRole('radio', { name: 'List', exact: true }).waitFor({ timeout: 5000 }).catch(async (e) => { await page.screenshot({ path: `${SHOTS}/debug-axe-bills.png`, fullPage: true }); throw e; });
+    for (const view of ['Cards', 'Calendar', 'Checklist', 'List']) {
+      await page.getByRole('radio', { name: view, exact: true }).click();
+      await axeCheck(`[${theme}] bills ${view.toLowerCase()} view`);
+    }
+    await page.getByRole('button', { name: 'Sample Rent', exact: true }).first().click();
+    await page.getByRole('dialog', { name: /^Sample Rent · due/ }).waitFor();
+    await axeCheck(`[${theme}] bill due-date dialog`);
+    await page.getByRole('button', { name: 'Bill details' }).click();
+    await page.getByRole('dialog', { name: 'Sample Rent' }).waitFor();
+    await axeCheck(`[${theme}] bill details`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Record payment: Sample Electric' }).first().click();
+    await page.getByRole('dialog', { name: 'Record a bill payment' }).waitFor();
+    await axeCheck(`[${theme}] bill payment form`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Add a bill' }).click();
+    await page.getByRole('dialog', { name: 'Add a bill' }).waitFor();
+    await axeCheck(`[${theme}] bill wizard`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('switch', { name: /Focus mode/ }).click();
+    await page.getByRole('heading', { name: 'Next bill' }).waitFor();
+    await axeCheck(`[${theme}] bills focus mode`);
+    await page.getByRole('switch', { name: /Focus mode/ }).click();
+    await page.getByRole('radio', { name: 'List', exact: true }).waitFor();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
@@ -618,8 +759,8 @@ await test('screenshots for review (desktop, light and dark)', async () => {
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await page.goto(`${BASE}#/bills`);
-  await page.getByRole('button', { name: 'Add bill' }).click();
-  await page.getByRole('dialog', { name: 'Add bill' }).getByRole('button', { name: 'Add bill' }).click();
+  await page.getByRole('button', { name: 'Full form' }).click();
+  await page.getByRole('dialog', { name: 'Add a bill' }).getByRole('button', { name: 'Add bill' }).click();
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/desktop-form-validation.png` });
   await page.keyboard.press('Escape');

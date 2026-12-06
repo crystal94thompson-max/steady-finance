@@ -349,6 +349,32 @@ describe('database upgrades', () => {
     await db.open();
   });
 
+  it('version 3 → 4 keeps bill payments and attaches them to due dates', async () => {
+    db.close();
+    await Dexie.delete(DB_NAME);
+    const v3 = new Dexie(DB_NAME);
+    v3.version(3).stores({ bills: 'id, dueDate, accountId, categoryId, archived, isDemo', billPayments: 'id, billId, dueDate, paidDate, [billId+dueDate], transactionId, archived, isDemo', transactions: 'id, date, accountId, transferAccountId, categoryId, kind, linkedId, archived, isDemo', settings: 'key' });
+    await v3.open();
+    await v3.table('bills').add({ ...base('rent'), name: 'Rent', amountCents: 120_000, isVariableAmount: false, frequency: 'monthly', dueDate: '2027-01-01', autopay: false, isEssential: true });
+    await v3.table('billPayments').bulkAdd([
+      { ...base('p1'), billId: 'rent', dueDate: '2026-12-01', paidDate: '2026-11-30', amountCents: 60_000, transactionId: 't1' },
+      { ...base('p2'), billId: 'rent', dueDate: '2026-12-01', paidDate: '2026-12-01', amountCents: 60_000, transactionId: null },
+    ]);
+    v3.close();
+
+    const upgraded = new SteadyDatabase();
+    await upgraded.open();
+    expect(upgraded.verno).toBe(4);
+    const [occ] = await upgraded.billOccurrences.toArray();
+    expect(occ).toMatchObject({ billId: 'rent', scheduledDate: '2026-12-01', dueDate: '2026-12-01', amountDueCents: 120_000 });
+    const payments = await upgraded.billPayments.toArray();
+    expect(payments.every((p) => p.occurrenceId === occ.id)).toBe(true);
+    expect(payments.find((p) => p.id === 'p1')!.createdTransaction).toBe(true);
+    expect(await upgraded.bills.get('rent')).toMatchObject({ status: 'active', remindersEnabled: true, dueDate: '2027-01-01' });
+    upgraded.close();
+    await db.open();
+  });
+
   it('version 2 → 3 keeps every balance exactly the same and renames old types', async () => {
     db.close();
     await Dexie.delete(DB_NAME);

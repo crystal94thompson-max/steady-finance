@@ -35,7 +35,7 @@ function Body({ item, data, onClose, onPay, onOpenBill }: { item: RecurringItem;
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const occ = item.occurrence;
-  const payments = occ ? data.billPayments.filter((p) => !p.archived && p.occurrenceId === occ.id).sort((a, b) => a.paidDate.localeCompare(b.paidDate)) : [];
+  const payments = occ ? data.billPayments.filter((p) => !p.archived && p.occurrenceId === occ.id).sort((a, b) => a.paidDate.localeCompare(b.paidDate) || a.createdAt.localeCompare(b.createdAt)) : [];
   const accountName = (id: string | null | undefined) => data.accounts.find((a) => a.id === id)?.name;
 
   const run = async (action: () => Promise<UndoInfo>, message: string, close = true) => {

@@ -337,6 +337,22 @@ describe('paycheck allocation, reminders and reports', () => {
     expect(result.amount).toBe(240_000);
   });
 
+  it('dashboard totals use what is left after a part payment, counted once', async () => {
+    const acct = await checking(300_000);
+    const rent = await makeBill({ dueDate: '2026-12-05', accountId: acct.id });
+    await ensureBillOccurrences(TODAY);
+    await recordBillPayment({ billId: rent.id, paidDate: TODAY, amountCents: 50_000, accountId: acct.id }, TODAY);
+    const data = await loadFinanceData();
+    const s = computeSafeToSpend(data, TODAY);
+    // 300,000 − 50,000 paid = 250,000 cash; 70,000 still owed on rent.
+    expect(s.lines.find((l) => l.key === 'cash')!.amount).toBe(250_000);
+    expect(s.lines.find((l) => l.key === 'bills')!.items).toEqual([{ label: 'Rent (rest of it)', amount: -70_000, date: '2026-12-05' }]);
+    const { computeOverview } = await import('./overview');
+    expect(computeOverview(data, '2026-12').bills).toMatchObject({ paid: 50_000, remaining: 70_000, total: 120_000, count: 1 });
+    const { buildObligations } = await import('./obligations');
+    expect(buildObligations(data, TODAY).find((o) => o.kind === 'bill')).toMatchObject({ amountCents: 70_000, partial: true });
+  });
+
   it('gives one reminder summary and respects snooze, dismiss and turning reminders off', async () => {
     await setup();
     const rent = await makeBill({ dueDate: '2026-12-03' });
