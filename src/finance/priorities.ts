@@ -1,7 +1,8 @@
 import type { AppSettings } from '../db/settings';
-import { daysBetween, type ISODate } from '../lib/dates';
+import { addDays, daysBetween, type ISODate } from '../lib/dates';
 import type { FinanceData } from './data';
 import { buildObligations, type Obligation } from './obligations';
+import { paycheckViews } from './income';
 import { balanceAgeDays, hasKnownBalance, isBalanceStale, isSpendable } from './ledger';
 import { weekStart } from './period';
 import { budgetStatuses, reviewInbox, WEEKLY_REVIEW_ITEMS } from './spending';
@@ -78,6 +79,27 @@ function billPrefill(item: Obligation): Record<string, string> {
   return prefill;
 }
 
+/**
+ * Opt-in payday notes: a paycheck that arrived in the last two weeks and still has money
+ * without a job (or no plan yet), and a gentle heads-up the day before payday.
+ */
+export function paydayReminders(data: FinanceData, settings: AppSettings, today: ISODate): PriorityTask[] {
+  if (!settings.paycheck.remindPayday) return [];
+  const tasks: PriorityTask[] = [];
+  for (const p of paycheckViews(data, addDays(today, -14), addDays(today, 1))) {
+    if (p.received && !p.finalized && p.unallocatedCents > 0) {
+      tasks.push({
+        id: `payday-plan-${p.key}`, title: `Give your ${p.name} paycheck a plan`,
+        detail: p.allocations.length ? 'Part of it has no job yet. The payday routine takes it one step at a time.' : 'It arrived. The payday routine walks through it one step at a time.',
+        tier: 3, date: p.receivedDate ?? p.expectedDate, href: '/paycheck',
+      });
+    } else if (!p.received && p.expectedDate === addDays(today, 1)) {
+      tasks.push({ id: `payday-soon-${p.key}`, title: `${p.name} payday is tomorrow`, detail: 'You can plan it now. Nothing counts until it arrives.', tier: 6, date: p.expectedDate, href: '/paycheck' });
+    }
+  }
+  return tasks;
+}
+
 export function buildPriorities(data: FinanceData, settings: AppSettings, today: ISODate): PriorityTask[] {
   const tasks: PriorityTask[] = [];
   const soon = settings.reminders.dueSoonDays;
@@ -126,6 +148,7 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
 
   const spending = spendingReminder(data, settings, today);
   if (spending) tasks.push(spending);
+  tasks.push(...paydayReminders(data, settings, today));
 
   const skipped = settings.dashboard.skipped.date === today ? settings.dashboard.skipped.ids : [];
   return tasks

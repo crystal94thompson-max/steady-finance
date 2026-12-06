@@ -60,25 +60,25 @@ export function SimulatorView({ data }: { data: FinanceData }) {
             <fieldset className="suggest-group">
               <legend className="field-label">Pay</legend>
               <div className="form-grid">
-                <Select label="Pay is" value={incomeDir} onChange={(v) => setIncomeDir(v as 'less' | 'more')} options={[{ value: 'less', label: 'Lower' }, { value: 'more', label: 'Higher' }]} />
-                <TextInput label="By percent" value={incomePct} onChange={setIncomePct} inputMode="decimal" placeholder="10" />
-                <MoneyInput label="Or by an amount each paycheck" value={incomeAmt} onChange={setIncomeAmt} />
+                <Select showOptional={false} label="Pay is" value={incomeDir} onChange={(v) => setIncomeDir(v as 'less' | 'more')} options={[{ value: 'less', label: 'Lower' }, { value: 'more', label: 'Higher' }]} />
+                <TextInput showOptional={false} label="By percent" value={incomePct} onChange={setIncomePct} inputMode="decimal" placeholder="10" />
+                <MoneyInput showOptional={false} label="Or by an amount each paycheck" value={incomeAmt} onChange={setIncomeAmt} />
               </div>
             </fieldset>
             <fieldset className="suggest-group">
               <legend className="field-label">A bonus or one-off payment</legend>
               <div className="form-grid">
-                <MoneyInput label="Bonus amount" value={bonusAmt} onChange={setBonusAmt} />
-                <DateInput label="Bonus date" value={bonusDate} onChange={setBonusDate} />
+                <MoneyInput showOptional={false} label="Bonus amount" value={bonusAmt} onChange={setBonusAmt} />
+                <DateInput showOptional={false} label="Bonus date" value={bonusDate} onChange={setBonusDate} />
               </div>
             </fieldset>
             <fieldset className="suggest-group">
               <legend className="field-label">Unexpected expenses</legend>
               {expenses.map((e, i) => (
                 <div key={e.id} className="form-grid">
-                  <TextInput label={`Expense ${i + 1}: what`} value={e.label} onChange={(v) => setExpenses(expenses.map((x) => (x.id === e.id ? { ...x, label: v } : x)))} placeholder="Car repair" />
-                  <MoneyInput label={`Expense ${i + 1}: amount`} value={e.amount} onChange={(v) => setExpenses(expenses.map((x) => (x.id === e.id ? { ...x, amount: v } : x)))} showOptional={false} />
-                  <DateInput label={`Expense ${i + 1}: date`} value={e.date} onChange={(v) => setExpenses(expenses.map((x) => (x.id === e.id ? { ...x, date: v } : x)))} />
+                  <TextInput showOptional={false} label={`Expense ${i + 1}: what`} value={e.label} onChange={(v) => setExpenses(expenses.map((x) => (x.id === e.id ? { ...x, label: v } : x)))} placeholder="Car repair" />
+                  <MoneyInput showOptional={false} label={`Expense ${i + 1}: amount`} value={e.amount} onChange={(v) => setExpenses(expenses.map((x) => (x.id === e.id ? { ...x, amount: v } : x)))} />
+                  <DateInput showOptional={false} label={`Expense ${i + 1}: date`} value={e.date} onChange={(v) => setExpenses(expenses.map((x) => (x.id === e.id ? { ...x, date: v } : x)))} />
                   <Button size="sm" variant="ghost" icon="trash" label={`Remove expense ${i + 1}`} onClick={() => setExpenses(expenses.filter((x) => x.id !== e.id))} />
                 </div>
               ))}
@@ -87,22 +87,22 @@ export function SimulatorView({ data }: { data: FinanceData }) {
             <fieldset className="suggest-group">
               <legend className="field-label">Extra debt payment each month</legend>
               <div className="form-grid">
-                <Select label="Debt" value={debtId} onChange={setDebtId} options={data.debts.filter((d) => !d.archived).map((d) => ({ value: d.id, label: d.name }))} placeholder="Choose a debt" />
-                <MoneyInput label="Extra each month" value={debtAmt} onChange={setDebtAmt} />
+                <Select showOptional={false} label="Debt" value={debtId} onChange={setDebtId} options={data.debts.filter((d) => !d.archived).map((d) => ({ value: d.id, label: d.name }))} placeholder="Choose a debt" />
+                <MoneyInput showOptional={false} label="Extra each month" value={debtAmt} onChange={setDebtAmt} />
               </div>
             </fieldset>
             <fieldset className="suggest-group">
               <legend className="field-label">More savings each month</legend>
               <div className="form-grid">
-                <Select label="Goal" value={goalId} onChange={setGoalId} options={data.goals.filter((g) => !g.archived).map((g) => ({ value: g.id, label: g.name }))} placeholder="Choose a goal" />
-                <MoneyInput label="Extra into savings each month" value={goalAmt} onChange={setGoalAmt} />
+                <Select showOptional={false} label="Goal" value={goalId} onChange={setGoalId} options={data.goals.filter((g) => !g.archived).map((g) => ({ value: g.id, label: g.name }))} placeholder="Choose a goal" />
+                <MoneyInput showOptional={false} label="Extra into savings each month" value={goalAmt} onChange={setGoalAmt} />
               </div>
             </fieldset>
             <fieldset className="suggest-group">
               <legend className="field-label">A bill changes</legend>
               <div className="form-grid">
-                <Select label="Bill" value={billId} onChange={setBillId} options={data.bills.filter((b) => !b.archived && b.status === 'active').map((b) => ({ value: b.id, label: b.name }))} placeholder="Choose a bill" />
-                <MoneyInput label="New amount" value={billAmt} onChange={setBillAmt} />
+                <Select showOptional={false} label="Bill" value={billId} onChange={setBillId} options={data.bills.filter((b) => !b.archived && b.status === 'active').map((b) => ({ value: b.id, label: b.name }))} placeholder="Choose a bill" />
+                <MoneyInput showOptional={false} label="New amount" value={billAmt} onChange={setBillAmt} />
               </div>
             </fieldset>
             {changed && <Button variant="ghost" onClick={reset}>Clear all changes</Button>}

@@ -91,7 +91,7 @@ export function forecast(data: FinanceData, today: ISODate, to: ISODate): Foreca
   for (const item of recurringItems(data, addDays(today, -120), to, today)) {
     if (!isOpen(item) || item.remainingCents <= 0) continue;
     // Charged to a card: the card payment is what leaves your accounts, not this.
-    if (item.accountId && isLiability(accountById.get(item.accountId))) continue;
+    if (item.source !== 'debt' && item.accountId && isLiability(accountById.get(item.accountId))) continue;
     raw.push({
       date: item.date < today ? today : item.date, kind: item.source, label: item.status === 'partial' ? `${item.title} (rest of it)` : item.title,
       amountCents: -item.remainingCents, reservedCents: reservedByKey.get(obligationKey(item)) || undefined,

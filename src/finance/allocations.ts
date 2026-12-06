@@ -147,7 +147,7 @@ export function obligationFunding(data: FinanceData, today: ISODate, from: ISODa
   const byKey = new Map<string, AllocationState[]>();
   for (const s of states.values()) if (s.allocation.dueKey) byKey.set(s.allocation.dueKey, [...(byKey.get(s.allocation.dueKey) ?? []), s]);
   return recurringItems(data, from, to, today)
-    .filter((item) => isOpen(item) && !isLiability(accounts.get(item.accountId ?? '')))
+    .filter((item) => isOpen(item) && (item.source === 'debt' || !isLiability(accounts.get(item.accountId ?? ''))))
     .map((item) => {
       const key = obligationKey(item);
       const list = byKey.get(key) ?? [];
@@ -629,4 +629,29 @@ export function paycheckDays(paycheck: PaycheckView, nextPayday: ISODate | null)
     return daysInMonth(d.getFullYear(), d.getMonth());
   }
   return Math.max(1, Math.round((fromISODate(nextPayday).getTime() - fromISODate(paycheck.expectedDate).getTime()) / 86_400_000));
+}
+
+/**
+ * Money set aside, by the account it sits in: the account a paycheck was deposited to, or the
+ * account an envelope is kept in. Envelopes count what is left in them (after spending). This
+ * is information only: account balances never change because of it.
+ */
+export function setAsideByAccount(data: FinanceData, today: ISODate, states = allocationStates(data, today)): Map<string, Cents> {
+  const out = new Map<string, Cents>();
+  const add = (id: string | null | undefined, cents: Cents) => { if (id && cents > 0) out.set(id, (out.get(id) ?? 0) + cents); };
+  const envelopes = envelopeStatuses(data, today, states);
+  const kept = new Set(envelopes.filter((e) => e.envelope.accountId).map((e) => e.envelope.id));
+  for (const s of states.values()) {
+    if (s.allocation.targetType === 'envelope' && s.allocation.targetId && kept.has(s.allocation.targetId)) continue;
+    if (s.allocation.targetType === 'envelope') {
+      // An envelope with no account: its money stays where the paycheck went, less what was spent.
+      const status = envelopes.find((e) => e.envelope.id === s.allocation.targetId);
+      const share = status && status.allocatedCents > 0 ? Math.max(0, status.remainingCents) / (status.allocatedCents + status.movedInCents - status.movedOutCents || 1) : 0;
+      add(s.paycheck?.accountId, Math.round(Math.min(1, share) * s.reservedCents));
+      continue;
+    }
+    add(s.paycheck?.accountId, s.reservedCents);
+  }
+  for (const e of envelopes) if (e.envelope.accountId) add(e.envelope.accountId, Math.max(0, e.remainingCents));
+  return out;
 }

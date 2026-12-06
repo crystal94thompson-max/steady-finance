@@ -4,7 +4,7 @@ import { Card } from '../components/Card';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { SegmentedControl } from '../components/fields';
 import { RecordManager } from '../components/RecordManager';
-import { paydaysBetween } from '../finance/billFunding';
+import { paycheckViews } from '../finance/income';
 import { coveredKeys, recurringItems } from '../finance/recurring';
 import { subscriptionEvents } from '../finance/subscriptions';
 import { useFinanceData } from '../hooks/useFinanceData';
@@ -31,7 +31,12 @@ function MonthView() {
     // Free trials ending, last days to cancel and end dates (renewals are already in the list above).
     ...subscriptionEvents(data.subscriptions, start, end, coveredKeys(data.bills)).filter((e) => e.kind === 'trial' || e.kind === 'deadline' || e.kind === 'ends')
       .map((e) => ({ key: e.key, date: e.date, kind: (e.kind === 'trial' ? 'trial' : 'deadline') as CalendarEntry['kind'], label: e.label })),
-    ...data.incomeSources.filter((s) => !s.archived).flatMap((s) => paydaysBetween(s, start, end).map((d) => ({ key: `pay-${s.id}-${d}`, date: d, kind: 'payday' as const, label: `Payday: ${s.name}` }))),
+    // Paydays: received ones show what arrived; the rest are expected (a plan, not money yet).
+    ...paycheckViews(data, start, end).map((p) => ({
+      key: `pay-${p.key}`, date: p.expectedDate, kind: 'payday' as const, done: p.received,
+      label: p.received ? `Paid: ${p.name} ${moneyText(p.receivedCents ?? 0)}` : `Payday: ${p.name} ${moneyText(p.expectedCents)} expected`,
+      note: p.received ? 'Received' : undefined,
+    })),
   ];
   return (
     <div className="stack">

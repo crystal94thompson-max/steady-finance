@@ -1,6 +1,8 @@
 import { Card } from '../components/Card';
 import { Amount, EmptyState, ProgressBar } from '../components/display';
 import { billReports } from '../finance/billReports';
+import { GROUP_LABELS } from '../finance/allocations';
+import { paycheckReport } from '../finance/paycheckReports';
 import { useFinanceData } from '../hooks/useFinanceData';
 import { formatBps } from '../lib/money';
 import { today as todayISO } from '../lib/dates';
@@ -13,15 +15,17 @@ export function ReportsPage() {
   const { date } = useSettings();
   const today = todayISO();
   if (!data) return <ModulePage moduleId="reports"><p className="muted">Loading…</p></ModulePage>;
-  if (data.bills.filter((b) => !b.archived).length + data.subscriptions.length + data.debts.length === 0) {
+  if (data.bills.filter((b) => !b.archived).length + data.subscriptions.length + data.debts.length + data.incomeSources.filter((s) => !s.archived).length === 0) {
     return (
       <ModulePage moduleId="reports">
-        <Card><EmptyState icon="chart" title="Nothing to report yet">Add a few bills, subscriptions or debts and this page will sum them up in plain language.</EmptyState></Card>
+        <Card><EmptyState icon="chart" title="Nothing to report yet">Add a few bills, subscriptions, debts or your income and this page will sum them up in plain language.</EmptyState></Card>
       </ModulePage>
     );
   }
   const r = billReports(data, today);
   const m = r.thisMonth;
+  const pay = paycheckReport(data, today);
+  const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return (
     <ModulePage moduleId="reports">
       <div className="report-grid">
@@ -84,6 +88,32 @@ export function ReportsPage() {
                 {r.byPaycheck.map((p) => <tr key={`${p.income.id}-${p.date}`}><td>{p.income.name}, {date(p.date)}</td><td className="num"><Amount cents={p.setAsideCents} /></td><td className="num"><Amount cents={p.leftCents} /></td></tr>)}
               </tbody>
             </table>
+          )}
+        </Card>
+        <Card title="Income: expected and received" description="The last three months. Expected pay is a plan; only pay that arrived is counted as received.">
+          {pay.byMonth.every((x) => !x.paychecks) ? <p className="muted small">Add income on the Paycheck Planner to see this.</p> : (
+            <table className="report-table">
+              <caption className="visually-hidden">Income expected and received by month</caption>
+              <thead><tr><th scope="col">Month</th><th scope="col" className="num">Expected</th><th scope="col" className="num">Received</th><th scope="col" className="num">Paychecks</th></tr></thead>
+              <tbody>
+                {pay.byMonth.map((x) => <tr key={x.month}><td>{monthName(x.month)}</td><td className="num"><Amount cents={x.expectedCents} /></td><td className="num"><Amount cents={x.receivedCents} /></td><td className="num">{x.receivedCount} of {x.paychecks}</td></tr>)}
+              </tbody>
+            </table>
+          )}
+          {pay.late.length > 0 && <p className="small">Not arrived yet: {pay.late.map((p) => `${p.name} (${date(p.expectedDate)})`).join(', ')}.</p>}
+        </Card>
+        <Card title="Where received pay went" description="What paychecks that arrived were assigned to. These are amounts set aside in Steady, not payments.">
+          {pay.receivedCents === 0 ? <p className="muted small">Nothing received in the last three months yet.</p> : (
+            <>
+              <table className="report-table">
+                <caption className="visually-hidden">Received pay by group</caption>
+                <thead><tr><th scope="col">Group</th><th scope="col" className="num">Assigned</th><th scope="col" className="num">Share</th></tr></thead>
+                <tbody>
+                  {pay.groups.map((g) => <tr key={g.group}><td>{GROUP_LABELS[g.group]}</td><td className="num"><Amount cents={g.amountCents} /></td><td className="num">{Math.round((g.amountCents / pay.receivedCents) * 100)}%</td></tr>)}
+                  <tr><td>No job given</td><td className="num"><Amount cents={pay.unassignedCents} /></td><td className="num">{Math.round((pay.unassignedCents / pay.receivedCents) * 100)}%</td></tr>
+                </tbody>
+              </table>
+            </>
           )}
         </Card>
       </div>

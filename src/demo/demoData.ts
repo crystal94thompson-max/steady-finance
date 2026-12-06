@@ -36,6 +36,10 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     cloud: createId(),
     dining: createId(),
     coffee: createId(),
+    sideJob: createId(),
+    paycheck: createId(),
+    groceriesEnvelope: createId(),
+    bufferEnvelope: createId(),
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
@@ -125,7 +129,36 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       ...[-3, -2, -1].map((m) => ({ ...demo, billId: ids.rent, occurrenceId: `${ids.rent}-${m}`, dueDate: addMonths(d(6), m), paidDate: addMonths(d(4), m), amountCents: 120_000, accountId: null, transactionId: null, createdTransaction: false })),
       ...[[-3, 7_900], [-2, 8_650], [-1, 9_300]].map(([m, amount]) => ({ ...demo, billId: ids.electric, occurrenceId: `${ids.electric}-${m}`, dueDate: addMonths(d(2), m), paidDate: addMonths(d(2), m), amountCents: amount, accountId: null, transactionId: null, createdTransaction: false })),
     ],
-    incomeSources: [{ ...demo, id: ids.job, name: 'Sample Job', amountCents: 165_000, isVariableAmount: false, frequency: 'biweekly', nextPayDate: d(9), accountId: ids.checking }],
+    incomeSources: [
+      { ...demo, id: ids.job, name: 'Sample Job', incomeType: 'employment', amountCents: 165_000, isVariableAmount: false, frequency: 'biweekly', irregular: false, nextPayDate: d(9), accountId: ids.checking },
+      { ...demo, id: ids.sideJob, name: 'Sample Side Job', incomeType: 'additional', amountCents: 30_000, isVariableAmount: true, frequency: 'once', irregular: true, nextPayDate: d(16), accountId: ids.checking },
+    ],
+    // The paycheck that arrived 5 days ago (its income entry is above), with part of it planned.
+    paychecks: [
+      { ...demo, id: ids.paycheck, incomeSourceId: ids.job, expectedDate: d(-5), expectedCents: null, accountId: ids.checking, transactionId: null, finalizedAt: null, reconciledAt: null, routine: { step: 3, done: ['confirm', 'review', 'bills'] }, skipped: false },
+      { ...demo, incomeSourceId: ids.sideJob, name: '', expectedDate: d(16), expectedCents: 30_000, accountId: ids.checking, transactionId: null, finalizedAt: null, reconciledAt: null, routine: null, skipped: false },
+    ],
+    paycheckAllocations: [
+      { ...demo, paycheckId: ids.paycheck, group: 'bills', targetType: 'bill', targetId: ids.rent, dueKey: `bill:${ids.rent}:${d(6)}`, dueDate: d(6), label: 'Sample Rent', amountCents: 60_000, source: 'split', settledAt: null },
+      { ...demo, paycheckId: ids.paycheck, group: 'essentials', targetType: 'envelope', targetId: ids.groceriesEnvelope, dueKey: null, dueDate: null, label: 'Groceries', amountCents: 20_000, source: 'suggested', settledAt: null },
+      { ...demo, paycheckId: ids.paycheck, group: 'savings', targetType: 'goal', targetId: ids.emergency, dueKey: null, dueDate: null, label: 'Sample Emergency Fund', amountCents: 10_000, source: 'suggested', settledAt: d(-4) },
+      { ...demo, paycheckId: ids.paycheck, group: 'buffer', targetType: 'envelope', targetId: ids.bufferEnvelope, dueKey: null, dueDate: null, label: 'Sample Buffer', amountCents: 5_000, source: 'manual', settledAt: null },
+    ],
+    envelopes: [
+      { ...demo, id: ids.groceriesEnvelope, name: 'Groceries', purpose: 'groceries', essential: true, targetCents: 45_000, targetPer: 'month', categoryIds: [ids.groceries], debtId: null, accountId: ids.checking, color: 'green', sortOrder: 0, startDate: d(-5) },
+      { ...demo, id: ids.bufferEnvelope, name: 'Sample Buffer', purpose: 'buffer', essential: false, targetCents: 50_000, targetPer: 'total', categoryIds: [], debtId: null, accountId: ids.savings, color: null, sortOrder: 1, startDate: d(-5) },
+    ],
+    allocationTemplates: [
+      {
+        ...demo, name: 'Sample paycheck plan', incomeSourceId: ids.job, lines: [
+          { id: createId(), group: 'bills', targetType: 'none', targetId: null, label: 'Bills due', mode: 'need', amountCents: null, percentBps: null },
+          { id: createId(), group: 'debts', targetType: 'none', targetId: null, label: 'Debt payments due', mode: 'need', amountCents: null, percentBps: null },
+          { id: createId(), group: 'essentials', targetType: 'envelope', targetId: ids.groceriesEnvelope, label: 'Groceries', mode: 'need', amountCents: null, percentBps: null },
+          { id: createId(), group: 'savings', targetType: 'goal', targetId: ids.emergency, label: 'Sample Emergency Fund', mode: 'percent', amountCents: null, percentBps: 500 },
+          { id: createId(), group: 'buffer', targetType: 'envelope', targetId: ids.bufferEnvelope, label: 'Sample Buffer', mode: 'rest', amountCents: null, percentBps: null },
+        ],
+      },
+    ],
     debts: [
       { ...demo, id: ids.cardDebt, name: 'Sample Credit Card', debtType: 'credit_card', lender: 'Example Card Co.', originalBalanceCents: 120_000, balanceCents: 61_520, aprBps: 2_299, minimumPaymentCents: 3_500, nextDueDate: d(12), accountId: ids.card },
       { ...demo, id: ids.studentLoan, name: 'Sample Student Loan', debtType: 'student_loan', lender: 'Example Servicer', originalBalanceCents: 1_200_000, balanceCents: 845_000, aprBps: 499, minimumPaymentCents: 11_200, nextDueDate: d(20), accountId: ids.loanAccount },

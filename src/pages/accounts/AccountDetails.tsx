@@ -14,6 +14,8 @@ import { accountLedger, accountSummary } from '../../finance/accountView';
 import { transactionEffect } from '../../finance/ledger';
 import { formatBps } from '../../lib/money';
 import { today } from '../../lib/dates';
+import { setAsideByAccount } from '../../finance/allocations';
+import { useFinanceData } from '../../hooks/useFinanceData';
 import { useSettings } from '../../state/SettingsContext';
 
 const SNAPSHOT_SOURCE: Record<BalanceSnapshot['source'], string> = {
@@ -55,6 +57,8 @@ function DetailsBody({ account, accounts, transactions, reconciliations, snapsho
   const recs = reconciliations.filter((r) => r.accountId === account.id && !r.archived).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const history = snapshots.filter((s) => s.accountId === account.id && !s.archived).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const hidden = account.hideBalance;
+  const data = useFinanceData();
+  const setAside = data && !summary.liability ? setAsideByAccount(data, today()).get(account.id) ?? 0 : 0;
 
   const facts: Array<[string, string]> = [
     ['Type', summary.typeLabel],
@@ -67,6 +71,7 @@ function DetailsBody({ account, accounts, transactions, reconciliations, snapsho
   if (account.paymentDueDate) facts.push(['Next payment due', date(account.paymentDueDate)]);
   if (account.aprBps != null) facts.push(['Interest rate', formatBps(account.aprBps)]);
   if (account.institution) facts.push(['Bank or provider', account.institution]);
+  if (setAside > 0) facts.push(['Set aside in the paycheck planner', `${moneyText(setAside)} (still in this balance)`]);
   if (summary.purposeLabel) facts.push(['Purpose', summary.purposeLabel]);
   facts.push(['Started tracking', date(account.openingDate)]);
   if (summary.balanceKnown) facts.push(['Last checked', date(summary.lastConfirmed)]);

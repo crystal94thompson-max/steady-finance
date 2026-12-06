@@ -136,7 +136,7 @@ function PaycheckDetail({ paycheck: p, data, onRoutine }: { paycheck: PaycheckVi
                 <h4 className="zb-group-title"><span>{GROUP_LABELS[g.group]}</span><Amount cents={g.amountCents} /></h4>
                 <ul className="zb-lines">
                   {g.allocations.map((a) => <AllocationRow key={a.id} allocationId={a.id} label={a.label} amountCents={a.amountCents} dueDate={a.dueDate} stateText={allocationStateLabel(states.get(a.id), money)}
-                    canSettle={a.targetType === 'goal' && !a.settledAt && p.received} accountId={p.accountId} />)}
+                    canSettle={a.targetType === 'goal' && !a.settledAt && p.received} settled={Boolean(a.settledAt)} accountId={p.accountId} />)}
                 </ul>
               </div>
             ))}
@@ -208,7 +208,7 @@ function ExpectedAmountForm({ paycheck: p }: { paycheck: PaycheckView }) {
   );
 }
 
-function AllocationRow({ allocationId, label, amountCents, dueDate, stateText, canSettle, accountId }: { allocationId: string; label: string; amountCents: number; dueDate: string | null; stateText: string; canSettle: boolean; accountId: string | null }) {
+function AllocationRow({ allocationId, label, amountCents, dueDate, stateText, canSettle, settled, accountId }: { allocationId: string; label: string; amountCents: number; dueDate: string | null; stateText: string; canSettle: boolean; settled: boolean; accountId: string | null }) {
   const { date } = useSettings();
   const undoToast = useUndoToast();
   const [editing, setEditing] = useState(false);
@@ -236,11 +236,11 @@ function AllocationRow({ allocationId, label, amountCents, dueDate, stateText, c
       ) : (
         <>
           <Amount cents={amountCents} className="zb-line-amount" />
-          <span className="row-inline">
+          {settled ? <span className="muted small">Moved to savings and recorded there, so it stays as it is.</span> : <span className="row-inline">
             {canSettle && <Button size="sm" variant="ghost" onClick={() => void settleAllocation(allocationId, { date: todayISO(), fromAccountId: accountId }).then((u) => undoToast(`Recorded ${label} as saved.`, u))} aria-label={`I moved it: ${label}`}>I moved it</Button>}
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)} aria-label={`Change ${label}`}>Change</Button>
             <Button size="sm" variant="ghost" onClick={() => void removeAllocation(allocationId).then((u) => undoToast(`Released ${label}. It is unassigned again.`, u))} aria-label={`Release ${label}`}>Release</Button>
-          </span>
+          </span>}
         </>
       )}
     </li>

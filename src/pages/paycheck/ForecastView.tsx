@@ -31,9 +31,9 @@ export function ForecastView({ data }: { data: FinanceData }) {
     <section className="stack" aria-labelledby="forecast-heading">
       <h2 id="forecast-heading" className="section-title">Forecast</h2>
       <div className="row wrap forecast-controls">
-        <Select label="Show" value={prefs.forecastRange} onChange={(v) => setPrefs({ forecastRange: v as ForecastRange })} options={RANGE_OPTIONS} />
+        <Select showOptional={false} label="Show" value={prefs.forecastRange} onChange={(v) => setPrefs({ forecastRange: v as ForecastRange })} options={RANGE_OPTIONS} />
         {prefs.forecastRange === 'custom' && (
-          <DateInput label="Until" value={addDays(today, prefs.forecastDays)} onChange={(v) => v && setPrefs({ forecastDays: Math.max(1, Math.min(366, daysBetween(today, v))) })} />
+          <DateInput showOptional={false} label="Until" value={addDays(today, prefs.forecastDays)} onChange={(v) => v && setPrefs({ forecastDays: Math.max(1, Math.min(366, daysBetween(today, v))) })} />
         )}
       </div>
       <Notice tone="info" title="Actual now, projected after">

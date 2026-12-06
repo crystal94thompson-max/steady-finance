@@ -412,3 +412,56 @@ describe('version 6 → 7 upgrade', () => {
     await db.open();
   });
 });
+
+describe('integration', () => {
+  it('lets a template line cover a whole group, and keeps card debt payments in forecasts', async () => {
+    await checking();
+    const j = await job();
+    await bill({ name: 'Phone', amountCents: 5_000, dueDate: '2026-12-10' });
+    await bill({ name: 'Water', amountCents: 4_000, dueDate: '2026-12-12' });
+    const card = await repo('accounts').create({ name: 'Visa', type: 'credit_card', openingBalanceCents: 50_000, openingDate: '2026-11-01', includeInNetWorth: true } as never);
+    await debt({ accountId: card.id, nextDueDate: '2026-12-10' });
+    const lines: TemplateLine[] = [
+      { id: 'g1', group: 'bills', targetType: 'none', targetId: null, label: 'Bills due', mode: 'need', amountCents: null, percentBps: null },
+      { id: 'g2', group: 'debts', targetType: 'none', targetId: null, label: 'Debt payments due', mode: 'need', amountCents: null, percentBps: null },
+    ];
+    const data = await loadFinanceData();
+    const r = applyTemplate({ lines }, data, findPaycheck(data, `${j.id}:2026-12-04`)!, TODAY);
+    expect(amounts(r.lines)).toEqual({ Phone: 5_000, Water: 4_000, 'Card payment': 10_000 });
+    expect(r.notInTemplate).toEqual([]);
+    // The debt's own account is a card, but its payment still leaves an everyday account.
+    expect(forecast(data, TODAY, '2026-12-31').events.some((e) => e.kind === 'debt' && e.amountCents === -10_000)).toBe(true);
+    expect(obligationFunding(data, TODAY, TODAY, '2026-12-31').some((f) => f.item.source === 'debt')).toBe(true);
+  });
+
+  it('reports expected and received income, shows set-aside money per account, and reminds only when asked', async () => {
+    const acct = await checking();
+    const j = await job({ accountId: acct.id, nextPayDate: '2026-11-20' });
+    const { paycheckId } = await receivePaycheck({ key: `${j.id}:2026-11-20`, date: '2026-11-20', amountCents: 290_000, accountId: acct.id });
+    const p = (await db.paychecks.get(paycheckId))!;
+    const key = p.id;
+    await saveAllocations(key, [{ group: 'buffer', targetType: 'none', targetId: null, label: 'Cushion', amountCents: 40_000 }], 'manual');
+    const today = '2026-12-06';
+    const data = await loadFinanceData();
+    const { paycheckReport } = await import('./paycheckReports');
+    const report = paycheckReport(data, today);
+    const nov = report.byMonth.find((m) => m.month === '2026-11')!;
+    expect(nov).toMatchObject({ expectedCents: 300_000, receivedCents: 290_000, receivedCount: 1, paychecks: 1 });
+    // The Dec 4 payday has passed without arriving: it is late, never counted as received.
+    expect(report.byMonth.find((m) => m.month === '2026-12')).toMatchObject({ receivedCents: 0, paychecks: 1 });
+    expect(report.late.map((x) => x.expectedDate)).toEqual(['2026-12-04']);
+    expect(report.groups).toEqual([{ group: 'buffer', amountCents: 40_000 }]);
+    expect(report.unassignedCents).toBe(250_000);
+
+    const { setAsideByAccount } = await import('./allocations');
+    expect(setAsideByAccount(data, today).get(acct.id)).toBe(40_000);
+
+    const { paydayReminders } = await import('./priorities');
+    const { DEFAULT_SETTINGS } = await import('../db/settings');
+    expect(paydayReminders(data, DEFAULT_SETTINGS, today)).toEqual([]);
+    const on = { ...DEFAULT_SETTINGS, paycheck: { ...DEFAULT_SETTINGS.paycheck, remindPayday: true } };
+    expect(paydayReminders(data, on, today)).toEqual([]); // more than two weeks after it arrived
+    expect(paydayReminders(data, on, '2026-11-30').map((t) => t.title)).toEqual(['Give your Job paycheck a plan']);
+    expect(paydayReminders(data, on, '2026-12-03').map((t) => t.title)).toEqual(['Give your Job paycheck a plan', 'Job payday is tomorrow']);
+  });
+});
