@@ -171,6 +171,7 @@ export function AccountsPage() {
       <AccountDetails
         account={byId(detailsId)}
         accounts={data.accounts}
+        subscriptions={data.subscriptions}
         transactions={data.transactions}
         reconciliations={data.reconciliations}
         snapshots={data.balanceSnapshots}

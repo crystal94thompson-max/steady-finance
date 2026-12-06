@@ -1,6 +1,8 @@
 import { Card } from '../../components/Card';
 import { Amount, EmptyState } from '../../components/display';
 import { billFunding, fundingSummary, paycheckPlans } from '../../finance/billFunding';
+import { recurringItems } from '../../finance/recurring';
+import { addDays } from '../../lib/dates';
 import { useFinanceData } from '../../hooks/useFinanceData';
 import { today as todayISO } from '../../lib/dates';
 import { useSettings } from '../../state/SettingsContext';
@@ -22,7 +24,11 @@ export function PaycheckBills() {
         <p className="small">Set aside now for bills: <strong><Amount cents={summary.reservedCents} /></strong> · still to set aside: <strong><Amount cents={summary.stillToReserveCents} /></strong> · fully covered: {summary.fullyFunded} of {summary.total}.</p>
       )}
       <ul className="bill-cards">
-        {plans.map((p) => (
+        {plans.map((p) => {
+          // Subscriptions that renew before this income's next payday (shown so nothing is a surprise).
+          const nextPay = plans.find((o) => o.income.id === p.income.id && o.date > p.date)?.date ?? addDays(p.date, 14);
+          const subs = recurringItems(data, p.date, addDays(nextPay, -1), today, { sources: ['subscription'] });
+          return (
           <li key={`${p.income.id}-${p.date}`} className="bill-card">
             <div className="bill-card-head">
               <h3 className="bill-card-title">{p.income.name}</h3>
@@ -40,8 +46,17 @@ export function PaycheckBills() {
                 ))}
               </ul>
             )}
+            {subs.length > 0 && (
+              <>
+                <p className="small"><strong>Subscriptions renewing before the next payday</strong></p>
+                <ul className="occ-payments">
+                  {subs.map((s) => <li key={s.key}><span>{s.title} <span className="muted small">({date(s.date)})</span></span><Amount cents={s.amountDueCents} /></li>)}
+                </ul>
+              </>
+            )}
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );

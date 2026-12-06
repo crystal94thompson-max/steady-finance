@@ -1,6 +1,6 @@
 import type { DashboardPrefs } from '../../db/settings';
 
-export type SectionId = 'gettingStarted' | 'priorities' | 'safeToSpend' | 'quickActions' | 'obligations' | 'routines' | 'overview' | 'allocation' | 'budget' | 'trend' | 'debt' | 'savings' | 'netWorth';
+export type SectionId = 'gettingStarted' | 'priorities' | 'safeToSpend' | 'quickActions' | 'obligations' | 'routines' | 'overview' | 'allocation' | 'budget' | 'trend' | 'debt' | 'savings' | 'subscriptions' | 'netWorth';
 
 export interface SectionDef {
   id: SectionId;
@@ -27,6 +27,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'trend', title: 'Spending trend', description: 'Everyday spending over six months.', width: 'half', optional: true, monthly: true },
   { id: 'debt', title: 'Debt payoff', description: 'How much of each debt is paid off.', width: 'half', optional: true },
   { id: 'savings', title: 'Savings goals', description: 'Progress toward each goal.', width: 'half', optional: true },
+  { id: 'subscriptions', title: 'Subscriptions', description: 'Monthly cost, upcoming renewals, free trials ending and the monthly review.', width: 'half', optional: true },
   { id: 'netWorth', title: 'Net worth', description: 'What you own minus what you owe, with a 12-month trend.', width: 'full', optional: true },
   { id: 'routines', title: 'Reset routines', description: 'Daily, weekly and monthly checklists.', width: 'full', optional: true },
 ];

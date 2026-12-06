@@ -195,7 +195,7 @@ function BillCardItem({ item, data, onPay, onOpen }: { item: RecurringItem; data
       </div>
       <p className="bill-card-amount"><Amount cents={isOpen(item) ? item.remainingCents : item.amountDueCents} /></p>
       <p className="muted small">Due {date(item.date)}{account ? ` · ${account}` : ''}{item.autopay ? ' · autopay' : ''}</p>
-      {item.amountDueCents > 0 && item.paidCents > 0 && <ProgressBar value={Math.min(100, Math.round((item.paidCents / item.amountDueCents) * 100))} label={`${item.title} paid so far`} />}
+      {item.amountDueCents > 0 && item.paidCents > 0 && <ProgressBar value={item.paidCents / item.amountDueCents} label={`${item.title} paid so far`} />}
       <div className="bill-card-actions">
         {isOpen(item) && <Button size="sm" variant="primary" onClick={() => onPay(item)} aria-label={`Record payment: ${item.title}`}>Record payment</Button>}
         <Button size="sm" variant="ghost" onClick={() => onOpen(item)} aria-label={`Details: ${item.title}`}>Details</Button>
@@ -256,7 +256,7 @@ function MonthChecklist({ data, onPay, onOpen }: { data: FinanceData; onPay: (i:
       </div>
       {view.total === 0 && view.items.length === 0 ? <p className="muted">No bills on this month’s checklist.</p> : (
         <>
-          <ProgressBar value={view.total ? Math.round((view.done / view.total) * 100) : 0} label={`${view.done} of ${view.total} bills done`} />
+          <ProgressBar value={view.total ? view.done / view.total : 0} label={`${view.done} of ${view.total} bills done`} />
           <p className="small"><strong>{view.done} of {view.total}</strong> bills done{view.carriedIn ? ` · ${view.carriedIn} moved in from earlier` : ''}.</p>
           <ul className="bill-checklist">
             {view.items.map((i) => {

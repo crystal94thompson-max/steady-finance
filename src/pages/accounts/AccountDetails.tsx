@@ -7,7 +7,9 @@ import { RecordFormModal } from '../../components/RecordForm';
 import { ENTITIES, TRANSACTION_KIND_OPTIONS } from '../../db/entities';
 
 const KIND_LABEL = Object.fromEntries(TRANSACTION_KIND_OPTIONS.map((o) => [o.value, o.label]));
-import type { Account, BalanceSnapshot, Reconciliation, Transaction } from '../../db/types';
+import type { Account, BalanceSnapshot, Reconciliation, Subscription, Transaction } from '../../db/types';
+import { chargeAmount, isCharging, monthlyCost, nextChargeDate, subSchedule } from '../../finance/subscriptions';
+import { scheduleLabel } from '../../lib/recurrence';
 import { accountLedger, accountSummary } from '../../finance/accountView';
 import { transactionEffect } from '../../finance/ledger';
 import { formatBps } from '../../lib/money';
@@ -28,6 +30,8 @@ interface Props {
   transactions: Transaction[];
   reconciliations: Reconciliation[];
   snapshots: BalanceSnapshot[];
+  /** Subscriptions charged to accounts, to list the ones charged here. */
+  subscriptions?: Subscription[];
   onClose: () => void;
   onReconcile: (account: Account) => void;
   onEdit: (account: Account) => void;
@@ -42,7 +46,7 @@ export function AccountDetails(props: Props) {
   );
 }
 
-function DetailsBody({ account, accounts, transactions, reconciliations, snapshots, onReconcile, onEdit }: Props & { account: Account }) {
+function DetailsBody({ account, accounts, transactions, reconciliations, snapshots, subscriptions = [], onReconcile, onEdit }: Props & { account: Account }) {
   const { money, moneyText, date, settings } = useSettings();
   const [adding, setAdding] = useState<null | 'entry' | 'transfer'>(null);
   const summary = accountSummary(account, transactions, today());
@@ -126,6 +130,24 @@ function DetailsBody({ account, accounts, transactions, reconciliations, snapsho
         )}
         {summary.liability && <p className="small muted">For {summary.typeLabel.toLowerCase()} accounts, the balance is the amount owed: purchases raise it and payments lower it.</p>}
       </CollapsibleSection>
+
+      {subscriptions.some((s) => !s.archived && s.accountId === account.id && isCharging(s)) && (
+        <CollapsibleSection title="Subscriptions charged here" headingLevel={3} defaultOpen={false} optional storageId="account-details-subscriptions"
+          meta={`${moneyText(subscriptions.filter((s) => !s.archived && s.accountId === account.id && isCharging(s)).reduce((sum, s) => sum + monthlyCost(s), 0))} a month`}>
+          <ul className="history-list">
+            {subscriptions.filter((s) => !s.archived && s.accountId === account.id && isCharging(s)).sort((a, b) => a.name.localeCompare(b.name)).map((s) => {
+              const next = nextChargeDate(s, today());
+              return (
+                <li key={s.id}>
+                  <span>{s.name}</span>
+                  <span className="small muted">{scheduleLabel(subSchedule(s)).toLowerCase()}{next ? ` · next ${date(next, 'short')}` : ''}</span>
+                  <span className="num">{moneyText(chargeAmount(s))}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </CollapsibleSection>
+      )}
 
       <CollapsibleSection title="Balance history" headingLevel={3} meta={`${history.length}`} defaultOpen={false} optional storageId="account-details-history">
         {history.length === 0 ? (

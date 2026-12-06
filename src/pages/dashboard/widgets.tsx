@@ -255,7 +255,7 @@ export function Obligations({ items }: { items: Obligation[] }) {
     switch (item.kind) {
       case 'bill': return { label: 'Mark paid', onClick: () => run({ type: 'billPayment', prefill: { billId: item.sourceId, dueDate: item.date } }) };
       case 'debt': return { label: 'Record payment', onClick: () => run({ type: 'debtPayment', prefill: { debtId: item.sourceId } }) };
-      case 'subscription': return { label: 'Record charge', onClick: () => run({ type: 'subscriptionCharge', prefill: { subscriptionId: item.sourceId, renewalDate: item.date } }) };
+      case 'subscription': return item.amountCents == null ? null : { label: 'Record charge', onClick: () => run({ type: 'subscriptionCharge', prefill: { subscriptionId: item.sourceId, renewalDate: item.date } }) };
       case 'payday': return item.date <= today ? { label: 'Log paycheck', onClick: () => run({ type: 'paycheck', prefill: { incomeSourceId: item.sourceId, scheduledDate: item.date } }) } : null;
       case 'reminder': return { label: 'Mark done', onClick: async () => { const undo = await completeReminder(item.sourceId); notify('Marked as done.', { action: { label: 'Undo', onClick: () => void undoAction(undo) } }); } };
     }

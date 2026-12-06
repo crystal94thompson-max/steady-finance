@@ -1,10 +1,12 @@
+import { recordSubscriptionCharge } from '../../finance/subscriptionActions';
+import { chargeAmount, formatChangeBps, subscriptionForTransaction, unexpectedIncrease } from '../../finance/subscriptions';
 import { createContext, useCallback, useContext, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/display';
 import { DateInput, MoneyInput, Select, TextInput, Toggle, SegmentedControl } from '../../components/fields';
 import { Modal } from '../../components/Modal';
 import {
-  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment, recordSubscriptionCharge,
+  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment,
   undoAction, updateAccountBalance, type UndoInfo,
 } from '../../finance/actions';
 import { matchingTransactions } from '../../finance/billSchedule';
@@ -92,7 +94,7 @@ function initialFor(request: ActionRequest, data: FinanceData): Values {
   const defaultAccount = spendable.length === 1 ? spendable[0].id : '';
   switch (request.type) {
     case 'transaction':
-      return { date: now, description: '', amount: '', kind: str(p.kind) || 'expense', categoryId: '', accountId: defaultAccount, transferAccountId: '', pending: false };
+      return { date: now, description: '', amount: '', kind: str(p.kind) || 'expense', categoryId: '', accountId: defaultAccount, transferAccountId: '', pending: false, linkSubscription: false, updatePrice: false };
     case 'billPayment': {
       const bill = data.bills.find((b) => b.id === p.billId);
       return { ...billPaymentValues(data, bill?.id ?? '', str(p.occurrenceId), str(p.dueDate)), ...(str(p.amount) ? { amount: str(p.amount) } : {}), paidDate: now, accountId: bill?.accountId || defaultAccount, actualAmount: '', linkTransactionId: '' };
@@ -115,7 +117,7 @@ function initialFor(request: ActionRequest, data: FinanceData): Values {
     }
     case 'subscriptionCharge': {
       const sub = data.subscriptions.find((s) => s.id === p.subscriptionId);
-      return { subscriptionId: sub?.id ?? '', renewalDate: str(p.renewalDate) || sub?.nextRenewalDate || '', date: now, amount: moneyStr(sub?.amountCents), accountId: sub?.accountId ?? '' };
+      return { subscriptionId: sub?.id ?? '', renewalDate: str(p.renewalDate) || sub?.nextRenewalDate || '', date: now, amount: str(p.amount) || moneyStr(sub ? chargeAmount(sub) : null), accountId: sub?.accountId ?? '', linkTransactionId: '', updatePrice: false };
     }
   }
 }
@@ -158,6 +160,19 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
           }, { allowDuplicate });
           undo = result.undo;
           message = `Added “${result.transaction.description}”.`;
+          // Linked to a subscription it matches, if the person chose to.
+          const sub = v('kind') === 'expense' ? subscriptionForTransaction(data.subscriptions, { description: v('description'), linkedTable: null, linkedId: null }) : null;
+          if (sub && values.linkSubscription) {
+            try {
+              const charge = await recordSubscriptionCharge({ subscriptionId: sub.id, date: v('date'), amountCents: amount!, linkTransactionId: result.transaction.id, updatePrice: Boolean(values.updatePrice) });
+              undo = { label: undo.label, created: [...undo.created, ...charge.created], previous: [...charge.previous, ...undo.previous] };
+              message = `Added “${result.transaction.description}” as a ${sub.name} charge${values.updatePrice ? ', with the new price' : ''}.`;
+            } catch (linkError) {
+              // The entry is saved either way; it just is not linked when that renewal is already recorded.
+              if (!(linkError instanceof DuplicateError)) throw linkError;
+              message = `Added “${result.transaction.description}”. The next ${sub.name} charge was already recorded, so it was not linked.`;
+            }
+          }
           break;
         }
         case 'billPayment':
@@ -198,8 +213,11 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
           break;
         case 'subscriptionCharge':
           if (!v('subscriptionId')) throw new Error('Choose the subscription.');
-          undo = await recordSubscriptionCharge({ subscriptionId: v('subscriptionId'), renewalDate: v('renewalDate') || undefined, date: v('date'), amountCents: amount!, accountId: v('accountId') || null });
-          message = 'Charge recorded.';
+          undo = await recordSubscriptionCharge({
+            subscriptionId: v('subscriptionId'), renewalDate: v('renewalDate') || undefined, date: v('date'), amountCents: amount!,
+            accountId: v('linkTransactionId') ? null : v('accountId') || null, linkTransactionId: v('linkTransactionId') || null, updatePrice: Boolean(values.updatePrice),
+          });
+          message = values.updatePrice ? 'Charge recorded, with the new price.' : 'Charge recorded.';
           break;
       }
       onDone();
@@ -247,6 +265,7 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
           {kind === 'refund' && <p className="muted small">A refund lowers your spending for its category and goes back on the account.</p>}
           {kind === 'interest' && <p className="muted small">Interest and fees raise what you owe (or lower the balance). They are not counted as everyday spending.</p>}
           {kind === 'expense' && <Toggle checked={Boolean(values.pending)} onChange={(x) => set('pending', x)} label="Still pending" help="Pending money is set aside in safe-to-spend until it clears." />}
+          {kind === 'expense' && <SubscriptionMatch data={data} description={v('description')} amount={amount} linked={Boolean(values.linkSubscription)} updatePrice={Boolean(values.updatePrice)} onLinked={(x) => set('linkSubscription', x)} onUpdatePrice={(x) => set('updatePrice', x)} />}
         </>
       );
       break;
@@ -332,14 +351,34 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
       break;
     }
     case 'subscriptionCharge': {
-      body = (
-        <div className="form-grid">
-          <Select label="Subscription" required value={v('subscriptionId')} onChange={(x) => { const s = data.subscriptions.find((ss) => ss.id === x); setValues((st) => ({ ...st, subscriptionId: x, renewalDate: s?.nextRenewalDate ?? '', amount: moneyStr(s?.amountCents), accountId: s?.accountId ?? '' })); }} options={nameOptions(data.subscriptions)} placeholder="Choose a subscription" />
-          <MoneyInput label="Amount charged" required value={v('amount')} onChange={(raw) => set('amount', raw)} />
-          <DateInput label="Renewal this covers" required value={v('renewalDate')} onChange={(x) => set('renewalDate', x)} />
-          <DateInput label="Date charged" required value={v('date')} onChange={(x) => set('date', x)} />
-          {accountField('accountId', 'Charged to', 'Takes it off this account (or adds it to the card balance).')}
-        </div>
+      const sub = data.subscriptions.find((s) => s.id === v('subscriptionId'));
+      const increase = sub && amount ? unexpectedIncrease(sub, amount) : null;
+      const used = new Set(data.transactions.filter((t) => !t.archived && t.linkedTable).map((t) => t.id));
+      const matches = sub && amount ? matchingTransactions(data.transactions, { amountCents: amount, date: v('date') || today() }, used).slice(0, 3) : [];
+      body = active(data.subscriptions).length === 0 ? noneYet('subscriptions', '/subscriptions') : (
+        <>
+          <div className="form-grid">
+            <Select label="Subscription" required value={v('subscriptionId')} onChange={(x) => { const s = data.subscriptions.find((ss) => ss.id === x); setValues((st) => ({ ...st, subscriptionId: x, renewalDate: s?.nextRenewalDate ?? '', amount: moneyStr(s ? chargeAmount(s) : null), accountId: s?.accountId ?? '', linkTransactionId: '', updatePrice: false })); setDuplicate(null); }} options={nameOptions(data.subscriptions)} placeholder="Choose a subscription" />
+            <MoneyInput label="Amount charged" required value={v('amount')} onChange={(raw) => { set('amount', raw); set('linkTransactionId', ''); }} help={sub ? `Expected ${money(chargeAmount(sub))}, including taxes and fees.` : undefined} />
+            <DateInput label="Renewal this covers" required value={v('renewalDate')} onChange={(x) => set('renewalDate', x)} />
+            <DateInput label="Date charged" required value={v('date')} onChange={(x) => set('date', x)} />
+            {!v('linkTransactionId') && accountField('accountId', 'Charged to', 'Takes it off this account (or adds it to the card balance).')}
+          </div>
+          {increase && sub && (
+            <Notice tone="warning" title={`This is ${money(increase.increaseCents)} more than expected (${formatChangeBps(increase.changeBps)}).`}>
+              <Toggle checked={Boolean(values.updatePrice)} onChange={(x) => set('updatePrice', x)} label={`Save ${money(amount)} as the new ${sub.name} price`} help="Adds it to the price history. Leave off if this was a one-time difference." />
+            </Notice>
+          )}
+          {matches.length > 0 && (
+            <fieldset className="bill-match">
+              <legend>Already entered?</legend>
+              <p className="muted small">This entry looks like the same charge. Linking it avoids counting it twice.</p>
+              <Select label="Use an existing entry" value={v('linkTransactionId')} onChange={(x) => set('linkTransactionId', x)} placeholder="No, add a new entry"
+                options={matches.map((t) => ({ value: t.id, label: `${t.description} · ${t.date} · ${money(t.amountCents)}` }))} />
+            </fieldset>
+          )}
+          <p className="muted small">This only notes a charge that happened. Steady never pays or cancels anything.</p>
+        </>
       );
       break;
     }
@@ -363,5 +402,22 @@ export function QuickActionForm({ request, data, onDone }: { request: ActionRequ
         <Button variant="primary" type="submit" busy={saving}>Save</Button>
       </div>
     </form>
+  );
+}
+
+/** On a new spending entry: notes when it looks like a subscription charge, and when the amount is higher than usual. */
+function SubscriptionMatch({ data, description, amount, linked, updatePrice, onLinked, onUpdatePrice }: {
+  data: FinanceData; description: string; amount: Cents | null; linked: boolean; updatePrice: boolean; onLinked: (v: boolean) => void; onUpdatePrice: (v: boolean) => void;
+}) {
+  const { money } = useSettings();
+  const sub = description.trim() ? subscriptionForTransaction(data.subscriptions, { description, linkedTable: null, linkedId: null }) : null;
+  if (!sub) return null;
+  const increase = amount ? unexpectedIncrease(sub, amount) : null;
+  return (
+    <Notice tone={increase ? 'warning' : 'info'} title={increase ? `Higher than the usual ${sub.name} charge` : `Looks like your ${sub.name} subscription`}>
+      {increase && <p>Expected {money(increase.expectedCents)}; this is {money(increase.increaseCents)} more ({formatChangeBps(increase.changeBps)}).</p>}
+      <Toggle checked={linked} onChange={onLinked} label={`Count this as the ${sub.name} charge`} help="Moves its next renewal date forward and keeps it out of the list twice." />
+      {linked && increase && <Toggle checked={updatePrice} onChange={onUpdatePrice} label={`Save ${money(amount)} as the new price`} help="Adds it to the price history." />}
+    </Notice>
   );
 }

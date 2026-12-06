@@ -2,29 +2,13 @@ import { CollapsibleSection } from '../components/CollapsibleSection';
 import { Amount, ProgressBar } from '../components/display';
 import { RecordManager } from '../components/RecordManager';
 import type { Column } from '../components/DataTable';
-import type { AnyRecord, Debt, Goal, Subscription } from '../db/types';
+import type { AnyRecord, Debt, Goal } from '../db/types';
 import { monthlyInterest, progress } from '../lib/calculations';
-import { monthlyEquivalent } from '../lib/recurrence';
 import { ModulePage } from './ModulePlaceholder';
 import { PaycheckBills } from './bills/PaycheckBills';
 
 export { BillsPage } from './bills/BillsPage';
-
-export function SubscriptionsPage() {
-  const monthlyColumn: Column<AnyRecord> = {
-    key: 'monthly',
-    label: 'Per month',
-    align: 'end',
-    hideOnMobile: true,
-    sortValue: (row) => monthlyEquivalent((row as Subscription).amountCents, (row as Subscription).frequency),
-    render: (row) => <Amount cents={monthlyEquivalent((row as Subscription).amountCents, (row as Subscription).frequency)} />,
-  };
-  return (
-    <ModulePage moduleId="subscriptions">
-      <RecordManager table="subscriptions" extraColumns={[monthlyColumn]} emptyIcon="repeat" emptyText="Add services that charge you automatically, like streaming, apps, or memberships." />
-    </ModulePage>
-  );
-}
+export { SubscriptionsPage } from './subscriptions/SubscriptionsPage';
 
 export function SpendingPage() {
   return (

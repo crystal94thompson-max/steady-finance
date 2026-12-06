@@ -44,6 +44,18 @@ export function ReminderSettings() {
         </div>
       </Card>
 
+      <Card title="Subscription reminders" headingLevel={3} description="Renewals, free trials ending and last days to cancel. Each subscription can also set its own number of days.">
+        <div className="stack">
+          <Toggle label="Remind me before renewals" checked={settings.subscriptions.remindRenewals} onChange={(remindRenewals) => update({ subscriptions: { remindRenewals } })} />
+          <div className="form-grid">
+            <Select label="Renewals, days before" showOptional={false} value={String(settings.subscriptions.renewalDays)} options={[1, 2, 3, 5, 7, 14].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? 'day' : 'days'}` }))} onChange={(v) => update({ subscriptions: { renewalDays: Number(v) } })} />
+            <Select label="Free trials ending, days before" showOptional={false} value={String(settings.subscriptions.trialDays)} options={[1, 2, 3, 5, 7].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? 'day' : 'days'}` }))} onChange={(v) => update({ subscriptions: { trialDays: Number(v) } })} />
+            <Select label="Last day to cancel, days before" showOptional={false} value={String(settings.subscriptions.deadlineDays)} options={[1, 2, 3, 5, 7, 14].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? 'day' : 'days'}` }))} onChange={(v) => update({ subscriptions: { deadlineDays: Number(v) } })} />
+            <Select label="Device notifications for subscriptions" showOptional={false} value={settings.subscriptions.notifyStyle} options={[{ value: 'summary', label: 'One combined summary a day' }, { value: 'individual', label: 'One notice per subscription' }]} onChange={(v) => update({ subscriptions: { notifyStyle: v as 'summary' | 'individual' } })} />
+          </div>
+        </div>
+      </Card>
+
       <Card title="Daily check-in (daily reset)" headingLevel={3} description="A short routine shown on the Dashboard. Ticks reset each day. Required steps also appear in Today’s priorities.">
         <div className="stack">
           <Toggle label="Show the daily check-in on the Dashboard" checked={settings.checkin.enabled} onChange={(enabled) => update({ checkin: { enabled } })} />

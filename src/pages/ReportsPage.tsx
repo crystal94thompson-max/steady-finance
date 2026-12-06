@@ -31,7 +31,7 @@ export function ReportsPage() {
             <div><dt>Paid</dt><dd><Amount cents={m.paidCents} /></dd></div>
             <div><dt>Still to pay</dt><dd><Amount cents={m.remainingCents} /></dd></div>
           </dl>
-          <ProgressBar value={m.count ? Math.round((m.paidCount / m.count) * 100) : 0} label={`${m.paidCount} of ${m.count} bills paid this month`} />
+          <ProgressBar value={m.count ? m.paidCount / m.count : 0} label={`${m.paidCount} of ${m.count} bills paid this month`} />
           <p className="small">{m.paidCount} of {m.count} bills paid{m.skippedCount ? `, ${m.skippedCount} skipped` : ''}.</p>
         </Card>
         <Card title="Yearly cost of everything that repeats" description="Bills, subscriptions and debt minimums. Something tracked twice is counted once.">
