@@ -21,6 +21,9 @@ cognitive load (built with ADHD and autism in mind).
 - **Phase 8**: debt management and a repayment planner: every kind of debt, payments linked
   to your accounts, payment plans, repayment methods compared, a what-if simulator, credit
   used, milestones and a monthly check-in.
+- **Phase 9**: savings, planned expenses (sinking funds) and goals: contributions and
+  withdrawals linked to your accounts, an emergency fund measured in months of essential
+  costs, savings challenges, rules for the paycheck planner, a what-if and a monthly check-in.
 
 ## Run it
 
@@ -38,8 +41,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 250 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 20 browser tests in Chromium, incl. axe accessibility
+npm test             # 276 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 21 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -47,6 +50,23 @@ after reload, overdue bills surface on the Dashboard, demo mode adds/removes onl
 encrypted backup → erase → restore, CSV export/import with preview, app lock, theme/text-size
 persistence, mobile layout (no sideways scrolling, stacked cards, menu), and WCAG 2.2 AA
 checks with axe on every page in light and dark mode. Screenshots land in `e2e/screenshots/`.
+
+For Phase 9 savings, the browser test adds a goal with a starting balance in one account,
+adds to it by moving money from another account (both balances change once), checks that
+the same contribution again is caught, takes money out (only the goal changes), pauses and
+resumes it, starts the 100-envelope challenge and checks that selecting an envelope records
+nothing until you choose to, adds a planned expense and an emergency fund measured in months,
+adds a paycheck rule, tries a what-if that changes nothing, leaves the check-in partway,
+reloads and finds everything where it was, then finds the planned expense on the calendar and
+a savings card in Reports. Every savings view, a selected envelope, the entry and goal forms
+and the check-in pass axe in light and dark mode. Unit tests cover remaining, progress,
+required amounts per month and per paycheck, estimates and pace; contributions, transfers,
+links and the duplicate check; withdrawals and reopening a reached goal (milestones stay
+reached); moves between goals; pausing; the per-paycheck amount for a planned expense and
+starting a new yearly round with its history kept; essential costs and months covered;
+goals that hold more than their account; rules and one goal at a time in the paycheck
+planner; challenge totals, completion, undo and round-ups; the what-if; reminders, calendar
+events and the report; persistence, undo and the version 8 → 9 upgrade.
 
 For Phase 8 debt management, the browser test adds a card (the form shows only the fields
 for its type), adds a buy now, pay later plan, records a payment from a tracked account and
@@ -146,6 +166,68 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Savings, planned expenses and goals (Phase 9)
+
+- **Goals of every kind.** Emergency fund, vacation, vehicle maintenance, education, home
+  purchase, medical, holiday, gifts, annual bills, retirement, large purchases and custom.
+  Each has a name, target, amount saved, starting balance, target date, priority, the
+  savings account it lives in, a plan (amount and how often, or per paycheck from a chosen
+  income), a colour and icon, notes and a status (active, paused, reached; archived goals
+  keep their history and can be restored from the goals table).
+- **Figures that update themselves.** Remaining, percent complete, what is needed per month
+  and per paycheck to reach the date, an estimated finish date (from the plan, or recent
+  contributions when there is no plan), the average contribution, totals added and taken
+  out, and whether it is on pace for its date. Every figure can be hidden in settings.
+- **Planned expenses (sinking funds).** Enter the cost and the date; Steady works out what to
+  set aside from each paycheck before then. When the expense is paid, "Expense was paid"
+  records what was spent (it still counts as progress) and, for a yearly expense, starts the
+  next round with a new date and cost while keeping earlier rounds in the history.
+- **Emergency fund.** A fixed target, or 1, 3, 6 or any number of months of essential costs.
+  Essential costs come from the bills, required debt payments and essential categories you
+  choose (discretionary spending is left out unless you select it), and the fund shows how
+  many months it covers.
+- **Adding and taking out.** Regular, extra, automatic transfer, bonus and challenge
+  contributions; withdrawals, spending on the goal's purpose, and moves between goals. Each
+  entry says how the money moved: **already in the account** (an allocation; nothing moves
+  and nothing is counted twice), **I moved it** (a transfer is added to your accounts), or
+  **it is in my accounts** (link an existing entry). Duplicates are caught before saving, and
+  any entry can be reversed. Steady never moves real money.
+- **Real money behind goals.** Several goals can share one account. Goals divide what the
+  account holds; they are never added to net worth or available cash a second time. When
+  goals add up to more than an account holds, it is flagged on the Savings page, the
+  Dashboard and the account's details.
+- **Priorities and rules.** Reorder goals, then choose whether savings from each paycheck go
+  to one goal at a time (in your order) or to several at once. Rules (a percentage or a
+  fixed amount from each paycheck, or from one income) feed the Paycheck Planner's
+  suggestions. Setting money aside there records an allocation; nothing is transferred.
+- **Savings challenges.** 100 envelopes ($2 to $200, $10,100 in all), 50 envelopes, 52 weeks,
+  monthly, no-spend days, round-ups and custom, each with its own number of steps, starting
+  amount, increase and frequency. In the envelope grid, **selecting an envelope only
+  highlights it**: you then record the amount for a goal, or mark it done without recording
+  money. Progress is saved; challenges can be paused, resumed and undone a step at a time.
+- **What if?** Change the contribution, how often, the starting amount, the target and date,
+  add one-time money and breaks from saving. Clearly labelled; nothing is saved or changed.
+- **Seeing progress.** Progress bars, a 12-month growth chart (with a table), a contribution
+  calendar, milestones (25%, 50%, 75%, reached, and your own amounts), and optional short
+  notes when one is reached. Money spent on what a goal was for is not treated as a loss.
+- **Calm by design.** One layout for every goal; collapsible groups (safety net, planned
+  expenses, bigger plans, trips and gifts); simple forms where a name and a target are
+  enough; focus mode that shows one goal; optional reminders (planned expenses coming up,
+  a quiet monthly plan after the 20th, the check-in, or one summary line).
+- **Monthly check-in.** Five steps, one at a time: review balances, confirm paycheck
+  contributions, review upcoming planned expenses, check progress, adjust plans. Stop any
+  time; your place is saved for the month, and starting over keeps all history.
+- **Everywhere else.** The Dashboard shows goals in your order (or only the focus goal), the
+  calendar shows planned expenses, target dates and estimated finish dates (labelled), Reports
+  add a savings card (saved, added and taken out over three months, by goal, and months of
+  emergency cover), account details list the goals in that account and what is not given to
+  a goal, and the Paycheck Planner uses the rules and the one-goal-at-a-time setting.
+- **Data.** Schema version 9 adds goal milestones, savings challenges, challenge entries and
+  savings rules; goals gain a status, a plan, a starting balance, a colour and icon, the
+  planned-expense and emergency-fund settings and the history of earlier rounds; entries gain
+  a kind, the change to the goal, how the money moved and links to challenges and paychecks.
+  The upgrade keeps every goal and contribution.
 
 ## Debt management and repayment planner (Phase 8)
 
@@ -607,7 +689,7 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates; version 8 added debt rate history, installments, balance history, repayment plans, saved what-ifs and milestones; version 9 added goal milestones, savings challenges, challenge entries and savings rules), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** some module pages still use the generic `RecordManager` plus a

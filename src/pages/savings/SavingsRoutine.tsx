@@ -66,7 +66,7 @@ function RoutineBody({ data, model, actions, onClose }: { data: FinanceData; mod
             return (
               <li key={v.goal.id}>
                 <span>{v.goal.name}: {money(added)} of about {money(v.monthlyPlanCents)} planned this month</span>
-                {added < v.monthlyPlanCents && <Button size="sm" onClick={() => actions.onAdd(v.goal.id)} aria-label={`Record a contribution to ${v.goal.name}`}>Record one</Button>}
+                {added < v.monthlyPlanCents && <Button size="sm" onClick={() => actions.onAdd(v.goal.id)} aria-label={`Record one for ${v.goal.name}`}>Record one</Button>}
               </li>
             );
           })}

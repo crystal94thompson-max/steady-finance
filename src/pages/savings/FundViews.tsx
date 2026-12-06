@@ -105,7 +105,7 @@ export function EmergencyView({ data, model, actions }: { data: FinanceData; mod
         <ProgressBar value={fund.share} label={`${g.name}: ${pct(fund.share)} of ${money(fund.targetCents)}`} />
         <p className="small">{pct(fund.share)} of the target, {money(fund.targetCents)}{g.emergencyBasis === 'months' ? ` (${g.emergencyMonths} months of essential costs)` : ' (a fixed amount)'}.</p>
         <div className="row wrap">
-          <Button size="sm" icon="plus" onClick={() => actions.onAdd(g.id)}>Add to it</Button>
+          <Button size="sm" icon="plus" onClick={() => actions.onAdd(g.id)}>Add money</Button>
           <Button size="sm" variant="ghost" icon="edit" onClick={() => actions.onEdit(g)}>Change the target</Button>
         </div>
       </Card>

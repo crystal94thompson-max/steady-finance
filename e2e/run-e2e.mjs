@@ -1089,6 +1089,151 @@ await test('debt: add a card, type-aware form, payment plan, payment once, split
   await context.close();
 });
 
+await test('savings: goal, transfer, duplicate catch, withdrawal, envelopes, pause, planned expense, emergency months, rule, what-if, check-in, persistence', async () => {
+  const { context, page, errors } = await freshPage();
+  await addAccount(page, 'Everyday', '2000');
+  await page.goto(`${BASE}#/savings`);
+  await addAccount(page, 'Rainy', '500');
+  const plus = (n) => page.evaluate((k) => { const d = new Date(); d.setDate(d.getDate() + k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  await page.goto(`${BASE}#/savings`);
+  const tabs = page.getByRole('navigation', { name: 'Savings views' });
+  const card = (name) => page.locator('.goal-card').filter({ has: page.getByRole('button', { name: new RegExp(`^${name}`) }) });
+
+  // A goal in the Rainy account, with 300 already there (a starting balance, not a contribution).
+  await page.getByRole('button', { name: 'Add a goal' }).first().click();
+  let form = page.getByRole('dialog', { name: 'Add a savings goal' });
+  await form.getByLabel(/^Goal name/).fill('Laptop');
+  await form.getByLabel(/^Type/).selectOption('purchase');
+  await form.getByRole('textbox', { name: /^Target amount/ }).fill('1000');
+  await form.getByRole('textbox', { name: /^Already saved/ }).fill('300');
+  await form.getByLabel(/^Saved in account/).selectOption({ label: 'Rainy' });
+  await form.getByRole('textbox', { name: /^Plan to add/ }).fill('100');
+  await form.getByRole('button', { name: 'Add goal' }).click();
+  await form.waitFor({ state: 'hidden' });
+  await tabs.getByRole('button', { name: 'Goals', exact: true }).click();
+  await card('Laptop').getByText('30% of $1,000.00').waitFor();
+
+  // Add 100 by moving it from Everyday: a real transfer entry is created.
+  await page.getByRole('button', { name: 'Add money to Laptop' }).click();
+  let entry = page.getByRole('dialog', { name: 'Add to savings' });
+  assert.equal(await entry.getByRole('textbox', { name: /^Amount/ }).inputValue(), '100.00');
+  await entry.getByRole('radio', { name: 'I moved it' }).click();
+  await entry.getByLabel(/^Moved from/).selectOption({ label: 'Everyday' });
+  await entry.getByRole('button', { name: 'Record it' }).click();
+  await entry.waitFor({ state: 'hidden' });
+  await card('Laptop').getByText('40% of $1,000.00').waitFor();
+
+  // The same contribution again is caught before it is saved.
+  await page.getByRole('button', { name: 'Add money to Laptop' }).click();
+  entry = page.getByRole('dialog', { name: 'Add to savings' });
+  await entry.getByRole('button', { name: 'Record it' }).click();
+  await entry.getByText('This may already be recorded').waitFor();
+  await entry.getByRole('button', { name: 'Keep editing' }).click();
+  await entry.getByRole('button', { name: 'Cancel' }).click();
+
+  // Take 50 out (just recorded): the goal goes down, the accounts do not change.
+  await page.getByRole('button', { name: 'Take money out of Laptop' }).click();
+  entry = page.getByRole('dialog', { name: 'Take money out' });
+  await entry.getByRole('textbox', { name: /^Amount/ }).fill('50');
+  await entry.getByRole('button', { name: 'Record it' }).click();
+  await entry.waitFor({ state: 'hidden' });
+  await card('Laptop').getByText('35% of $1,000.00').waitFor();
+  await page.goto(`${BASE}#/accounts`);
+  await page.getByRole('article', { name: 'Everyday' }).getByText('$1,900.00').first().waitFor();
+  await page.getByRole('article', { name: 'Rainy' }).getByText('$600.00').first().waitFor();
+  await page.goto(`${BASE}#/savings`);
+
+  // Pause and resume keep everything.
+  await page.getByRole('button', { name: 'Pause Laptop' }).click();
+  await page.getByRole('button', { name: 'Resume Laptop' }).click();
+  await card('Laptop').getByText('35% of $1,000.00').waitFor();
+
+  // Envelope challenge: selecting an envelope records nothing; recording adds to the goal.
+  await tabs.getByRole('button', { name: 'Challenges', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a challenge' }).first().click();
+  const start = page.getByRole('dialog', { name: 'Start a challenge' });
+  await start.getByLabel(/^Saves into/).selectOption({ label: 'Laptop' });
+  await start.getByRole('button', { name: 'Start' }).click();
+  await start.waitFor({ state: 'hidden' });
+  await page.getByText('$10,100.00').first().waitFor();
+  await page.getByRole('button', { name: 'Envelope 5, $10.00' }).click();
+  await page.getByText('Selecting it does not record anything.').waitFor();
+  await page.getByRole('button', { name: 'Envelope 5, $10.00' }).click();
+  await tabs.getByRole('button', { name: 'Goals', exact: true }).click();
+  await card('Laptop').getByText('35% of $1,000.00').waitFor();
+  await tabs.getByRole('button', { name: 'Challenges', exact: true }).click();
+  await page.getByRole('button', { name: 'Envelope 5, $10.00' }).click();
+  await page.getByRole('button', { name: 'Record $10.00 for Laptop' }).click();
+  await page.getByRole('button', { name: 'Envelope 5, $10.00, done' }).waitFor();
+  await tabs.getByRole('button', { name: 'Goals', exact: true }).click();
+  await card('Laptop').getByText('36% of $1,000.00').waitFor();
+
+  // A planned expense works out what to set aside.
+  await tabs.getByRole('button', { name: 'Planned expenses', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a planned expense' }).first().click();
+  form = page.getByRole('dialog', { name: 'Add a planned expense' });
+  await form.getByLabel(/^Goal name/).fill('Car insurance');
+  await form.getByLabel(/^Type/).selectOption('annual_bills');
+  await form.getByRole('textbox', { name: /^Expected cost/ }).fill('600');
+  await form.getByLabel(/^Date it is due/).fill(await plus(20));
+  await form.getByRole('button', { name: 'Add goal' }).click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByRole('region', { name: 'Planned expenses table' }).getByText('Car insurance').waitFor();
+
+  // Emergency fund measured in months: with no essentials it says so plainly.
+  await tabs.getByRole('button', { name: 'Emergency fund', exact: true }).click();
+  await page.getByRole('button', { name: 'Start an emergency fund' }).first().click();
+  form = page.getByRole('dialog', { name: 'Add a savings goal' });
+  await form.getByLabel(/^Goal name/).fill('Safety net');
+  await form.getByRole('radio', { name: 'Months of essential costs' }).click();
+  await form.getByLabel(/^How many months/).selectOption('3');
+  await form.getByRole('button', { name: 'Add goal' }).click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('Months covered').first().waitFor();
+
+  // A rule for the Paycheck Planner.
+  await tabs.getByRole('button', { name: 'Rules', exact: true }).click();
+  await page.getByLabel(/^Goal/).selectOption({ label: 'Laptop' });
+  await page.getByRole('textbox', { name: /^Amount from each paycheck/ }).fill('25');
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await page.getByText('$25.00 from each paycheck').waitFor();
+
+  // What-if: changes nothing.
+  await tabs.getByRole('button', { name: 'What if', exact: true }).click();
+  await page.getByText('A what-if only').waitFor();
+  await page.getByRole('textbox', { name: 'Each contribution' }).fill('640');
+  await page.getByRole('region', { name: 'Projected savings by month' }).waitFor();
+  await tabs.getByRole('button', { name: 'Goals', exact: true }).click();
+  await card('Laptop').getByText('36% of $1,000.00').waitFor();
+
+  // Check-in: stop part-way and pick up where you left off, after a reload.
+  await page.getByRole('button', { name: 'Savings check-in' }).click();
+  let routine = page.getByRole('dialog', { name: /^Savings check-in/ });
+  await routine.getByRole('button', { name: 'Done, next step' }).click();
+  await routine.getByRole('button', { name: 'Done, next step' }).click();
+  await routine.getByRole('button', { name: 'Save and come back later' }).click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await card('Laptop').getByText('36% of $1,000.00').waitFor();
+  await page.getByRole('button', { name: 'Savings check-in' }).click();
+  routine = page.getByRole('dialog', { name: /^Savings check-in/ });
+  assert.equal(await routine.getByRole('button', { name: /Review upcoming planned expenses/ }).getAttribute('aria-current'), 'step');
+  await page.keyboard.press('Escape');
+  await tabs.getByRole('button', { name: 'Challenges', exact: true }).click();
+  await page.getByRole('button', { name: 'Envelope 5, $10.00, done' }).waitFor();
+
+  // Dates go on the calendar, and the report sums it up.
+  await page.goto(`${BASE}#/calendar`);
+  await page.getByText(/Planned expense: Car insurance/).first().waitFor({ timeout: 5000 }).catch(async () => {
+    await page.getByRole('button', { name: /Next month/ }).first().click();
+    await page.getByText(/Planned expense: Car insurance/).first().waitFor();
+  });
+  await page.goto(`${BASE}#/reports`);
+  await page.getByRole('heading', { name: 'Savings' }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -1323,6 +1468,31 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await debtTabs.getByRole('button', { name: 'Overview', exact: true }).click();
+    // Savings: every view, the forms and the check-in.
+    await page.goto(`${BASE}#/savings`);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    const saveTabs = page.getByRole('navigation', { name: 'Savings views' });
+    for (const view of ['Overview', 'Goals', 'Planned expenses', 'Emergency fund', 'Challenges', 'Rules', 'What if', 'History']) {
+      await saveTabs.getByRole('button', { name: view, exact: true }).click();
+      await page.waitForTimeout(100);
+      await axeCheck(`[${theme}] savings ${view.toLowerCase()}`);
+    }
+    await saveTabs.getByRole('button', { name: 'Challenges', exact: true }).click();
+    await page.getByRole('button', { name: /^Envelope 1,/ }).first().click();
+    await axeCheck(`[${theme}] savings envelope selected`);
+    await page.getByRole('button', { name: 'Add to savings' }).first().click();
+    await page.getByRole('dialog', { name: 'Add to savings' }).waitFor();
+    await axeCheck(`[${theme}] savings entry form`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Add a goal' }).first().click();
+    await page.getByRole('dialog', { name: 'Add a savings goal' }).waitFor();
+    await axeCheck(`[${theme}] savings goal form`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Savings check-in' }).click();
+    await page.getByRole('dialog', { name: /^Savings check-in/ }).waitFor();
+    await axeCheck(`[${theme}] savings check-in`);
+    await page.keyboard.press('Escape');
+    await saveTabs.getByRole('button', { name: 'Overview', exact: true }).click();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
@@ -1373,6 +1543,12 @@ await test('screenshots for review (desktop, light and dark)', async () => {
   await page.goto(`${BASE}#/savings`);
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/desktop-savings-dark.png` });
+  for (const [view, file] of [['Goals', 'goals'], ['Challenges', 'challenges'], ['Emergency fund', 'emergency']]) {
+    await page.getByRole('navigation', { name: 'Savings views' }).getByRole('button', { name: view, exact: true }).click();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SHOTS}/desktop-savings-${file}-dark.png`, fullPage: true });
+  }
+  await page.getByRole('navigation', { name: 'Savings views' }).getByRole('button', { name: 'Overview', exact: true }).click();
   await page.goto(`${BASE}#/accounts`);
   await page.getByRole('article', { name: 'Sample Checking' }).waitFor();
   await page.waitForTimeout(300);

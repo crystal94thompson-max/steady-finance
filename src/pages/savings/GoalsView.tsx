@@ -67,9 +67,9 @@ export function GoalCard({ view: v, actions, first, last, onMoveUp, onMoveDown, 
       <ProgressBar value={v.share} label={`${g.name}: ${pct(v.share)} of ${money(v.targetCents)}`} />
       <p className="small">{pct(v.share)} of {money(v.targetCents)}{v.spentCents > 0 ? `, including ${money(v.spentCents)} already spent on it` : ''}.</p>
       <div className="row wrap">
-        {v.status !== 'completed' && <Button size="sm" variant="primary" icon="plus" onClick={() => actions.onAdd(g.id)} aria-label={`Add to ${g.name}`}>Add to it</Button>}
+        {v.status !== 'completed' && <Button size="sm" variant="primary" icon="plus" onClick={() => actions.onAdd(g.id)} aria-label={`Add money to ${g.name}`}>Add money</Button>}
         {v.savedCents > 0 && <Button size="sm" onClick={() => actions.onTakeOut(g.id)} aria-label={`Take money out of ${g.name}`}>Take money out</Button>}
-        {v.sinking && v.status !== 'completed' && <Button size="sm" icon="check" onClick={() => actions.onPaid(v)} aria-label={`The expense for ${g.name} was paid`}>Expense was paid</Button>}
+        {v.sinking && v.status !== 'completed' && <Button size="sm" icon="check" onClick={() => actions.onPaid(v)} aria-label={`Expense was paid: ${g.name}`}>Expense was paid</Button>}
         {v.status === 'active' && <Button size="sm" variant="ghost" onClick={() => void status('paused')} aria-label={`Pause ${g.name}`}>Pause</Button>}
         {v.status === 'paused' && <Button size="sm" variant="ghost" onClick={() => void status('active')} aria-label={`Resume ${g.name}`}>Resume</Button>}
         {onMoveUp && !first && <Button size="sm" variant="ghost" icon="chevronUp" onClick={onMoveUp} aria-label={`Move ${g.name} up`}>Up</Button>}

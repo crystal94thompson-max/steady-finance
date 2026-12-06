@@ -94,7 +94,7 @@ export function OverviewView({ data, model, actions }: { data: FinanceData; mode
         <Card title="Next goal in your order" headingLevel={3}>
           <p>{o.focus.goal.name} <span className="muted small">({pct(o.focus.share)} of {money(o.focus.targetCents)})</span></p>
           <div className="row wrap">
-            <Button size="sm" icon="plus" onClick={() => actions.onAdd(o.focus!.goal.id)}>Add to it</Button>
+            <Button size="sm" icon="plus" onClick={() => actions.onAdd(o.focus!.goal.id)}>Add money</Button>
             <Button size="sm" variant="ghost" icon="focus" onClick={() => setPrefs({ focusMode: true })}>Focus on this goal</Button>
           </div>
         </Card>

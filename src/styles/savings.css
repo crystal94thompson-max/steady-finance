@@ -6,19 +6,19 @@
 .goal-card .debt-balance { margin-inline-start: auto; }
 
 /* Envelope challenge grid: each envelope is a button; selecting one only highlights it. */
-.envelope-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); }
-.envelope {
+.challenge-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); }
+.challenge-env {
   width: 100%; min-height: 3.25rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   padding: var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
 }
-.envelope:hover { background: var(--surface-2); }
-.envelope:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
-.envelope-num { font-weight: 650; }
-.envelope-amt { font-size: var(--text-xs); color: var(--text-muted); }
-.envelope.is-done { background: var(--success-soft); border-color: var(--success-strong); }
-.envelope.is-done .envelope-amt { color: var(--text); }
-.envelope.is-selected { border-width: 2px; border-color: var(--text); box-shadow: inset 0 0 0 2px var(--surface); }
-.envelope-panel { padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.challenge-env:hover { background: var(--surface-2); }
+.challenge-env:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.challenge-env-num { font-weight: 650; }
+.challenge-env-amt { font-size: var(--text-xs); color: var(--text-muted); }
+.challenge-env.is-done { background: var(--success-soft); border-color: var(--success-strong); }
+.challenge-env.is-done .challenge-env-amt { color: var(--text); }
+.challenge-env.is-selected { border-width: 2px; border-color: var(--text); box-shadow: inset 0 0 0 2px var(--surface); }
+.challenge-env-panel { padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: var(--space-2); }
 
 /* Growth chart: one series in the savings colour. */
 .savings-columns .column-bar { background: var(--series-savings); }
@@ -28,9 +28,9 @@
 .routine-due > li.routine-progress { flex-direction: column; align-items: stretch; gap: var(--space-1); }
 
 @media (forced-colors: active) {
-  .envelope.is-done { border: 2px solid CanvasText; }
-  .envelope.is-selected { outline: 3px solid Highlight; }
+  .challenge-env.is-done { border: 2px solid CanvasText; }
+  .challenge-env.is-selected { outline: 3px solid Highlight; }
 }
 @media print {
-  .goal-card .row, .envelope-panel { display: none; }
+  .goal-card .row, .challenge-env-panel { display: none; }
 }

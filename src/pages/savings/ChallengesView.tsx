@@ -107,20 +107,20 @@ function EnvelopeGrid({ view: c, data }: { view: ChallengeView; data: FinanceDat
 
   return (
     <div className="stack">
-      <ul className="envelope-grid" aria-label={`${ch.name}: ${noun.toLowerCase()}s`}>
+      <ul className="challenge-grid" aria-label={`${ch.name}: ${noun.toLowerCase()}s`}>
         {c.slots.map((s) => (
           <li key={s.slot}>
-            <button type="button" className={`envelope ${s.entry ? 'is-done' : ''} ${selected === s.slot ? 'is-selected' : ''}`} aria-pressed={selected === s.slot}
+            <button type="button" className={`challenge-env ${s.entry ? 'is-done' : ''} ${selected === s.slot ? 'is-selected' : ''}`} aria-pressed={selected === s.slot}
               aria-label={`${noun} ${s.slot}, ${money(s.amountCents)}${s.entry ? ', done' : ''}`} onClick={() => setSelected(selected === s.slot ? null : s.slot)}>
-              <span className="envelope-num" aria-hidden="true">{s.entry ? '✓' : s.slot}</span>
-              <span className="envelope-amt num" aria-hidden="true">{money(s.amountCents)}</span>
+              <span className="challenge-env-num" aria-hidden="true">{s.entry ? '✓' : s.slot}</span>
+              <span className="challenge-env-amt num" aria-hidden="true">{money(s.amountCents)}</span>
             </button>
           </li>
         ))}
       </ul>
       {ch.kind === 'no_spend' && freeDays.length > 0 && <p className="small muted">Days this week with no spending recorded: {freeDays.map((d) => date(d)).join(', ')}. You decide what counts.</p>}
       {slot && (
-        <div className="envelope-panel" role="region" aria-label={`${noun} ${slot.slot}`}>
+        <div className="challenge-panel" role="region" aria-label={`${noun} ${slot.slot}`}>
           <h4 className="section-subtitle">{noun} {slot.slot}: {money(slot.amountCents)}</h4>
           {slot.entry ? (
             <>
