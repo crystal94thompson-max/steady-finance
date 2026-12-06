@@ -135,6 +135,54 @@ export interface SpendingPrefs {
   dismissedRules: string[];
 }
 
+export type CalendarView = 'month' | 'week' | 'day' | 'upcoming' | 'paydays' | 'range';
+/** Filter groups: each covers one or more event types. */
+export type CalendarGroup = 'income' | 'bills' | 'subscriptions' | 'debt' | 'savings' | 'routines' | 'custom';
+export type CalendarTypeKey =
+  | 'payday' | 'bill' | 'subscription' | 'debt' | 'installment' | 'savings' | 'sinking' | 'trial' | 'cancel_deadline'
+  | 'promo' | 'goal' | 'routine' | 'task' | 'custom';
+
+export interface CalendarReminderPrefs {
+  /** Show calendar reminders in the app. */
+  enabled: boolean;
+  /** Days before each kind of event (0 = the same day). An empty list means no reminder. */
+  offsets: Record<CalendarTypeKey, number[]>;
+  /** One combined summary instead of separate reminders. */
+  summary: 'off' | 'daily' | 'weekly';
+  /** Weekly summary: 0 = Sunday … 6 = Saturday. */
+  summaryWeekday: number;
+  /** No device notifications between these times ("HH:MM"; empty = no quiet hours). */
+  quietStart: string;
+  quietEnd: string;
+  /** At most this many reminders a day (the rest wait in the list). */
+  maxPerDay: number;
+  /** Also show a device notification while Steady is open (needs the general setting on). */
+  notify: boolean;
+  /** Last date a device notification was shown for calendar reminders. */
+  lastNotified: string;
+}
+
+export interface CalendarPrefs {
+  /** The view the calendar opens with. */
+  defaultView: CalendarView;
+  hiddenGroups: CalendarGroup[];
+  showCompleted: boolean;
+  showOverdue: boolean;
+  hiddenAccounts: string[];
+  hiddenCategories: string[];
+  /** Colour per kind of event (names from the shared colour list). */
+  colors: Record<CalendarTypeKey, string>;
+  focusMode: boolean;
+  rangeFrom: string;
+  rangeTo: string;
+  upcomingDays: number;
+  /** Cash-flow projection: count planned savings contributions and custom events. */
+  forecastSavings: boolean;
+  forecastCustom: boolean;
+  collapsed: string[];
+  reminders: CalendarReminderPrefs;
+}
+
 export interface AppSettings {
   displayName: string;
   theme: ThemePreference;
@@ -180,6 +228,7 @@ export interface AppSettings {
   paycheck: PaycheckPrefs;
   debt: DebtPrefs;
   savings: SavingsPrefs;
+  calendar: CalendarPrefs;
 }
 
 export type SavingsView = 'overview' | 'goals' | 'sinking' | 'emergency' | 'challenges' | 'rules' | 'simulator' | 'history';
@@ -298,6 +347,22 @@ export const DEFAULT_SETTINGS: AppSettings = {
   savings: {
     view: 'overview', focusMode: false, hiddenStats: [], celebrations: true, collapsed: [], fundingMode: 'split',
     remindSinking: true, sinkingDays: 30, remindContributions: false, remindRoutine: false, summary: true, routine: { month: '', step: 0, done: [] },
+  },
+  calendar: {
+    defaultView: 'month', hiddenGroups: [], showCompleted: true, showOverdue: true, hiddenAccounts: [], hiddenCategories: [],
+    colors: {
+      payday: 'green', bill: 'blue', subscription: 'purple', debt: 'ochre', installment: 'ochre', savings: 'sage', sinking: 'sage', trial: 'blush',
+      cancel_deadline: 'blush', promo: 'ochre', goal: 'sage', routine: 'slate', task: 'slate', custom: 'charcoal',
+    },
+    focusMode: false, rangeFrom: '', rangeTo: '', upcomingDays: 30, forecastSavings: true, forecastCustom: true, collapsed: [],
+    reminders: {
+      enabled: true,
+      offsets: {
+        payday: [0], bill: [1], subscription: [], debt: [1], installment: [1], savings: [], sinking: [7], trial: [3], cancel_deadline: [3],
+        promo: [7], goal: [], routine: [0], task: [0], custom: [0],
+      },
+      summary: 'off', summaryWeekday: 1, quietStart: '21:00', quietEnd: '08:00', maxPerDay: 5, notify: false, lastNotified: '',
+    },
   },
   routines: {
     weekly: {

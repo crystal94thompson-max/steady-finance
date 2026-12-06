@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -52,6 +52,10 @@ export class SteadyDatabase extends Dexie {
   savingsChallenges!: Table<RecordTables['savingsChallenges'], string>;
   challengeEntries!: Table<RecordTables['challengeEntries'], string>;
   savingsRules!: Table<RecordTables['savingsRules'], string>;
+  calendarEvents!: Table<RecordTables['calendarEvents'], string>;
+  calendarEventStates!: Table<RecordTables['calendarEventStates'], string>;
+  financialRoutines!: Table<RecordTables['financialRoutines'], string>;
+  routineRuns!: Table<RecordTables['routineRuns'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -154,6 +158,13 @@ export class SteadyDatabase extends Dexie {
         savingsRules: 'id, goalId, incomeSourceId, archived, isDemo',
       })
       .upgrade((tx) => migrateSavingsV9(tx));
+    // Phase 10: custom calendar events, what you did with generated events, financial routines and their runs.
+    this.version(10).stores({
+      calendarEvents: 'id, date, frequency, accountId, categoryId, archived, isDemo',
+      calendarEventStates: 'id, &eventKey, eventType, eventDate, archived, isDemo',
+      financialRoutines: 'id, kind, status, incomeSourceId, archived, isDemo',
+      routineRuns: 'id, routineId, scheduledDate, dueDate, &[routineId+scheduledDate], archived, isDemo',
+    });
   }
 }
 
@@ -199,6 +210,10 @@ export const RECORD_TABLES = [
   'savingsChallenges',
   'challengeEntries',
   'savingsRules',
+  'calendarEvents',
+  'calendarEventStates',
+  'financialRoutines',
+  'routineRuns',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

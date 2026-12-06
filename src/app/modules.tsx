@@ -64,9 +64,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'calendar', path: '/calendar', label: 'Financial Calendar', icon: 'calendar', mobileTab: true, tables: ['reminders'],
-    description: 'Every due date, payday and renewal in one timeline.',
-    planned: ['Export dates to your phone calendar (.ics)', 'Drag to reschedule reminders'],
+    id: 'calendar', path: '/calendar', label: 'Financial Calendar', icon: 'calendar', mobileTab: true, tables: ['reminders', 'calendarEvents', 'calendarEventStates', 'financialRoutines', 'routineRuns'],
+    description: 'Paydays, due dates, renewals, savings and routines in one place, with a cash-flow projection.',
+    planned: [],
   },
   {
     id: 'reports', path: '/reports', label: 'Reports', icon: 'chart',

@@ -825,6 +825,97 @@ export interface SavingsRule extends BaseRecord {
   sortOrder: number;
 }
 
+// ---------------------------------------------------------------- Phase 10: financial calendar
+
+/** Every kind of event the calendar shows. Most are generated from other records and never stored as events. */
+export type CalendarEventType =
+  | 'payday' | 'bill' | 'subscription' | 'debt' | 'installment' | 'savings' | 'sinking' | 'trial' | 'cancel_deadline'
+  | 'promo' | 'goal' | 'routine' | 'task' | 'custom';
+
+/** A custom financial event you add yourself (the only events stored as events). */
+export interface CustomCalendarEvent extends BaseRecord {
+  title: string;
+  /** The first (or only) date. */
+  date: ISODate;
+  frequency: Frequency;
+  customEvery?: number | null;
+  customUnit?: CustomUnit | null;
+  /** Last date it repeats on (inclusive). */
+  endDate?: ISODate | null;
+  /** Money in, money out, or no money. */
+  direction: 'in' | 'out' | 'none';
+  amountCents?: Cents | null;
+  accountId?: string | null;
+  categoryId?: string | null;
+  color?: string | null;
+  /** Days before to remind; null uses the setting for custom events. */
+  reminderOffsets?: number[] | null;
+  /** Count the amount in the cash-flow projection (as planned spending or expected income). */
+  inForecast?: boolean;
+  /** Something to do, which can be ticked off or moved to another day. */
+  isTask?: boolean;
+}
+
+/**
+ * What you did with one generated calendar event: ticked off, moved (tasks only), snoozed, its own
+ * reminder days or a note. Keyed by the event's stable key, so it never copies the financial record.
+ */
+export interface CalendarEventState extends BaseRecord {
+  eventKey: string;
+  eventType: CalendarEventType;
+  /** The event's date when this was saved. */
+  eventDate: ISODate;
+  completedAt?: string | null;
+  /** A task moved to another day. Never changes a bill, subscription or debt due date. */
+  postponedTo?: ISODate | null;
+  /** Reminders for this event are quiet until this date and time (ISO). */
+  snoozedUntil?: string | null;
+  /** Reminders for this event turned off or set to their own days. */
+  remindersOff?: boolean;
+  reminderOffsets?: number[] | null;
+  /** The reminder for this occurrence was dismissed. */
+  dismissedAt?: string | null;
+}
+
+export type FinancialRoutineKind = 'daily' | 'weekly' | 'payday' | 'monthly' | 'custom';
+export interface RoutineStep { id: string; label: string }
+
+/** A repeating checklist: daily, weekly, on payday, monthly or on your own schedule. */
+export interface FinancialRoutine extends BaseRecord {
+  name: string;
+  kind: FinancialRoutineKind;
+  steps: RoutineStep[];
+  /** Weekly: 0 = Sunday … 6 = Saturday. */
+  weekday?: number | null;
+  /** Monthly: day of the month (29–31 become the last day in shorter months). */
+  monthDay?: number | null;
+  /** Payday: one income, or every payday when empty. */
+  incomeSourceId?: string | null;
+  /** First date (and the anchor for a custom schedule). */
+  startDate: ISODate;
+  frequency?: Frequency | null;
+  customEvery?: number | null;
+  customUnit?: CustomUnit | null;
+  status: 'active' | 'paused' | 'disabled';
+  /** Paused: picks up again on this date (none = until resumed). */
+  pausedUntil?: ISODate | null;
+  reminderOffsets?: number[] | null;
+  sortOrder: number;
+  color?: string | null;
+}
+
+/** One time a routine is due, with your progress. Moving it keeps the ticks. */
+export interface RoutineRun extends BaseRecord {
+  routineId: string;
+  /** The date the schedule gave. */
+  scheduledDate: ISODate;
+  /** The date it is due (moved, or the scheduled date). */
+  dueDate: ISODate;
+  done: string[];
+  completedAt?: string | null;
+  skipped?: boolean;
+}
+
 export interface Reminder extends BaseRecord {
   title: string;
   dueDate: ISODate;
@@ -900,6 +991,10 @@ export interface RecordTables {
   savingsChallenges: SavingsChallenge;
   challengeEntries: ChallengeEntry;
   savingsRules: SavingsRule;
+  calendarEvents: CustomCalendarEvent;
+  calendarEventStates: CalendarEventState;
+  financialRoutines: FinancialRoutine;
+  routineRuns: RoutineRun;
 }
 
 export type RecordTableName = keyof RecordTables;
