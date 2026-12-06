@@ -80,7 +80,11 @@ export function chargeDates(sub: Subscription, from: ISODate, to: ISODate): ISOD
 
 /** The next charge on or after a date, or null when none is expected. */
 export function nextChargeDate(sub: Subscription, from: ISODate): ISODate | null {
-  return chargeDates(sub, from, addMonths(from, 25))[0] ?? null;
+  if (!isCharging(sub) || !sub.nextRenewalDate) return null;
+  const next = nextOccurrence(sub.nextRenewalDate, subSchedule(sub), from);
+  if (!next) return null;
+  if (sub.status === 'cancel_scheduled' && sub.lastChargeDate && next > sub.lastChargeDate) return null;
+  return next;
 }
 
 /** The renewal after a given one (used when a charge is recorded). */

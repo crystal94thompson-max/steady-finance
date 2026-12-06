@@ -129,3 +129,5 @@
   .sub-row > .badge { grid-row: 2; grid-column: 2; justify-self: end; align-self: center; }
   .sub-row-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
+/* Calendar entries are at least 24px tall so each one is easy to tap (WCAG 2.5.8). */
+.cal-entry button { min-height: 24px; }

@@ -670,8 +670,8 @@ await test('subscriptions: wizard, fees, charge with price increase, review, can
   await review.getByRole('radiogroup', { name: 'What would you like to do?' }).getByRole('radio', { name: 'Cancel', exact: true }).click();
   await review.getByRole('button', { name: 'Save and next' }).click();
   await page.getByText(/Nothing is canceled until you cancel it with the service/).waitFor();
-  await review.getByRole('button', { name: 'Close' }).click();
-  await page.getByText('Thinking about canceling').first().waitFor();
+  await review.getByRole('button', { name: 'Done' }).click();
+  await page.locator('.sub-row', { hasText: 'Photo Cloud' }).getByText('Thinking about canceling').waitFor();
 
   // The simulator never changes records.
   await page.getByRole('button', { name: 'What if…' }).click();

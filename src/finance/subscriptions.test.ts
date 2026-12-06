@@ -18,7 +18,7 @@ import {
 } from './subscriptionActions';
 import { individualNotices, subscriptionReminderSummary } from './subscriptionReminders';
 import {
-  actualSavings, applySubscriptionFilters, chargeAmount, chargeDates, costByCategory, EMPTY_FILTERS, feeComparison, isAnnualPayment, monthlyCost,
+  actualSavings, applySubscriptionFilters, chargeAmount, chargeDates, costByCategory, EMPTY_FILTERS, feeComparison, isAnnualPayment, monthlyCost, nextChargeDate,
   priceChanges, priceHistory, projectedSavings, savingsSummary, simulate, subscriptionEvents, subscriptionForTransaction, subscriptionTotals,
   unexpectedIncrease, yearlyCost,
 } from './subscriptions';
@@ -63,6 +63,13 @@ describe('subscription schedules and costs', () => {
     expect(chargeDates(sub({ autoRenew: false }), ...range)).toEqual([]);
     // A scheduled cancellation keeps charging up to the last expected charge.
     expect(chargeDates(sub({ status: 'cancel_scheduled', lastChargeDate: '2026-12-10' }), ...range)).toEqual(['2026-12-10']);
+  });
+
+  it('finds the next charge however far away it is, and none after the last expected one', () => {
+    expect(nextChargeDate(sub({ nextRenewalDate: '2030-01-15' }), TODAY)).toBe('2030-01-15');
+    expect(nextChargeDate(sub({ nextRenewalDate: '2026-11-10' }), TODAY)).toBe('2026-12-10');
+    expect(nextChargeDate(sub({ status: 'cancel_scheduled', lastChargeDate: '2026-12-01' }), TODAY)).toBeNull();
+    expect(nextChargeDate(sub({ status: 'paused' }), TODAY)).toBeNull();
   });
 
   it('totals active costs, upcoming renewals and cost by category, leaving out ones a bill covers', () => {

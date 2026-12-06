@@ -55,7 +55,7 @@ function ReviewBody({ data, onClose }: { data: FinanceData; onClose: () => void 
         <Notice tone="success" title={queue.length ? 'Review done for this month' : 'Nothing to review'}>
           {queue.length ? `You looked at ${done} of ${queue.length}. You can come back to it any time this month.` : 'Add a subscription first.'}
         </Notice>
-        <div className="form-actions"><Button variant="primary" onClick={onClose}>Close</Button></div>
+        <div className="form-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
       </div>
     );
   }

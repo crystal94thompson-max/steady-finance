@@ -120,12 +120,12 @@ function SubscriptionsContent({ data, onOpen, onEdit, onCharge, onReview }: {
       )}
 
       <div className="grid grid-stats" aria-label="Subscription totals">
-        <StatCard label="Per month" icon="repeat" value={<Amount cents={totals.monthlyCents} />} hint={`${totals.activeCount} ${totals.activeCount === 1 ? 'subscription' : 'subscriptions'} that still charge`} />
+        <StatCard label="Per month" icon="repeat" value={<Amount cents={totals.monthlyCents} />} hint={`${totals.activeCount} ${totals.activeCount === 1 ? 'subscription that still charges' : 'subscriptions that still charge'}`} />
         <StatCard label="Per year" icon="calendar" value={<Amount cents={totals.yearlyCents} />} hint="Including taxes and fees" />
         <StatCard label="Next 30 days" icon="clock" value={<Amount cents={totals.upcomingCents} />} hint={`${totals.upcoming.length} ${totals.upcoming.length === 1 ? 'renewal' : 'renewals'}`} />
         {(savings.potential.length > 0 || savings.actual.length > 0) && (
           <StatCard label="Savings" icon="sprout" value={<Amount cents={savings.actualCents} />}
-            hint={<>Saved so far from canceled subscriptions.{savings.potential.length > 0 && <> Could save about <Amount cents={savings.potentialCents} /> over the next year (an estimate).</>}</>} />
+            hint={<>Saved so far from canceled subscriptions.{savings.potentialCents > 0 && <> Could save about <Amount cents={savings.potentialCents} /> over the next year (an estimate).</>}</>} />
         )}
       </div>
 
@@ -234,7 +234,7 @@ function SubscriptionRow({ sub, data, onOpen, onEdit, onCharge }: { sub: Subscri
       <SubscriptionStatusBadge status={sub.status} />
       <div className="bill-row-actions sub-row-actions">
         <Button size="sm" variant="ghost" onClick={() => onEdit(sub.id)} aria-label={`Quick edit: ${sub.name}`}>Edit</Button>
-        {isCharging(sub) && <Button size="sm" onClick={() => onCharge(sub)} aria-label={`Record charge: ${sub.name}`}>Charged</Button>}
+        {isCharging(sub) && <Button size="sm" onClick={() => onCharge(sub)} aria-label={`Record charge: ${sub.name}`}>Record charge</Button>}
       </div>
     </li>
   );
@@ -257,7 +257,7 @@ function SubscriptionCard({ sub, data, onOpen, onEdit, onCharge }: { sub: Subscr
       <p className="muted small">{renewalText(sub, today, date)}</p>
       <p className="muted small"><Amount cents={monthlyCost(sub)} /> a month{account ? ` · ${account}` : ''}{sub.importance ? ` · ${IMPORTANCE_LABELS[sub.importance]}` : ''}</p>
       <div className="bill-card-actions">
-        {isCharging(sub) && <Button size="sm" onClick={() => onCharge(sub)} aria-label={`Record charge: ${sub.name}`}>Charged</Button>}
+        {isCharging(sub) && <Button size="sm" onClick={() => onCharge(sub)} aria-label={`Record charge: ${sub.name}`}>Record charge</Button>}
         <Button size="sm" variant="ghost" onClick={() => onEdit(sub.id)} aria-label={`Quick edit: ${sub.name}`}>Edit</Button>
         <Button size="sm" variant="ghost" onClick={() => onOpen(sub.id)} aria-label={`Details: ${sub.name}`}>Details</Button>
       </div>
