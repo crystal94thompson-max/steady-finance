@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ActivityEntry, RecordTables, SettingsRow, Snapshot } from './types';
-import { migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
+import { migrateSubscriptionsV5, migrateToBillOccurrences, migrateToTransactionLedger } from './migrations';
 
 export const DB_NAME = 'steady-finance';
 
@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -26,6 +26,8 @@ export class SteadyDatabase extends Dexie {
   debtPayments!: Table<RecordTables['debtPayments'], string>;
   goalContributions!: Table<RecordTables['goalContributions'], string>;
   subscriptions!: Table<RecordTables['subscriptions'], string>;
+  subscriptionPrices!: Table<RecordTables['subscriptionPrices'], string>;
+  subscriptionReviews!: Table<RecordTables['subscriptionReviews'], string>;
   incomeSources!: Table<RecordTables['incomeSources'], string>;
   paycheckPlans!: Table<RecordTables['paycheckPlans'], string>;
   debts!: Table<RecordTables['debts'], string>;
@@ -79,6 +81,14 @@ export class SteadyDatabase extends Dexie {
         billChecklists: 'id, &month, archived, isDemo',
       })
       .upgrade((tx) => migrateToBillOccurrences(tx));
+    // Phase 5: subscription price history and monthly reviews; new statuses and fields.
+    this.version(5)
+      .stores({
+        subscriptions: 'id, name, nextRenewalDate, status, accountId, categoryId, archived, isDemo',
+        subscriptionPrices: 'id, subscriptionId, effectiveDate, [subscriptionId+effectiveDate], archived, isDemo',
+        subscriptionReviews: 'id, subscriptionId, month, &[subscriptionId+month], archived, isDemo',
+      })
+      .upgrade((tx) => migrateSubscriptionsV5(tx));
   }
 }
 
@@ -98,6 +108,8 @@ export const RECORD_TABLES = [
   'debtPayments',
   'goalContributions',
   'subscriptions',
+  'subscriptionPrices',
+  'subscriptionReviews',
   'incomeSources',
   'paycheckPlans',
   'debts',

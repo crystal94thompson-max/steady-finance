@@ -1,5 +1,6 @@
 // @vitest-environment node
 import Dexie from 'dexie';
+import { recordSubscriptionCharge } from './subscriptionActions';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, DB_NAME, SteadyDatabase } from '../db/database';
 import { repo } from '../db/repository';
@@ -7,7 +8,7 @@ import { DEFAULT_SETTINGS, mergeSettings } from '../db/settings';
 import type { Account, Bill, Category, Debt, Goal, IncomeSource, Subscription, Transaction } from '../db/types';
 import { resetDb } from '../test/resetDb';
 import {
-  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment, recordSubscriptionCharge, undoAction, updateAccountBalance,
+  addSavingsContribution, addTransaction, DuplicateError, logPaycheck, recordDebtPayment, undoAction, updateAccountBalance,
 } from './actions';
 import { recordBillPayment } from './bills';
 import { budgetVsActual, debtProgress, incomeAllocation, spendingTrend } from './charts';
@@ -340,7 +341,7 @@ describe('database upgrades', () => {
 
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(4);
+    expect(upgraded.verno).toBe(5);
     const account = (await upgraded.accounts.get('a1'))!;
     expect(account.name).toBe('Old account');
     expect(currentBalance(account, [])).toBe(4200);
@@ -364,7 +365,7 @@ describe('database upgrades', () => {
 
     const upgraded = new SteadyDatabase();
     await upgraded.open();
-    expect(upgraded.verno).toBe(4);
+    expect(upgraded.verno).toBe(5);
     const [occ] = await upgraded.billOccurrences.toArray();
     expect(occ).toMatchObject({ billId: 'rent', scheduledDate: '2026-12-01', dueDate: '2026-12-01', amountDueCents: 120_000 });
     const payments = await upgraded.billPayments.toArray();

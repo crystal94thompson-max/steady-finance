@@ -31,6 +31,9 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     household: createId(),
     electric: createId(),
     studentLoan: createId(),
+    streaming: createId(),
+    music: createId(),
+    cloud: createId(),
   };
   const d = (offset: number) => addDays(todayDate, offset);
   const demo = { isDemo: 1 as const };
@@ -57,6 +60,9 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     { ...demo, date: d(-5), description: 'Sample Job', amountCents: 165_000, kind: 'income' as const, accountId: ids.checking, categoryId: ids.salary, status: 'cleared' as const, linkedTable: 'incomeSources' as const, linkedId: ids.job, linkedDate: d(-5) },
     { ...demo, date: d(-8), description: 'Sample card payment', amountCents: 20_000, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.card, categoryId: null, status: 'cleared' as const },
     ...history,
+    // Earlier subscription charges, linked to their subscriptions (the streaming price went up two months ago).
+    ...[-3, -2, -1].map((m) => ({ ...demo, date: addMonths(d(9), m), description: 'Sample Video Streaming', amountCents: m === -3 ? 1_399 : 1_549, kind: 'expense' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const, linkedTable: 'subscriptions' as const, linkedId: ids.streaming, linkedDate: addMonths(d(9), m) })),
+    ...[-4, -3].map((m) => ({ ...demo, date: addMonths(d(15), m), description: 'Sample Music', amountCents: 1_099, kind: 'expense' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const, linkedTable: 'subscriptions' as const, linkedId: ids.music, linkedDate: addMonths(d(15), m) })),
     { ...demo, date: d(0), description: 'Sample pharmacy', amountCents: 1_899, kind: 'expense' as const, accountId: ids.card, categoryId: null, status: 'pending' as const },
   ];
   // Each account starts six months ago with whatever opening balance makes today's balance the round figure below.
@@ -98,9 +104,16 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
       ...[[-3, 7_900], [-2, 8_650], [-1, 9_300]].map(([m, amount]) => ({ ...demo, id: `${ids.electric}-${m}`, billId: ids.electric, scheduledDate: addMonths(d(2), m), dueDate: addMonths(d(2), m), amountDueCents: amount, amountIsActual: true })),
     ],
     subscriptions: [
-      { ...demo, name: 'Sample Video Streaming', amountCents: 1_549, frequency: 'monthly', nextRenewalDate: d(9), status: 'active', stillUseful: 'yes', accountId: ids.card, categoryId: ids.fun, cancelHowTo: '' },
-      { ...demo, name: 'Sample Cloud Storage', amountCents: 2_999, frequency: 'yearly', nextRenewalDate: d(40), status: 'active', stillUseful: 'unsure', accountId: ids.card, categoryId: null, cancelHowTo: '' },
-      { ...demo, name: 'Sample Fitness App', amountCents: 999, frequency: 'monthly', nextRenewalDate: d(4), status: 'trial', trialEndsOn: d(4), stillUseful: 'unsure', accountId: ids.card, categoryId: ids.fun, cancelHowTo: 'Settings → Account → Cancel' },
+      { ...demo, id: ids.streaming, name: 'Sample Video Streaming', plan: 'Standard', amountCents: 1_399, feesCents: 150, frequency: 'monthly', nextRenewalDate: d(9), startDate: addMonths(d(9), -14), status: 'active', autoRenew: true, importance: 'frequent', usage: 'weekly', icon: '🎬', accountId: ids.card, categoryId: ids.fun, website: 'https://example.com/account', cancelHowTo: '' },
+      { ...demo, id: ids.cloud, name: 'Sample Cloud Storage', plan: '200 GB', amountCents: 2_999, frequency: 'yearly', nextRenewalDate: d(40), startDate: addMonths(d(40), -24), status: 'considering', autoRenew: true, importance: 'occasional', icon: '☁️', accountId: ids.card, categoryId: null, cancelFeeCents: 0, cancelHowTo: '' },
+      { ...demo, name: 'Sample Fitness App', plan: 'Premium', amountCents: 999, frequency: 'monthly', nextRenewalDate: d(4), status: 'trial', trialEndsOn: d(4), cancelDeadline: d(3), autoRenew: true, importance: 'occasional', icon: '🏃', accountId: ids.card, categoryId: ids.fun, cancelHowTo: 'Settings → Account → Cancel' },
+      { ...demo, name: 'Sample Newspaper', amountCents: 400, frequency: 'custom', customEvery: 2, customUnit: 'weeks', nextRenewalDate: d(6), status: 'paused', autoRenew: true, importance: 'rare', icon: '📰', accountId: ids.checking, categoryId: null, cancelHowTo: '' },
+      { ...demo, id: ids.music, name: 'Sample Music', amountCents: 1_099, frequency: 'monthly', nextRenewalDate: addMonths(d(15), -2), status: 'cancelled', autoRenew: false, cancelledOn: addMonths(d(15), -2), cancelConfirmation: 'SAMPLE-1234', importance: 'occasional', icon: '🎵', accountId: ids.card, categoryId: ids.fun, cancelHowTo: '' },
+    ],
+    subscriptionPrices: [
+      { ...demo, subscriptionId: ids.streaming, effectiveDate: addMonths(d(9), -14), amountCents: 1_299, source: 'setup' },
+      { ...demo, subscriptionId: ids.streaming, effectiveDate: addMonths(d(9), -8), amountCents: 1_399, source: 'edit' },
+      { ...demo, subscriptionId: ids.streaming, effectiveDate: addMonths(d(9), -2), amountCents: 1_549, source: 'charge' },
     ],
     billPayments: [
       ...[-3, -2, -1].map((m) => ({ ...demo, billId: ids.rent, occurrenceId: `${ids.rent}-${m}`, dueDate: addMonths(d(6), m), paidDate: addMonths(d(4), m), amountCents: 120_000, accountId: null, transactionId: null, createdTransaction: false })),

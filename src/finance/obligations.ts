@@ -75,6 +75,14 @@ export function buildObligations(data: FinanceData, today: ISODate, options: { w
       status: dueStatus(item.date, today), autopay: true, required: sub?.status === 'trial', sourceTable: 'subscriptions', sourceId: item.sourceId,
     });
   }
+  // Last days to cancel, so a planned cancellation is not missed.
+  for (const sub of active(data.subscriptions).filter((s) => s.cancelDeadline && !['cancelled', 'expired', 'paused'].includes(s.status))) {
+    if (sub.cancelDeadline! < today || sub.cancelDeadline! > lookahead) continue;
+    items.push({
+      key: `sub-deadline-${sub.id}`, kind: 'subscription', group: 'subscriptions', title: `Last day to cancel ${sub.name}`, date: sub.cancelDeadline!, amountCents: null,
+      status: dueStatus(sub.cancelDeadline!, today), autopay: false, required: sub.status === 'considering' || sub.status === 'cancel_scheduled' || sub.status === 'trial', sourceTable: 'subscriptions', sourceId: sub.id,
+    });
+  }
   for (const income of active(data.incomeSources)) {
     for (const date of occurrencesBetween(income.nextPayDate, income.frequency, income.nextPayDate, lookahead)) {
       items.push({

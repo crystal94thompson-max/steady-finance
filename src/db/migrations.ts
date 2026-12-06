@@ -102,3 +102,24 @@ export async function migrateToBillOccurrences(tx: DexieTransaction): Promise<vo
   }
   if (occurrences.size) await tx.table('billOccurrences').bulkAdd([...occurrences.values()]);
 }
+
+/**
+ * Version 5: subscriptions gain auto-renew, importance and cancellation details, and each one
+ * starts its price history with the price it has today. Nothing about amounts changes.
+ */
+export async function migrateSubscriptionsV5(tx: DexieTransaction): Promise<void> {
+  const subs = tx.table('subscriptions');
+  const prices: Array<Record<string, unknown>> = [];
+  const now = nowISO();
+  const importance: Record<string, string> = { yes: 'frequent', unsure: 'occasional', no: 'rare' };
+  await subs.toCollection().modify((sub: Record<string, unknown>) => {
+    if (sub.autoRenew === undefined) sub.autoRenew = true;
+    if (!sub.importance && typeof sub.stillUseful === 'string') sub.importance = importance[sub.stillUseful] ?? null;
+    if (sub.status === 'cancelled' && !sub.cancelledOn) sub.cancelledOn = String(sub.updatedAt ?? now).slice(0, 10);
+    prices.push({
+      id: createId(), createdAt: now, updatedAt: now, archived: 0, archivedAt: null, isDemo: sub.isDemo ?? 0, notes: '',
+      subscriptionId: sub.id, effectiveDate: String(sub.startDate ?? sub.createdAt ?? now).slice(0, 10), amountCents: sub.amountCents, source: 'setup',
+    });
+  });
+  if (prices.length) await tx.table('subscriptionPrices').bulkAdd(prices);
+}

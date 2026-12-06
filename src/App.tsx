@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { BillScheduleSync } from './app/BillScheduleSync';
+import { SubscriptionPriceSync } from './app/SubscriptionPriceSync';
 import { maybeNotify, runStartupTasks } from './app/startup';
 import { AppShell } from './layout/AppShell';
 import { CalendarPage } from './pages/CalendarPage';
@@ -41,6 +42,7 @@ function Gate() {
   return locked ? <LockScreen /> : (
     <>
       <BillScheduleSync />
+      <SubscriptionPriceSync />
       <RouterProvider router={router} />
     </>
   );

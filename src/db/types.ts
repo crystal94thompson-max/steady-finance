@@ -230,17 +230,74 @@ export interface GoalContribution extends BaseRecord {
   transactionId?: string | null;
 }
 
+/**
+ * Subscription statuses. 'cancelled' is only set when the person confirms the service was
+ * canceled; until then a subscription being canceled is 'considering' or 'cancel_scheduled'.
+ */
+export type SubscriptionStatus = 'active' | 'trial' | 'paused' | 'considering' | 'cancel_scheduled' | 'cancelled' | 'expired';
+export type SubscriptionImportance = 'essential' | 'frequent' | 'occasional' | 'rare';
+export type SubscriptionUsage = 'daily' | 'weekly' | 'monthly' | 'rarely' | 'not_lately';
+
 export interface Subscription extends BaseRecord {
   name: string;
+  /** Base price per charge. */
   amountCents: Cents;
+  /** Taxes and fees added to each charge. */
+  feesCents?: Cents | null;
   frequency: Frequency;
+  customEvery?: number | null;
+  customUnit?: CustomUnit | null;
   nextRenewalDate: ISODate;
-  status: 'active' | 'trial' | 'paused' | 'cancelled';
+  status: SubscriptionStatus;
+  plan?: string;
+  startDate?: ISODate | null;
+  /** Renews by itself (default). When off, nothing is charged unless you renew it. */
+  autoRenew?: boolean;
   trialEndsOn?: ISODate | null;
+  /** Last day to cancel without another charge or a fee. */
+  cancelDeadline?: ISODate | null;
+  cancelFeeCents?: Cents | null;
+  website?: string;
+  usage?: SubscriptionUsage | null;
+  importance?: SubscriptionImportance | null;
+  /** Short text or emoji shown as the subscription's icon. */
+  icon?: string;
+  reminderDaysBefore?: number | null;
+  /** Cancellation details. */
+  cancelRequestedOn?: ISODate | null;
+  lastChargeDate?: ISODate | null;
+  cancelConfirmation?: string;
+  cancelledOn?: ISODate | null;
+  /** Earlier versions asked "still useful?"; kept for old records. */
   stillUseful?: 'yes' | 'unsure' | 'no' | null;
   accountId?: string | null;
   categoryId?: string | null;
   cancelHowTo?: string;
+}
+
+/** One entry per price a subscription has had, so increases can be seen over time. */
+export interface SubscriptionPrice extends BaseRecord {
+  subscriptionId: string;
+  effectiveDate: ISODate;
+  /** Total per charge (price + taxes and fees). */
+  amountCents: Cents;
+  source: 'setup' | 'edit' | 'charge' | 'manual';
+}
+
+export type ReviewAnswer = 'yes' | 'no' | 'unsure';
+export type ReviewDecision = 'keep' | 'downgrade' | 'pause' | 'cancel' | 'undecided';
+
+/** A monthly look at one subscription. Every question is optional. */
+export interface SubscriptionReview extends BaseRecord {
+  subscriptionId: string;
+  month: string;
+  usedRecently?: ReviewAnswer | null;
+  meaningfulValue?: ReviewAnswer | null;
+  overlaps?: ReviewAnswer | null;
+  cheaperPlanFits?: ReviewAnswer | null;
+  decision?: ReviewDecision | null;
+  importance?: SubscriptionImportance | null;
+  reviewedOn: ISODate;
 }
 
 export interface IncomeSource extends BaseRecord {
@@ -299,6 +356,9 @@ export interface Reminder extends BaseRecord {
   frequency: Frequency;
   isRequired: boolean;
   done: boolean;
+  /** Optional link to what the reminder is about (for example a subscription to follow up on). */
+  linkedTable?: 'subscriptions' | 'bills' | null;
+  linkedId?: string | null;
 }
 
 export interface ActivityEntry {
@@ -339,6 +399,8 @@ export interface RecordTables {
   debtPayments: DebtPayment;
   goalContributions: GoalContribution;
   subscriptions: Subscription;
+  subscriptionPrices: SubscriptionPrice;
+  subscriptionReviews: SubscriptionReview;
   incomeSources: IncomeSource;
   paycheckPlans: PaycheckPlan;
   debts: Debt;

@@ -1,8 +1,9 @@
 import { addDays, daysBetween, daysInMonth, fromISODate, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
-import { nextOccurrence, occurrencesBetween } from '../lib/recurrence';
+import { nextOccurrence } from '../lib/recurrence';
 import { billFunding } from './billFunding';
 import { coveredKeys, openBillsThrough } from './recurring';
+import { chargeAmount, chargeDates, isCharging } from './subscriptions';
 import { active, type FinanceData } from './data';
 import { balanceAgeDays, currentBalance, hasKnownBalance, isBalanceStale, isLiability, isSpendable, isSpending, pendingOutflow, spendingAmount } from './ledger';
 import { inMonth, monthKeyOf } from './period';
@@ -112,10 +113,10 @@ export function computeSafeToSpend(data: FinanceData, today: ISODate): SafeToSpe
 
   // 6. Subscriptions renewing by the horizon, charged to cash.
   const subItems: SafeLine['items'] = [];
-  for (const sub of active(data.subscriptions).filter((s) => (s.status === 'active' || s.status === 'trial') && !covered.has(`subscriptions:${s.id}`))) {
+  for (const sub of data.subscriptions.filter((s) => isCharging(s) && !covered.has(`subscriptions:${s.id}`))) {
     if (!paidFromCash(sub.accountId)) continue;
-    for (const date of occurrencesBetween(sub.nextRenewalDate, sub.frequency, today, until)) {
-      subItems.push({ label: sub.name, amount: -sub.amountCents, date });
+    for (const date of chargeDates(sub, today, until)) {
+      subItems.push({ label: sub.name, amount: -chargeAmount(sub), date });
     }
   }
 

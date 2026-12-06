@@ -1,3 +1,4 @@
+import { isCharging, monthlyCost, yearlyCost } from './subscriptions';
 import { addDays, addMonths, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
 import { billMonthly, billYearly, isBillActive } from './billSchedule';
@@ -5,7 +6,6 @@ import { paycheckPlans, type PaycheckPlan } from './billFunding';
 import { active, type FinanceData } from './data';
 import { monthKeyOf } from './period';
 import { coveredKeys, recurringItems, type RecurringItem } from './recurring';
-import { monthlyEquivalent, yearlyEquivalent } from '../lib/recurrence';
 
 /** Bill reports: what is committed, what is paid, how variable bills change, and the yearly cost of everything that recurs. */
 
@@ -115,8 +115,8 @@ export function annualRecurringCosts(data: FinanceData): { lines: AnnualCostLine
   const covered = coveredKeys(data.bills);
   const lines: AnnualCostLine[] = [
     ...data.bills.filter((b) => isBillActive(b) && b.frequency !== 'once').map((b) => ({ source: 'bill' as const, id: b.id, name: b.name, monthlyCents: billMonthly(b), yearlyCents: billYearly(b) })),
-    ...active(data.subscriptions).filter((s) => (s.status === 'active' || s.status === 'trial') && !covered.has(`subscriptions:${s.id}`))
-      .map((s) => ({ source: 'subscription' as const, id: s.id, name: s.name, monthlyCents: monthlyEquivalent(s.amountCents, s.frequency), yearlyCents: yearlyEquivalent(s.amountCents, s.frequency) })),
+    ...data.subscriptions.filter((s) => isCharging(s) && !covered.has(`subscriptions:${s.id}`))
+      .map((s) => ({ source: 'subscription' as const, id: s.id, name: s.name, monthlyCents: monthlyCost(s), yearlyCents: yearlyCost(s) })),
     ...active(data.debts).filter((d) => d.balanceCents > 0 && !covered.has(`debts:${d.id}`))
       .map((d) => ({ source: 'debt' as const, id: d.id, name: `${d.name} payment`, monthlyCents: Math.min(d.minimumPaymentCents, d.balanceCents), yearlyCents: Math.min(d.minimumPaymentCents * 12, d.balanceCents) })),
   ].sort((a, b) => b.yearlyCents - a.yearlyCents);

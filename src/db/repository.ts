@@ -36,6 +36,9 @@ const CREATE_RULES: Partial<Record<RecordTableName, (input: Record<string, unkno
   bills: (input) => ({
     status: 'active', remindersEnabled: true, weekendRule: 'none', attachments: [], ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== '')),
   }),
+  subscriptions: (input) => ({
+    status: 'active', autoRenew: true, notes: '', ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== '')),
+  }),
   accounts: (input, index, existingCount) => {
     const known = input.openingBalanceCents !== null && input.openingBalanceCents !== undefined;
     return {

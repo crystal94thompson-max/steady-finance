@@ -38,9 +38,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'subscriptions', path: '/subscriptions', label: 'Subscriptions', icon: 'repeat', tables: ['subscriptions'],
-    description: 'Services that renew automatically, and whether they are still worth it.',
-    planned: ['Renewal and free-trial reminders', 'Gentle monthly "still useful?" review', 'Yearly cost of each subscription', 'Cancellation checklist'],
+    id: 'subscriptions', path: '/subscriptions', label: 'Subscriptions', icon: 'repeat', tables: ['subscriptions', 'subscriptionPrices', 'subscriptionReviews'],
+    description: 'Services that renew on a schedule, what they cost over a year, and a gentle monthly review. Steady never cancels or pays anything for you.',
+    planned: [],
   },
   {
     id: 'spending', path: '/spending', label: 'Spending', icon: 'cart', mobileTab: true, tables: ['transactions', 'categories'],

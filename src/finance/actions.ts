@@ -2,7 +2,7 @@ import { logActivity } from '../db/activity';
 import { db } from '../db/database';
 import { ENTITIES } from '../db/entities';
 import { buildRecord, repo } from '../db/repository';
-import type { Account, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, LinkedTable, Subscription, Transaction } from '../db/types';
+import type { Account, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, LinkedTable, Transaction } from '../db/types';
 import { validateRecord } from '../db/validation';
 import { addDays, addMonths, type ISODate } from '../lib/dates';
 import type { Cents } from '../lib/money';
@@ -31,31 +31,31 @@ export interface UndoInfo {
   previous: Array<{ table: string; record: { id: string } }>;
 }
 
-const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'accounts', 'reminders', 'activity'];
+const ACTION_TABLES = ['reconciliations', 'balanceSnapshots', 'transactions', 'bills', 'billOccurrences', 'billPayments', 'billChecklists', 'debts', 'debtPayments', 'goals', 'goalContributions', 'incomeSources', 'subscriptions', 'subscriptionPrices', 'subscriptionReviews', 'accounts', 'reminders', 'activity'];
 
-function tables() {
+export function actionTables() {
   return ACTION_TABLES.map((t) => db.table(t));
 }
 
-async function insert<T extends { id: string }>(table: string, input: object, created: UndoInfo['created']): Promise<T> {
+export async function insert<T extends { id: string }>(table: string, input: object, created: UndoInfo['created']): Promise<T> {
   const record = buildRecord<T>(input);
   await db.table(table).add(record);
   created.push({ table, id: record.id });
   return record;
 }
 
-async function change<T extends { id: string }>(table: string, record: T, changes: Partial<T>, previous: UndoInfo['previous']): Promise<T> {
+export async function change<T extends { id: string }>(table: string, record: T, changes: Partial<T>, previous: UndoInfo['previous']): Promise<T> {
   previous.push({ table, record: { ...record } });
   const updated = { ...record, ...changes, updatedAt: new Date().toISOString() };
   await db.table(table).put(updated);
   return updated;
 }
 
-function ensureAmount(amountCents: Cents) {
+export function ensureAmount(amountCents: Cents) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error('Enter an amount greater than zero.');
 }
 
-function linkedTransaction(input: {
+export function linkedTransaction(input: {
   date: ISODate; description: string; amountCents: Cents; kind: Transaction['kind']; accountId?: string | null; transferAccountId?: string | null;
   categoryId?: string | null; linkedTable: LinkedTable; linkedId: string; linkedDate?: ISODate | null;
 }): Omit<Transaction, keyof import('../db/types').BaseRecord> {
@@ -90,7 +90,7 @@ export async function addTransaction(input: Record<string, unknown>, options: { 
 
 export async function logPaycheck(input: { incomeSourceId?: string | null; scheduledDate?: ISODate | null; date: ISODate; amountCents: Cents; accountId?: string | null; description?: string; allowDuplicate?: boolean }): Promise<UndoInfo> {
   ensureAmount(input.amountCents);
-  return db.transaction('rw', tables(), async () => {
+  return db.transaction('rw', actionTables(), async () => {
     const created: UndoInfo['created'] = [];
     const previous: UndoInfo['previous'] = [];
     const source = input.incomeSourceId ? await db.incomeSources.get(input.incomeSourceId) : undefined;
@@ -129,7 +129,7 @@ export async function updateAccountBalance(accountId: string, balanceCents: Cent
 
 export async function recordDebtPayment(input: { debtId: string; date: ISODate; amountCents: Cents; accountId?: string | null; coversDueDate?: boolean; allowDuplicate?: boolean }): Promise<UndoInfo> {
   ensureAmount(input.amountCents);
-  return db.transaction('rw', tables(), async () => {
+  return db.transaction('rw', actionTables(), async () => {
     const created: UndoInfo['created'] = [];
     const previous: UndoInfo['previous'] = [];
     const debt = await db.debts.get(input.debtId);
@@ -170,7 +170,7 @@ export async function recordDebtPayment(input: { debtId: string; date: ISODate; 
 
 export async function addSavingsContribution(input: { goalId: string; date: ISODate; amountCents: Cents; fromAccountId?: string | null; allowDuplicate?: boolean }): Promise<UndoInfo> {
   ensureAmount(input.amountCents);
-  return db.transaction('rw', tables(), async () => {
+  return db.transaction('rw', actionTables(), async () => {
     const created: UndoInfo['created'] = [];
     const previous: UndoInfo['previous'] = [];
     const goal = await db.goals.get(input.goalId);
@@ -196,32 +196,10 @@ export async function addSavingsContribution(input: { goalId: string; date: ISOD
 
 // ---------------------------------------------------------------- subscriptions
 
-export async function recordSubscriptionCharge(input: { subscriptionId: string; renewalDate?: ISODate; date: ISODate; amountCents: Cents; accountId?: string | null }): Promise<UndoInfo> {
-  ensureAmount(input.amountCents);
-  return db.transaction('rw', tables(), async () => {
-    const created: UndoInfo['created'] = [];
-    const previous: UndoInfo['previous'] = [];
-    const sub = await db.subscriptions.get(input.subscriptionId);
-    if (!sub) throw new Error('That subscription could not be found.');
-    const renewal = input.renewalDate ?? sub.nextRenewalDate;
-    const logged = (await db.transactions.where('linkedId').equals(sub.id).toArray()).find((t) => !t.archived && t.linkedTable === 'subscriptions' && t.linkedDate === renewal);
-    if (logged) throw new DuplicateError(`The ${sub.name} charge for ${renewal} is already recorded.`);
-    await insert<Transaction>('transactions', linkedTransaction({
-      date: input.date, description: sub.name, amountCents: input.amountCents, kind: 'expense', accountId: input.accountId ?? sub.accountId ?? null,
-      categoryId: sub.categoryId ?? null, linkedTable: 'subscriptions', linkedId: sub.id, linkedDate: renewal,
-    }), created);
-    if (renewal === sub.nextRenewalDate) {
-      await change<Subscription>('subscriptions', sub, { nextRenewalDate: nextOccurrence(sub.nextRenewalDate, sub.frequency, addDays(sub.nextRenewalDate, 1)) ?? sub.nextRenewalDate }, previous);
-    }
-    await logActivity({ action: 'create', table: 'transactions', recordId: created[0].id, label: `Recorded ${sub.name} charge`, isDemo: sub.isDemo });
-    return { label: `Removed ${sub.name} charge`, created, previous };
-  });
-}
-
 // ---------------------------------------------------------------- undo
 
 export async function undoAction(undo: UndoInfo): Promise<void> {
-  await db.transaction('rw', tables(), async () => {
+  await db.transaction('rw', actionTables(), async () => {
     for (const item of undo.created) await db.table(item.table).delete(item.id);
     for (const item of [...undo.previous].reverse()) await db.table(item.table).put(item.record);
     await logActivity({ action: 'restore', table: 'all', recordId: null, label: undo.label });

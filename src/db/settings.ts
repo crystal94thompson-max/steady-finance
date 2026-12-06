@@ -43,6 +43,40 @@ export interface BillsPrefs {
   summarySnoozedUntil: string;
 }
 
+export type SubscriptionView = 'list' | 'cards' | 'calendar';
+export type SubscriptionGroupBy = 'category' | 'status' | 'importance' | 'none';
+
+export interface SubscriptionFilters {
+  categoryId: string;
+  status: string;
+  accountId: string;
+  importance: string;
+  /** Monthly-equivalent price range in cents; 0 = no limit. */
+  minMonthlyCents: number;
+  maxMonthlyCents: number;
+  /** Renewing within this many days; 0 = any date. */
+  renewsWithinDays: number;
+  /** Show canceled and ended subscriptions. */
+  showEnded: boolean;
+}
+
+export interface SubscriptionsPrefs {
+  view: SubscriptionView;
+  groupBy: SubscriptionGroupBy;
+  filters: SubscriptionFilters;
+  /** Group keys that are collapsed in the list. */
+  collapsed: string[];
+  /** Remind before renewals (each subscription can set its own number of days). */
+  remindRenewals: boolean;
+  renewalDays: number;
+  trialDays: number;
+  deadlineDays: number;
+  /** 'summary' = one combined notification a day; 'individual' = one per subscription. */
+  notifyStyle: 'summary' | 'individual';
+  /** Hide the subscription reminder summary until this date. */
+  summarySnoozedUntil: string;
+}
+
 export interface AccountsPrefs {
   /** Section keys ("group:<id>" or "family:<family>") that are collapsed on the Accounts page. */
   collapsed: string[];
@@ -90,6 +124,7 @@ export interface AppSettings {
   routines: { weekly: RoutineState; monthly: RoutineState };
   accounts: AccountsPrefs;
   bills: BillsPrefs;
+  subscriptions: SubscriptionsPrefs;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -119,6 +154,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dashboard: { order: [], hidden: [], collapsed: [], focusMode: false, month: null, skipped: { date: '', ids: [] } },
   accounts: { collapsed: [], showNetWorth: true },
   bills: { view: 'list', groupBy: 'dueDate', filter: 'all', focusMode: false, lastSummaryDate: '', summarySnoozedUntil: '' },
+  subscriptions: {
+    view: 'list', groupBy: 'category', collapsed: [],
+    filters: { categoryId: '', status: '', accountId: '', importance: '', minMonthlyCents: 0, maxMonthlyCents: 0, renewsWithinDays: 0, showEnded: false },
+    remindRenewals: true, renewalDays: 3, trialDays: 3, deadlineDays: 5, notifyStyle: 'summary', summarySnoozedUntil: '',
+  },
   routines: {
     weekly: {
       items: [
@@ -134,7 +174,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
         { id: 'm-budget', label: 'Compare spending with your budgets', required: true },
         { id: 'm-backup', label: 'Download a backup file', required: true },
         { id: 'm-goals', label: 'Review savings goals and debt progress', required: false },
-        { id: 'm-unused', label: 'Cancel subscriptions you no longer use', required: false },
+        { id: 'm-unused', label: 'Do the monthly subscription review', required: false },
         { id: 'm-next-month', label: 'Look ahead at next month’s bills and paydays', required: false },
       ],
       progress: { period: '', done: [] },

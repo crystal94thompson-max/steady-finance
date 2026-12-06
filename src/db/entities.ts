@@ -66,6 +66,13 @@ const opts = (pairs: Record<string, string>): FieldOption[] => Object.entries(pa
 export const ALL_FREQUENCY_OPTIONS = FREQUENCIES.map((value) => ({ value, label: FREQUENCY_LABELS[value] }));
 /** Schedules for subscriptions, income and reminders (no custom interval). */
 export const FREQUENCY_OPTIONS = ALL_FREQUENCY_OPTIONS.filter((o) => o.value !== 'custom');
+export const SUBSCRIPTION_STATUS_OPTIONS = opts({
+  active: 'Active', trial: 'Free trial', paused: 'Paused', considering: 'Thinking about canceling', cancel_scheduled: 'Cancellation scheduled', cancelled: 'Canceled', expired: 'Ended',
+});
+export const IMPORTANCE_OPTIONS = opts({ essential: 'Essential', frequent: 'Used often', occasional: 'Used sometimes', rare: 'Rarely used' });
+export const USAGE_OPTIONS = opts({ daily: 'Most days', weekly: 'Every week', monthly: 'A few times a month', rarely: 'Rarely', not_lately: 'Not lately' });
+export const ANSWER_OPTIONS = opts({ yes: 'Yes', no: 'No', unsure: 'Not sure' });
+export const DECISION_OPTIONS = opts({ keep: 'Keep it', downgrade: 'Move to a cheaper plan', pause: 'Pause it', cancel: 'Cancel it', undecided: 'Decide later' });
 export const WEEKEND_RULE_OPTIONS = opts({ none: 'Keep the date', before: 'Move to the Friday before', after: 'Move to the Monday after' });
 export const PAYCHECK_SPLIT_OPTIONS = opts({ '1': 'All from one paycheck', '2': 'Split across 2 paychecks', '3': 'Split across 3 paychecks', '4': 'Split across 4 paychecks' });
 
@@ -332,17 +339,74 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
     plural: 'subscriptions',
     titleField: 'name',
     defaultSort: { field: 'nextRenewalDate', direction: 'asc' },
+    validate: (v) => {
+      const errors: Record<string, string> = {};
+      if (v.frequency === 'custom' && !v.customEvery) errors.customEvery = 'Enter how many days, weeks or months apart.';
+      if (typeof v.feesCents === 'number' && v.feesCents < 0) errors.feesCents = 'Enter a positive amount, or leave it blank.';
+      if (v.status === 'trial' && !v.trialEndsOn && !v.nextRenewalDate) errors.trialEndsOn = 'Add the date the free trial ends.';
+      return errors;
+    },
     fields: [
-      { key: 'name', label: 'Service name', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Music streaming' },
-      { key: 'amountCents', label: 'Price', type: 'money', required: true, column: true, min: 0 },
-      { key: 'frequency', label: 'Billed', type: 'select', required: true, options: FREQUENCY_OPTIONS, defaultValue: 'monthly', column: true, filterable: true },
-      { key: 'nextRenewalDate', label: 'Next renewal', type: 'date', required: true, column: true },
-      { key: 'status', label: 'Status', type: 'select', required: true, options: opts({ active: 'Active', trial: 'Free trial', paused: 'Paused', cancelled: 'Cancelled' }), defaultValue: 'active', column: true, filterable: true },
-      { key: 'stillUseful', label: 'Still useful to me?', type: 'select', options: opts({ yes: 'Yes', unsure: 'Not sure', no: 'No' }), filterable: true, primary: true },
-      { key: 'trialEndsOn', label: 'Free trial ends', type: 'date' },
-      { key: 'accountId', label: 'Charged to account', type: 'reference', ref: 'accounts', filterable: true },
-      { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories' },
+      { key: 'name', label: 'Service name', shortLabel: 'Service', type: 'text', required: true, column: true, searchable: true, placeholder: 'e.g. Music streaming', aliases: ['Name'] },
+      { key: 'amountCents', label: 'Price', type: 'money', required: true, column: true, min: 0, aliases: ['Amount', 'Billing amount'], help: 'The price before taxes and fees.' },
+      { key: 'frequency', label: 'Billed', type: 'select', required: true, options: ALL_FREQUENCY_OPTIONS.filter((o) => o.value !== 'once'), defaultValue: 'monthly', column: true, filterable: true, aliases: ['Billing frequency'] },
+      { key: 'customEvery', label: 'Repeats every', type: 'integer', min: 1, max: 365, primary: true, when: (v) => v.frequency === 'custom' },
+      { key: 'customUnit', label: 'Unit', type: 'select', options: opts({ days: 'Days', weeks: 'Weeks', months: 'Months' }), defaultValue: 'months', primary: true, when: (v) => v.frequency === 'custom' },
+      { key: 'nextRenewalDate', label: 'Next renewal', type: 'date', required: true, column: true, aliases: ['Renewal date', 'Next charge'] },
+      { key: 'status', label: 'Status', type: 'select', required: true, options: SUBSCRIPTION_STATUS_OPTIONS, defaultValue: 'active', column: true, filterable: true },
+      { key: 'feesCents', label: 'Taxes and fees', type: 'money', min: 0, primary: true, help: 'Added to each charge. Leave blank if none.' },
+      { key: 'accountId', label: 'Charged to account', shortLabel: 'Account', type: 'reference', ref: 'accounts', filterable: true, primary: true, aliases: ['Payment account'] },
+      { key: 'categoryId', label: 'Category', type: 'reference', ref: 'categories', filterable: true, primary: true },
+      { key: 'importance', label: 'How much it matters', shortLabel: 'Importance', type: 'select', options: IMPORTANCE_OPTIONS, filterable: true, primary: true },
+      { key: 'plan', label: 'Plan', type: 'text', searchable: true, placeholder: 'e.g. Family plan' },
+      { key: 'autoRenew', label: 'Renews automatically', type: 'boolean', defaultValue: true, help: 'Turn off if it ends unless you renew it yourself.' },
+      { key: 'trialEndsOn', label: 'Free trial ends', type: 'date', when: (v) => v.status === 'trial' || Boolean(v.trialEndsOn) },
+      { key: 'startDate', label: 'Started on', type: 'date', aliases: ['Original start date'] },
+      { key: 'usage', label: 'How often I use it', type: 'select', options: USAGE_OPTIONS },
+      { key: 'website', label: 'Account website', type: 'text', searchable: true, placeholder: 'e.g. https://example.com/account' },
+      { key: 'icon', label: 'Icon (a letter or emoji)', type: 'text', placeholder: 'e.g. 🎵' },
+      { key: 'reminderDaysBefore', label: 'Remind me (days before renewal)', type: 'integer', min: 0, max: 60 },
+      { key: 'cancelDeadline', label: 'Cancel by', type: 'date', help: 'The last day to cancel without another charge or a fee.' },
+      { key: 'cancelFeeCents', label: 'Cancellation fee', type: 'money', min: 0 },
       { key: 'cancelHowTo', label: 'How to cancel', type: 'textarea', searchable: true },
+      { key: 'lastChargeDate', label: 'Last expected charge', type: 'date', when: (v) => v.status === 'cancel_scheduled' || v.status === 'cancelled' || Boolean(v.lastChargeDate) },
+      { key: 'cancelConfirmation', label: 'Cancellation confirmation number', type: 'text', when: (v) => v.status === 'cancel_scheduled' || v.status === 'cancelled' || Boolean(v.cancelConfirmation) },
+      { key: 'cancelRequestedOn', label: 'Cancellation requested on', type: 'date', hidden: true },
+      { key: 'cancelledOn', label: 'Canceled on', type: 'date', hidden: true },
+      { key: 'stillUseful', label: 'Still useful (earlier version)', type: 'text', hidden: true },
+      notesField,
+    ],
+  },
+  subscriptionPrices: {
+    table: 'subscriptionPrices',
+    singular: 'subscription price',
+    plural: 'subscription prices',
+    titleField: 'effectiveDate',
+    defaultSort: { field: 'effectiveDate', direction: 'desc' },
+    fields: [
+      { key: 'subscriptionId', label: 'Subscription', type: 'reference', ref: 'subscriptions', required: true, column: true, filterable: true },
+      { key: 'effectiveDate', label: 'From', type: 'date', required: true, column: true },
+      { key: 'amountCents', label: 'Price per charge', type: 'money', required: true, column: true, min: 0 },
+      { key: 'source', label: 'Recorded from', type: 'select', options: opts({ setup: 'Setup', edit: 'An edit', charge: 'A charge', manual: 'Entered by hand' }), defaultValue: 'manual', column: true },
+      notesField,
+    ],
+  },
+  subscriptionReviews: {
+    table: 'subscriptionReviews',
+    singular: 'subscription review',
+    plural: 'subscription reviews',
+    titleField: 'month',
+    defaultSort: { field: 'month', direction: 'desc' },
+    fields: [
+      { key: 'subscriptionId', label: 'Subscription', type: 'reference', ref: 'subscriptions', required: true, column: true, filterable: true },
+      { key: 'month', label: 'Month', type: 'text', required: true, column: true },
+      { key: 'reviewedOn', label: 'Reviewed on', type: 'date', required: true, defaultValue: '@today' },
+      { key: 'usedRecently', label: 'Used it recently', type: 'select', options: ANSWER_OPTIONS },
+      { key: 'meaningfulValue', label: 'Gives real value', type: 'select', options: ANSWER_OPTIONS },
+      { key: 'overlaps', label: 'Another one does the same', type: 'select', options: ANSWER_OPTIONS },
+      { key: 'cheaperPlanFits', label: 'A cheaper plan would do', type: 'select', options: ANSWER_OPTIONS },
+      { key: 'decision', label: 'Decision', type: 'select', options: DECISION_OPTIONS, column: true },
+      { key: 'importance', label: 'How much it matters', type: 'select', options: IMPORTANCE_OPTIONS },
       notesField,
     ],
   },
@@ -426,6 +490,8 @@ export const ENTITIES: Record<RecordTableName, EntityDef> = {
       { key: 'frequency', label: 'Repeats', type: 'select', required: true, options: FREQUENCY_OPTIONS, defaultValue: 'once', column: true },
       { key: 'isRequired', label: 'This is a required action', shortLabel: 'Required', type: 'boolean', defaultValue: false, primary: true, column: true, filterable: true },
       { key: 'done', label: 'Done', type: 'boolean', defaultValue: false, column: true, filterable: true },
+      { key: 'linkedTable', label: 'About', type: 'text', hidden: true },
+      { key: 'linkedId', label: 'About (id)', type: 'text', hidden: true },
       notesField,
     ],
   },

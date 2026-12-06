@@ -4,6 +4,7 @@ import { sumCents, type Cents } from '../lib/money';
 import { occurrencesBetween } from '../lib/recurrence';
 import { BILL_HORIZON_DAYS, expectedDates, isBillActive, occurrenceStatus, OPEN_STATUSES, type OccurrenceStatus } from './billSchedule';
 import { active, type FinanceData } from './data';
+import { chargeAmount, chargeDates, isCharging } from './subscriptions';
 
 /**
  * One shared list of everything that recurs: bill due dates, subscription renewals and debt
@@ -96,13 +97,14 @@ export function billItems(data: FinanceData, from: ISODate, to: ISODate, today: 
 
 function subscriptionItems(subs: Subscription[], covered: Set<string>, from: ISODate, to: ISODate, today: ISODate): RecurringItem[] {
   const items: RecurringItem[] = [];
-  for (const sub of active(subs).filter((s) => (s.status === 'active' || s.status === 'trial') && !covered.has(`subscriptions:${s.id}`))) {
+  for (const sub of subs.filter((s) => isCharging(s) && !covered.has(`subscriptions:${s.id}`))) {
     // Subscriptions renew on their own, so only renewals from today onward are listed.
-    for (const date of occurrencesBetween(sub.nextRenewalDate, sub.frequency, from > today ? from : today, to)) {
+    const amount = chargeAmount(sub);
+    for (const date of chargeDates(sub, from > today ? from : today, to)) {
       items.push({
-        key: `sub-${sub.id}-${date}`, source: 'subscription', sourceId: sub.id, title: sub.status === 'trial' ? `${sub.name} (free trial ends)` : sub.name,
-        date, scheduledDate: date, amountDueCents: sub.amountCents, paidCents: 0, remainingCents: sub.amountCents,
-        status: date === today ? 'due-today' : 'scheduled', autopay: true, variable: false, essential: false,
+        key: `sub-${sub.id}-${date}`, source: 'subscription', sourceId: sub.id, title: sub.status === 'trial' && date === sub.nextRenewalDate ? `${sub.name} (free trial ends)` : sub.name,
+        date, scheduledDate: date, amountDueCents: amount, paidCents: 0, remainingCents: amount,
+        status: date === today ? 'due-today' : 'scheduled', autopay: true, variable: false, essential: sub.importance === 'essential',
         categoryId: sub.categoryId ?? null, accountId: sub.accountId ?? null, incomeSourceId: null, paycheckSplit: 1, occurrence: null, bill: null,
       });
     }

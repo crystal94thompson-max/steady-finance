@@ -57,6 +57,8 @@ export function buildPriorities(data: FinanceData, settings: AppSettings, today:
       tasks.push({ id: item.key, title: `Log your ${item.title} paycheck`, detail: days === 0 ? 'Payday is today.' : `Payday was ${item.date}. Log it once the money arrives.`, tier: 3, date: item.date, action: { type: 'paycheck', prefill: { incomeSourceId: item.sourceId, scheduledDate: item.date } } });
     } else if (item.kind === 'reminder' && days <= 0) {
       tasks.push({ id: item.key, title: item.title, detail: days < 0 ? `This reminder ${when}.` : 'Due today.', tier: days < 0 ? 1 : 2, date: item.date, reminderId: item.sourceId });
+    } else if (item.kind === 'subscription' && item.required && item.key.startsWith('sub-deadline-') && days <= soon) {
+      tasks.push({ id: item.key, title: item.title, detail: `If you plan to cancel, the last day is ${days === 0 ? 'today' : `in ${days} days`}. Steady cannot cancel it for you.`, tier: 4, date: item.date });
     } else if (item.kind === 'subscription' && item.required && days <= soon) {
       tasks.push({ id: item.key, title: `Decide on ${item.title.replace(' (free trial ends)', '')}`, detail: `The free trial ends ${days === 0 ? 'today' : `in ${days} days`}. Keep it or cancel before it charges.`, tier: 4, date: item.date });
     }
