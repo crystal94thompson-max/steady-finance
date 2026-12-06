@@ -277,7 +277,7 @@ await test('dashboard: quick actions recalculate totals, duplicates are caught, 
 
   // Undo from the toast puts things back.
   await page.goto(`${BASE}#/spending`);
-  await page.getByRole('cell', { name: 'Groceries', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Edit Groceries' }).waitFor(); // the dashboard entry is on the shared ledger
   await page.goto(BASE);
 
   // Customize: hide the trend chart, move safe to spend first, collapse the overview.
