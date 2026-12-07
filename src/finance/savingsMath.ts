@@ -375,7 +375,11 @@ export const SLOT_NOUN: Record<SavingsChallenge['kind'], string> = { envelopes: 
 
 export interface ChallengeView {
   challenge: SavingsChallenge;
-  slots: Array<{ slot: number; amountCents: Cents; entry: ChallengeEntry | null }>;
+  /**
+   * Each slot: its amount, what has gone into it so far (a slot can be filled gradually), the
+   * entries that filled it, and `entry` (the last of them) once it is full.
+   */
+  slots: Array<{ slot: number; amountCents: Cents; fundedCents: Cents; entries: ChallengeEntry[]; entry: ChallengeEntry | null }>;
   entries: ChallengeEntry[];
   totalCents: Cents | null;
   savedCents: Cents;
@@ -388,8 +392,14 @@ export interface ChallengeView {
 export function challengeViews(data: FinanceData, today: ISODate): ChallengeView[] {
   return data.savingsChallenges.filter((c) => !c.archived).map((challenge) => {
     const entries = data.challengeEntries.filter((e) => !e.archived && e.challengeId === challenge.id).sort((a, b) => b.date.localeCompare(a.date));
-    const bySlot = new Map(entries.filter((e) => e.slot != null).map((e) => [e.slot!, e]));
-    const slots = Array.from({ length: challenge.slotCount }, (_, i) => ({ slot: i + 1, amountCents: slotAmount(challenge, i + 1), entry: bySlot.get(i + 1) ?? null }));
+    const bySlot = new Map<number, ChallengeEntry[]>();
+    for (const e of [...entries].reverse()) if (e.slot != null) bySlot.set(e.slot, [...(bySlot.get(e.slot) ?? []), e]);
+    const slots = Array.from({ length: challenge.slotCount }, (_, i) => {
+      const amount = slotAmount(challenge, i + 1);
+      const list = bySlot.get(i + 1) ?? [];
+      const funded = sumCents(list.map((e) => e.amountCents));
+      return { slot: i + 1, amountCents: amount, fundedCents: funded, entries: list, entry: funded >= amount && list.length ? list[list.length - 1] : null };
+    });
     const total = challenge.slotCount > 0 ? challengeTotal(challenge) : null;
     const saved = sumCents(entries.map((e) => e.amountCents));
     const done = challenge.slotCount > 0 ? slots.filter((s) => s.entry).length : entries.length;

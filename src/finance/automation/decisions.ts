@@ -118,7 +118,7 @@ export function planPaycheck(data: FinanceData, settings: AppSettings, today: IS
   if (!chosen) return { answer: 'Add your income first: there is no paycheck to plan.', tone: 'unknown', lines: [], missing: ['No income source with a schedule.'], assumptions: [], next: { label: 'Go to the Paycheck Planner', href: '/paycheck?view=income' } };
   const amount = input.amountCents && input.amountCents > 0 ? input.amountCents : null;
   const p = amount ? { ...chosen, amountCents: amount, unallocatedCents: amount - chosen.allocatedCents } : chosen;
-  const s = suggestAllocations(data, p, today, { priorityOrder: settings.paycheck.priorityOrder, splitLookaheadDays: settings.paycheck.splitLookaheadDays, savingsMode: settings.savings.fundingMode });
+  const s = suggestAllocations(data, p, today, { priorityOrder: settings.paycheck.priorityOrder, splitLookaheadDays: settings.paycheck.splitLookaheadDays, goalTypeOrder: settings.paycheck.goalTypeOrder, savingsMode: settings.savings.fundingMode });
   const kind: FigureKind = amount ? 'what_if' : chosen.received ? 'confirmed' : 'expected';
   const lines: GuideLine[] = [{ label: amount ? 'Amount you entered' : chosen.received ? `${chosen.name}, received` : `${chosen.name}, expected ${chosen.expectedDate}`, cents: p.amountCents, kind }];
   const items = s.lines.filter((l) => l.amountCents > 0).map((l) => ({ title: l.label, cents: l.amountCents, detail: l.reason }));

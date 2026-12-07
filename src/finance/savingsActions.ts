@@ -6,7 +6,7 @@ import type {
   Transaction,
 } from '../db/types';
 import { addMonths, today as todayISO, type ISODate } from '../lib/dates';
-import { formatMoney, type Cents } from '../lib/money';
+import { formatMoney, sumCents, type Cents } from '../lib/money';
 import { actionTables, change, DuplicateError, ensureAmount, insert, linkedTransaction, type UndoInfo } from './actions';
 import { loadFinanceData } from './data';
 import { isLiability } from './ledger';
@@ -426,11 +426,16 @@ export async function completeChallengeSlot(input: {
     if (!ch || ch.archived) throw new Error('That challenge could not be found.');
     if (ch.status === 'paused') throw new Error(`${ch.name} is paused. Resume it to record progress.`);
     const entries = (await db.challengeEntries.where('challengeId').equals(ch.id).toArray()).filter((e) => !e.archived);
+    // A slot can be filled in one go or gradually: amounts add up until the slot's amount is reached.
+    const slotFull = (slot: number, extra = 0) => sumCents(entries.filter((e) => e.slot === slot).map((e) => e.amountCents)) + extra >= ch.startCents + ch.incrementCents * (slot - 1);
+    let amount = input.amountCents ?? 0;
     if (input.slot != null) {
       if (input.slot < 1 || input.slot > ch.slotCount) throw new Error('That envelope is not part of this challenge.');
-      if (entries.some((e) => e.slot === input.slot)) throw new DuplicateError(`Number ${input.slot} is already done.`);
+      if (slotFull(input.slot)) throw new DuplicateError(`Number ${input.slot} is already done.`);
+      const left = ch.startCents + ch.incrementCents * (input.slot - 1) - sumCents(entries.filter((e) => e.slot === input.slot).map((e) => e.amountCents));
+      if (input.amountCents == null) amount = left;
+      if (amount > left) throw new Error(`Number ${input.slot} only needs ${(left / 100).toFixed(2)} more.`);
     }
-    const amount = input.amountCents ?? (input.slot != null ? ch.startCents + ch.incrementCents * (input.slot - 1) : 0);
     ensureAmount(amount);
     if (input.transactionIds?.length) {
       const used = new Set(entries.flatMap((e) => e.transactionIds ?? []));
@@ -446,11 +451,13 @@ export async function completeChallengeSlot(input: {
       saved = { ...entry, contributionId: contribution.id };
       await db.challengeEntries.put(saved);
     }
-    const doneSlots = new Set([...entries.map((e) => e.slot), input.slot].filter((s) => s != null));
-    const finished = ch.slotCount > 0 && doneSlots.size >= ch.slotCount;
+    const all = [...entries, entry];
+    let doneCount = 0;
+    for (let n = 1; n <= ch.slotCount; n++) if (sumCents(all.filter((e) => e.slot === n).map((e) => e.amountCents)) >= ch.startCents + ch.incrementCents * (n - 1)) doneCount++;
+    const finished = ch.slotCount > 0 && doneCount >= ch.slotCount;
     if (finished) await change<SavingsChallenge>('savingsChallenges', ch, { status: 'completed', completedAt: input.date }, previous);
     const milestones = await checkGoalMilestonesIn(input.date, created, previous);
-    await logActivity({ action: 'create', table: 'challengeEntries', recordId: entry.id, label: `${ch.name}: ${input.slot != null ? `number ${input.slot}` : 'round-ups'} done` });
+    await logActivity({ action: 'create', table: 'challengeEntries', recordId: entry.id, label: `${ch.name}: ${input.slot != null ? `number ${input.slot}${slotFull(input.slot, amount) ? ' done' : ' partly filled'}` : 'round-ups done'}` });
     return { label: `Undid ${ch.name} progress`, created, previous, entry: saved, finished, milestones };
   });
 }
@@ -469,6 +476,16 @@ export async function undoChallengeSlot(entryId: string): Promise<UndoInfo> {
     if (ch?.status === 'completed') await change<SavingsChallenge>('savingsChallenges', ch, { status: 'active', completedAt: null }, previous);
     return { label: 'Restored the envelope', created, previous };
   });
+}
+
+/**
+ * Reopen a slot: every amount that went into it is taken back (with its contribution, if one was
+ * recorded), so it can be filled again. History of the amounts stays in the activity log.
+ */
+export async function reopenChallengeSlot(challengeId: string, slot: number): Promise<number> {
+  const entries = (await db.challengeEntries.where('challengeId').equals(challengeId).toArray()).filter((e) => !e.archived && e.slot === slot);
+  for (const e of entries) await undoChallengeSlot(e.id);
+  return entries.length;
 }
 
 /** Challenge views for the current data (used by tests and the page). */

@@ -1,4 +1,6 @@
 
+import { DataStatusBadges } from '../../components/DataStatusBadge';
+import { StatusBadge } from '../../components/display';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
@@ -76,10 +78,16 @@ function DebtCard({ view: v, data, model, actions, setAside }: { view: DebtView;
           <span id={`debt-title-${d.id}`} className="debt-name">{d.name}</span>
           <span className="muted small">{DEBT_TYPE_LABELS[d.debtType]}{d.lender ? ` · ${d.lender}` : ''}{d.merchant ? ` · ${d.merchant}` : ''}</span>
         </button>
-        <span className="debt-balance"><Amount cents={v.balanceCents} /></span>
+        <span className="debt-balance">{v.balanceUnknown ? <span className="muted small">Balance needed</span> : <Amount cents={v.balanceCents} />}</span>
         <DebtStatusBadge debt={d} />
       </header>
-      <ProgressBar value={v.progress} label={`${d.name}: ${pct(v.progress)} paid off`} />
+      {(v.deferred || v.missing.length > 0 || d.dataStatus) && (
+        <div className="row wrap">
+          {v.deferred && <StatusBadge tone="neutral" icon="clock">Deferred{d.repaymentStartDate ? ` until ${date(d.repaymentStartDate)}` : ''}</StatusBadge>}
+          <DataStatusBadges record={d} />
+        </div>
+      )}
+      {!v.balanceUnknown && <ProgressBar value={v.progress} label={`${d.name}: ${pct(v.progress)} paid off`} />}
       {!collapsed && (
         <div id={bodyId} className="stack">
           <dl className="debt-facts">
@@ -100,7 +108,7 @@ function DebtCard({ view: v, data, model, actions, setAside }: { view: DebtView;
             <Button size="sm" icon="check" onClick={() => actions.onReconcile(v)}>Check statement</Button>
             {!isBnpl(d.debtType) && <Button size="sm" variant="ghost" onClick={() => actions.onRate(v)}>Change rate</Button>}
             <Button size="sm" variant="ghost" icon="edit" label={`Edit ${d.name}`} onClick={() => actions.onEdit(d)} />
-            {status === 'active' && v.balanceCents === 0 && <Button size="sm" variant="ghost" onClick={() => void setStatus('paid_off')}>Mark paid off</Button>}
+            {status === 'active' && v.balanceCents === 0 && !v.balanceUnknown && !v.deferred && <Button size="sm" variant="ghost" onClick={() => void setStatus('paid_off')}>Mark paid off</Button>}
             {status !== 'active' && <Button size="sm" variant="ghost" onClick={() => void setStatus('active')}>Make active</Button>}
             {status === 'active' && <Button size="sm" variant="ghost" onClick={() => void setStatus('paused')}>Pause</Button>}
           </div>

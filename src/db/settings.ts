@@ -1,3 +1,4 @@
+import { DEFAULT_FINANCIAL_PRIORITIES, type FinancialPriority } from '../finance/financialPriorities';
 import { db } from './database';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -356,6 +357,11 @@ export interface AppSettings {
   savings: SavingsPrefs;
   calendar: CalendarPrefs;
   reports: ReportsPrefs;
+  profile: ProfilePrefs;
+  /** Your financial priorities, in order. They steer paycheck suggestions (see finance/financialPriorities.ts). */
+  financialPriorities: FinancialPriority[];
+  /** Personal setup: setup keys it has added (so a repeated setup never adds them twice, or adds back what you deleted). */
+  setup: { appliedKeys: string[]; lastAppliedAt: string | null };
 }
 
 export type SavingsView = 'overview' | 'goals' | 'sinking' | 'emergency' | 'challenges' | 'rules' | 'simulator' | 'history';
@@ -423,6 +429,24 @@ export interface PaycheckPrefs {
   remindPayday: boolean;
   /** Payday routine shows one step at a time. */
   focusMode: boolean;
+  /** Savings goal kinds in the order your financial priorities give them (first funded first). */
+  goalTypeOrder?: string[];
+}
+
+/** About you and how you plan. Every value is editable in Settings → Profile; nothing here is required. */
+export interface ProfilePrefs {
+  fullName: string;
+  /** IANA time zone, e.g. "America/New_York". Empty = this device's. */
+  timeZone: string;
+  budgetCycle: 'monthly' | 'paycheck';
+  payFrequency: '' | 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'irregular';
+  /** Usual take-home pay per paycheck, an estimate until confirmed. */
+  paycheckEstimateCents: number | null;
+  monthlyIncomeEstimateCents: number | null;
+  /** Income figures confirmed against real paychecks. */
+  incomeConfirmed: boolean;
+  employment: string;
+  planningMethod: '' | 'zero_based_paycheck' | 'zero_based_monthly' | 'percentages' | 'simple';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -475,8 +499,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   paycheck: {
     view: 'paychecks', priorityOrder: ['bills', 'debts', 'essentials', 'savings', 'discretionary', 'extra_debt', 'buffer'],
-    splitLookaheadDays: 45, forecastRange: '30', forecastDays: 60, remindPayday: false, focusMode: true,
+    splitLookaheadDays: 45, forecastRange: '30', forecastDays: 60, remindPayday: false, focusMode: true, goalTypeOrder: [],
   },
+  profile: {
+    fullName: '', timeZone: '', budgetCycle: 'monthly', payFrequency: '', paycheckEstimateCents: null, monthlyIncomeEstimateCents: null,
+    incomeConfirmed: false, employment: '', planningMethod: '',
+  },
+  financialPriorities: DEFAULT_FINANCIAL_PRIORITIES,
+  setup: { appliedKeys: [], lastAppliedAt: null },
   debt: {
     view: 'overview', focusMode: false, celebrations: true, collapsed: [], remindPayments: true, paymentDays: 3, remindPromo: true, promoDays: 30,
     remindRoutine: false, summary: false, routine: { month: '', step: 0, done: [], extraCents: null }, utilizationNoteBps: 3000,

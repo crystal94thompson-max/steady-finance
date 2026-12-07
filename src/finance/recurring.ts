@@ -5,7 +5,7 @@ import { occurrencesBetween } from '../lib/recurrence';
 import { BILL_HORIZON_DAYS, expectedDates, isBillActive, occurrenceStatus, OPEN_STATUSES, type OccurrenceStatus } from './billSchedule';
 import { active, type FinanceData } from './data';
 import { debtViews, isPaymentEntry } from './debtMath';
-import { chargeAmount, chargeDates, isCharging } from './subscriptions';
+import { chargeAmount, chargeDates, hasMonthlyLimit, isCharging } from './subscriptions';
 
 /**
  * One shared list of everything that recurs: bill due dates, subscription renewals and debt
@@ -98,7 +98,8 @@ export function billItems(data: FinanceData, from: ISODate, to: ISODate, today: 
 
 function subscriptionItems(subs: Subscription[], covered: Set<string>, from: ISODate, to: ISODate, today: ISODate): RecurringItem[] {
   const items: RecurringItem[] = [];
-  for (const sub of subs.filter((s) => isCharging(s) && !covered.has(`subscriptions:${s.id}`))) {
+  // A subscription with a monthly limit is funded as a monthly allowance (see allocations.ts), not per charge.
+  for (const sub of subs.filter((s) => isCharging(s) && !covered.has(`subscriptions:${s.id}`) && !hasMonthlyLimit(s))) {
     // Subscriptions renew on their own, so only renewals from today onward are listed.
     const amount = chargeAmount(sub);
     for (const date of chargeDates(sub, from > today ? from : today, to)) {

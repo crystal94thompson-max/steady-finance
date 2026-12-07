@@ -4,6 +4,7 @@ import { getSettings, updateSettings } from '../db/settings';
 import { today } from '../lib/dates';
 import { takeDailySnapshots } from '../finance/accounts';
 import { ensureBillOccurrences } from '../finance/bills';
+import { releaseUnusedLimits } from '../finance/paycheckActions';
 import { ensureSubscriptionPrices } from '../finance/subscriptionActions';
 import { deliverDeviceNotifications, runAutomations } from '../finance/automation/engine';
 import { refreshSnapshots } from '../finance/reports/reportActions';
@@ -13,6 +14,7 @@ export async function runStartupTasks(): Promise<void> {
   try {
     await syncBills();
     await syncSubscriptions();
+    await releaseLimits();
     await dailySnapshotIfDue();
     await takeDailySnapshots();
     await reportSnapshots();
@@ -49,6 +51,15 @@ export async function syncBills(): Promise<void> {
     await ensureBillOccurrences(today());
   } catch (error) {
     console.warn('Bill schedule sync skipped:', error);
+  }
+}
+
+/** Hand back what monthly subscription limits did not use once their month is over. */
+export async function releaseLimits(): Promise<void> {
+  try {
+    await releaseUnusedLimits(today());
+  } catch (error) {
+    console.warn('Monthly limit release skipped:', error);
   }
 }
 

@@ -1,4 +1,5 @@
 import { createId, nowISO } from '../lib/ids';
+import { statusAfterEdit } from '../finance/dataStatus';
 import { logActivity } from './activity';
 import { db, recordTable } from './database';
 import { getEntity, referencesTo } from './entities';
@@ -169,7 +170,9 @@ export class Repository<K extends RecordTableName> {
       const { id: _ignoredId, createdAt: _c, isDemo: _d, ...rest } = changes as Record<string, unknown>;
       const rule = UPDATE_RULES[this.tableName];
       const safe = rule ? rule(existing as unknown as Record<string, unknown>, rest) : rest;
-      const updated = { ...existing, ...safe, updatedAt: nowISO() } as RecordTables[K];
+      // Values you change yourself count as confirmed (setup marks estimates and missing details).
+      const dataStatus = statusAfterEdit(existing as unknown as Record<string, unknown>, safe);
+      const updated = { ...existing, ...safe, ...(dataStatus !== undefined ? { dataStatus } : {}), updatedAt: nowISO() } as RecordTables[K];
       await this.table.put(updated);
       await logActivity({ action: 'update', table: this.tableName, recordId: id, label: `Edited ${titleOf(this.tableName, updated)}`, isDemo: updated.isDemo });
       return updated;

@@ -53,12 +53,50 @@ export function isEnded(sub: Subscription): boolean {
   return ENDED_STATUSES.includes(sub.status);
 }
 
+/** A usage-based subscription budgeted by a monthly spending limit. */
+export function hasMonthlyLimit(sub: Pick<Subscription, 'budgetCapCents'>): boolean {
+  return (sub.budgetCapCents ?? 0) > 0;
+}
+
+/** What a subscription is budgeted at each month: its monthly limit when it has one, otherwise its charges. */
 export function monthlyCost(sub: Subscription): Cents {
+  if (hasMonthlyLimit(sub)) return sub.budgetCapCents!;
   return monthlyEquivalent(chargeAmount(sub), subSchedule(sub));
 }
 
 export function yearlyCost(sub: Subscription): Cents {
+  if (hasMonthlyLimit(sub)) return sub.budgetCapCents! * 12;
   return yearlyEquivalent(chargeAmount(sub), subSchedule(sub));
+}
+
+/** What the regular charges come to each month, limits left out (the base price of a limited one). */
+export function monthlyChargeCost(sub: Subscription): Cents {
+  return monthlyEquivalent(chargeAmount(sub), subSchedule(sub));
+}
+
+export interface MonthlyLimitView {
+  month: string;
+  limitCents: Cents;
+  /** Actually charged this month (refunds taken off). */
+  chargedCents: Cents;
+  /** Still allowed this month. */
+  remainingCents: Cents;
+  overCents: Cents;
+  /** Set aside from each paycheck toward the limit. */
+  perPaycheckCents: Cents;
+  /** 0–1 share of the limit used. */
+  usedFraction: number;
+}
+
+/** Spending against a subscription's monthly limit, for the month ("YYYY-MM"). Null when it has none. */
+export function monthlyLimitView(sub: Subscription, transactions: Transaction[], month: string): MonthlyLimitView | null {
+  if (!hasMonthlyLimit(sub)) return null;
+  const limit = sub.budgetCapCents!;
+  const charged = Math.max(0, amountSpent(sub, transactions, `${month}-01`, `${month}-31`));
+  return {
+    month, limitCents: limit, chargedCents: charged, remainingCents: Math.max(0, limit - charged), overCents: Math.max(0, charged - limit),
+    perPaycheckCents: Math.max(0, sub.reservePerPaycheckCents ?? 0), usedFraction: Math.min(1, charged / limit),
+  };
 }
 
 /** True for subscriptions charged once a year or less often (shown as annual payments). */

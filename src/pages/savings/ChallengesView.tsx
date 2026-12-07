@@ -7,10 +7,10 @@ import { Modal } from '../../components/Modal';
 import { CHALLENGE_KIND_LABELS } from '../../db/entities';
 import type { SavingsChallenge } from '../../db/types';
 import type { FinanceData } from '../../finance/data';
-import { completeChallengeSlot, createChallenge, setChallengeStatus, undoChallengeSlot } from '../../finance/savingsActions';
+import { completeChallengeSlot, createChallenge, setChallengeStatus, undoChallengeSlot, reopenChallengeSlot } from '../../finance/savingsActions';
 import { CHALLENGE_PRESETS, challengeTotal, daysWithoutSpending, roundUpCandidates, SLOT_NOUN, type ChallengeView } from '../../finance/savingsMath';
 import { addDays, today as todayISO } from '../../lib/dates';
-import { centsToDecimalString, parseMoney, sumCents } from '../../lib/money';
+import { centsToDecimalString, parseMoney, sumCents, type Cents } from '../../lib/money';
 import { useSettings } from '../../state/SettingsContext';
 import { useToast } from '../../state/ToastContext';
 import { cashAccounts, pct, useUndoToast, type SavingsModel } from './savingsUi';
@@ -84,7 +84,9 @@ function EnvelopeGrid({ view: c, data }: { view: ChallengeView; data: FinanceDat
   const [how, setHow] = useState<'assigned' | 'transfer'>('assigned');
   const [accountId, setAccountId] = useState('');
   const [when, setWhen] = useState(todayISO());
+  const [part, setPart] = useState<Cents | null>(null);
   const slot = selected != null ? c.slots[selected - 1] : null;
+  const left = slot ? slot.amountCents - slot.fundedCents : 0;
   const goal = data.goals.find((g) => g.id === ch.goalId);
   const accounts = cashAccounts(data).filter((a) => a.account.id !== goal?.accountId);
   const freeDays = ch.kind === 'no_spend' ? daysWithoutSpending(data, addDays(todayISO(), -6), todayISO()) : [];
@@ -92,8 +94,11 @@ function EnvelopeGrid({ view: c, data }: { view: ChallengeView; data: FinanceDat
   const run = async (record: boolean) => {
     if (!slot) return;
     try {
-      const res = await completeChallengeSlot({ challengeId: ch.id, slot: slot.slot, date: when, record, method: how, accountId: how === 'transfer' ? accountId || null : null });
-      undoToast(`${noun} ${slot.slot} done${record && goal ? `: ${money(slot.amountCents)} added to ${goal.name}` : ''}.${res.finished ? ` ${ch.name} is finished.` : ''}`, res);
+      const amount = part != null && part > 0 ? part : left;
+      const res = await completeChallengeSlot({ challengeId: ch.id, slot: slot.slot, date: when, amountCents: amount, record, method: how, accountId: how === 'transfer' ? accountId || null : null });
+      const full = amount >= left;
+      undoToast(`${noun} ${slot.slot} ${full ? 'done' : `has ${money(slot.fundedCents + amount)} of ${money(slot.amountCents)}`}${record && goal ? `: ${money(amount)} added to ${goal.name}` : ''}.${res.finished ? ` ${ch.name} is finished.` : ''}`, res);
+      setPart(null);
       if (res.milestones.length) notify(`Milestone reached: ${res.milestones.map((m) => m.label).join(', ')}.`, { tone: 'success' });
       setSelected(null);
     } catch (e) {
@@ -101,8 +106,16 @@ function EnvelopeGrid({ view: c, data }: { view: ChallengeView; data: FinanceDat
     }
   };
   const undo = async () => {
-    if (!slot?.entry) return;
-    try { undoToast(`${noun} ${slot.slot} is open again.`, await undoChallengeSlot(slot.entry.id)); setSelected(null); } catch (e) { notify(e instanceof Error ? e.message : 'That could not be undone.', { tone: 'danger' }); }
+    const last = slot?.entries[slot.entries.length - 1];
+    if (!slot || !last) return;
+    try { undoToast(`${noun} ${slot.slot}: the last ${money(last.amountCents)} was taken back.`, await undoChallengeSlot(last.id)); } catch (e) { notify(e instanceof Error ? e.message : 'That could not be undone.', { tone: 'danger' }); }
+  };
+  const reopen = async () => {
+    if (!slot) return;
+    try {
+      const n = await reopenChallengeSlot(ch.id, slot.slot);
+      notify(`${noun} ${slot.slot} is open again (${n} ${n === 1 ? 'amount' : 'amounts'} taken back).`, { tone: 'success' });
+    } catch (e) { notify(e instanceof Error ? e.message : 'That could not be reopened.', { tone: 'danger' }); }
   };
 
   return (
@@ -110,8 +123,9 @@ function EnvelopeGrid({ view: c, data }: { view: ChallengeView; data: FinanceDat
       <ul className="challenge-grid" aria-label={`${ch.name}: ${noun.toLowerCase()}s`}>
         {c.slots.map((s) => (
           <li key={s.slot}>
-            <button type="button" className={`challenge-env ${s.entry ? 'is-done' : ''} ${selected === s.slot ? 'is-selected' : ''}`} aria-pressed={selected === s.slot}
-              aria-label={`${noun} ${s.slot}, ${money(s.amountCents)}${s.entry ? ', done' : ''}`} onClick={() => setSelected(selected === s.slot ? null : s.slot)}>
+            <button type="button" className={`challenge-env ${s.entry ? 'is-done' : s.fundedCents > 0 ? 'is-partial' : ''} ${selected === s.slot ? 'is-selected' : ''}`} aria-pressed={selected === s.slot}
+              aria-label={`${noun} ${s.slot}, ${money(s.amountCents)}${s.entry ? ', done' : s.fundedCents > 0 ? `, ${money(s.fundedCents)} in so far` : ''}`} onClick={() => { setSelected(selected === s.slot ? null : s.slot); setPart(null); }}
+              style={!s.entry && s.fundedCents > 0 ? { ['--fill' as string]: `${Math.round((s.fundedCents / s.amountCents) * 100)}%` } : undefined}>
               <span className="challenge-env-num" aria-hidden="true">{s.entry ? '✓' : s.slot}</span>
               <span className="challenge-env-amt num" aria-hidden="true">{money(s.amountCents)}</span>
             </button>
@@ -122,22 +136,31 @@ function EnvelopeGrid({ view: c, data }: { view: ChallengeView; data: FinanceDat
       {slot && (
         <div className="challenge-panel" role="region" aria-label={`${noun} ${slot.slot}`}>
           <h4 className="section-subtitle">{noun} {slot.slot}: {money(slot.amountCents)}</h4>
-          {slot.entry ? (
+          {slot.entries.length > 0 && (
             <>
-              <p className="small">Done on {date(slot.entry.date)}{slot.entry.contributionId ? ', with a contribution recorded' : ''}.</p>
-              <Button size="sm" variant="ghost" onClick={() => void undo()}>Undo this {noun.toLowerCase()}</Button>
+              <p className="small">
+                {slot.entry ? `Done on ${date(slot.entry.date)}` : `${money(slot.fundedCents)} in so far, ${money(left)} to go`}
+                {slot.entries.length > 1 ? ` (${slot.entries.map((e) => `${money(e.amountCents)} on ${date(e.date)}`).join(', ')})` : ''}
+                {slot.entries.some((e) => e.contributionId) ? ', with contributions recorded' : ''}.
+              </p>
+              <div className="row wrap">
+                <Button size="sm" variant="ghost" onClick={() => void undo()}>{slot.entries.length > 1 ? 'Take back the last amount' : `Undo this ${noun.toLowerCase()}`}</Button>
+                {slot.entries.length > 1 && <Button size="sm" variant="ghost" onClick={() => void reopen()}>Reopen ({slot.entries.length} amounts)</Button>}
+              </div>
             </>
-          ) : ch.status !== 'active' ? <p className="small muted">Resume the challenge to record this.</p> : (
+          )}
+          {slot.entry ? null : ch.status !== 'active' ? <p className="small muted">Resume the challenge to record this.</p> : (
             <>
-              <p className="small muted">Selecting it does not record anything. Choose what to do:</p>
+              <p className="small muted">Selecting it does not record anything. Fill it all at once, or put in part now and the rest later:</p>
               <div className="form-grid">
+                <MoneyInput label="Amount" value={part} onChange={(_, c) => setPart(c)} help={`Leave blank for the ${slot.fundedCents > 0 ? 'rest' : 'full amount'}: ${money(left)}.`} />
                 <DateInput label="Date" required value={when} onChange={setWhen} />
                 {goal && <SegmentedControl label="How" value={how} onChange={setHow} options={[{ value: 'assigned', label: 'Already in savings' }, { value: 'transfer', label: 'I moved it' }]} />}
                 {goal && how === 'transfer' && <Select label="Moved from" required value={accountId} onChange={setAccountId} placeholder="Choose an account" options={accounts.map((a) => ({ value: a.account.id, label: a.account.name }))} />}
               </div>
               <div className="row wrap">
-                {goal && <Button size="sm" variant="primary" icon="plus" onClick={() => void run(true)}>Record {money(slot.amountCents)} for {goal.name}</Button>}
-                <Button size="sm" icon="check" onClick={() => void run(false)}>Mark done{goal ? ' without recording money' : ''}</Button>
+                {goal && <Button size="sm" variant="primary" icon="plus" onClick={() => void run(true)}>Record {money(part && part > 0 ? Math.min(part, left) : left)} for {goal.name}</Button>}
+                <Button size="sm" icon="check" onClick={() => void run(false)}>{part && part > 0 && part < left ? 'Add without recording money' : `Mark done${goal ? ' without recording money' : ''}`}</Button>
               </div>
             </>
           )}

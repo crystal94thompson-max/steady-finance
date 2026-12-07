@@ -273,7 +273,7 @@ const RUNNERS: Record<AutomationKey, Runner> = {
     for (const p of paycheckViews(data, addDays(today, -within - 31), today)) {
       const arrived = p.receivedDate ?? p.expectedDate;
       if (!p.received || p.finalized || p.unallocatedCents <= 0 || arrived < addDays(today, -within)) continue;
-      const s = suggestAllocations(data, p, today, { priorityOrder: settings.paycheck.priorityOrder, splitLookaheadDays: settings.paycheck.splitLookaheadDays, savingsMode: settings.savings.fundingMode });
+      const s = suggestAllocations(data, p, today, { priorityOrder: settings.paycheck.priorityOrder, splitLookaheadDays: settings.paycheck.splitLookaheadDays, goalTypeOrder: settings.paycheck.goalTypeOrder, savingsMode: settings.savings.fundingMode });
       const key = `alloc|${p.key}|${p.receivedCents ?? p.amountCents}`;
       still.add(key);
       const top = s.lines.filter((l) => l.amountCents > 0).slice(0, 3).map((l) => `${l.label} ${money(l.amountCents)}`).join('; ');

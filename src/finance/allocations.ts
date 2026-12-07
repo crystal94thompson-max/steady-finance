@@ -9,6 +9,8 @@ import { monthRange } from './period';
 import { billItems, isOpen, recurringItems, type RecurringItem } from './recurring';
 import { categoryTree, hasBudget, monthlyBudgetEquivalent, spendingRows } from './spending';
 import { goalViews, isContributionEntry, oneAtATime, ruleAmounts } from './savingsMath';
+import { goalRank } from './financialPriorities';
+import { amountSpent, hasMonthlyLimit, isCharging } from './subscriptions';
 
 /**
  * Paycheck allocation: money from a paycheck reserved for a purpose. An allocation is never a
@@ -29,6 +31,18 @@ export const MUST_FUND: ReadonlySet<AllocationGroup> = new Set(['bills', 'debts'
 
 /** A due date that does not change when a projected bill date is stored as an occurrence. */
 export const obligationKey = (item: Pick<RecurringItem, 'source' | 'sourceId' | 'scheduledDate'>) => `${item.source}:${item.sourceId}:${item.scheduledDate}`;
+
+/**
+ * A subscription with a monthly spending limit is funded as a monthly allowance, one key per month:
+ * "subbudget:<subscription id>:<YYYY-MM>". Charges that month use the allowance up; whatever is
+ * left when the month ends is no longer held (and is handed back to the paycheck, see
+ * unusedLimitReleases).
+ */
+export const limitKey = (subscriptionId: string, month: string) => `subbudget:${subscriptionId}:${month}`;
+export function parseLimitKey(key: string | null | undefined): { subscriptionId: string; month: string } | null {
+  const m = /^subbudget:(.+):(\d{4}-\d{2})$/.exec(key ?? '');
+  return m ? { subscriptionId: m[1], month: m[2] } : null;
+}
 
 const ceilDiv = (a: Cents, n: number) => (n <= 1 ? a : Math.ceil(a / n));
 
@@ -61,6 +75,16 @@ function dueStatuses(data: FinanceData, allocations: PaycheckAllocation[], today
   }
   for (const a of allocations) {
     if (!a.dueKey || dues.has(a.dueKey)) continue;
+    const limit = parseLimitKey(a.dueKey);
+    if (limit) {
+      const sub = data.subscriptions.find((s) => s.id === limit.subscriptionId);
+      const range = monthRange(limit.month);
+      const charged = sub ? Math.max(0, amountSpent(sub, data.transactions, range.start, range.end)) : 0;
+      const cap = sub?.budgetCapCents ?? 0;
+      // During the month the allowance holds up to the limit; once the month is over nothing more is held.
+      dues.set(a.dueKey, { paidCents: charged, remainingCents: today > range.end ? 0 : Math.max(0, cap - charged) });
+      continue;
+    }
     if (a.targetType === 'bill') {
       // Not on the schedule any more (removed or past): treat what was due as settled when its date has passed.
       dues.set(a.dueKey, a.dueDate && a.dueDate < today ? { paidCents: Number.MAX_SAFE_INTEGER, remainingCents: 0 } : { paidCents: 0, remainingCents: null });
@@ -330,7 +354,7 @@ export interface Suggestion {
   nextPayday: ISODate | null;
 }
 
-type Prefs = Pick<PaycheckPrefs, 'priorityOrder' | 'splitLookaheadDays'> & { savingsMode?: 'one' | 'split' };
+type Prefs = Pick<PaycheckPrefs, 'priorityOrder' | 'splitLookaheadDays' | 'goalTypeOrder'> & { savingsMode?: 'one' | 'split' };
 const DEFAULT_PREFS: Prefs = { priorityOrder: ['bills', 'debts', 'essentials', 'savings', 'discretionary', 'extra_debt', 'buffer'], splitLookaheadDays: 45, savingsMode: 'split' };
 
 interface Ctx {
@@ -343,6 +367,7 @@ interface Ctx {
   nextPayday: ISODate | null;
   lookahead: ISODate;
   savingsMode: 'one' | 'split';
+  goalTypeOrder: string[];
 }
 
 const thisPaycheckAllocated = (ctx: Ctx, match: (a: PaycheckAllocation) => boolean) => sumCents(ctx.paycheck.allocations.filter(match).map((a) => a.amountCents));
@@ -391,6 +416,30 @@ function obligationCandidates(ctx: Ctx): SuggestionLine[] {
   }
   // Earliest first, essential bills before others on the same date.
   return lines.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || Number(isEssentialLine(ctx, b)) - Number(isEssentialLine(ctx, a)));
+}
+
+/**
+ * Monthly allowances for subscriptions with a spending limit: each paycheck sets aside its
+ * per-paycheck amount, never more than the limit for the month in total.
+ */
+function limitCandidates(ctx: Ctx): SuggestionLine[] {
+  const { data, date, states } = ctx;
+  const month = date.slice(0, 7);
+  const lines: SuggestionLine[] = [];
+  for (const sub of data.subscriptions.filter((s) => !s.archived && hasMonthlyLimit(s) && isCharging(s))) {
+    const key = limitKey(sub.id, month);
+    const cap = sub.budgetCapCents!;
+    const already = thisPaycheckAllocated(ctx, (a) => a.dueKey === key);
+    const elsewhere = sumCents([...states.values()].filter((s) => s.allocation.dueKey === key && s.allocation.paycheckId !== ctx.paycheck.record?.id).map((s) => s.allocation.amountCents));
+    const per = (sub.reservePerPaycheckCents ?? 0) > 0 ? sub.reservePerPaycheckCents! : ceilDiv(cap, paydaysLeftInMonth(ctx));
+    const need = Math.max(0, Math.min(per - already, cap - elsewhere - already));
+    if (need <= 0) continue;
+    lines.push({
+      id: key, group: 'bills', targetType: 'subscription', targetId: sub.id, dueKey: key, dueDate: monthRange(month).end, label: `${sub.name} (monthly limit)`,
+      amountCents: 0, needCents: need, must: true, reduced: false, reason: `Up to ${(cap / 100).toFixed(2)} a month; what is not used returns at month end`,
+    });
+  }
+  return lines;
 }
 
 function isEssentialLine(ctx: Ctx, line: SuggestionLine): boolean {
@@ -476,7 +525,9 @@ function goalCandidates(ctx: Ctx): SuggestionLine[] {
   const month = monthRange(date.slice(0, 7));
   const payLeft = paydaysLeftInMonth(ctx);
   const sourceId = ctx.paycheck.source?.id ?? null;
-  const views = goalViews(data, today);
+  // Goals in your order, then by your financial priorities (stable, so your own order breaks ties).
+  const views = goalViews(data, today).map((v, i) => ({ v, i }))
+    .sort((a, b) => goalRank(a.v.goal.goalType, ctx.goalTypeOrder) - goalRank(b.v.goal.goalType, ctx.goalTypeOrder) || a.i - b.i).map((x) => x.v);
   const rules = ruleAmounts(data, ctx.paycheck.amountCents, sourceId);
   const lines: SuggestionLine[] = [];
   const open: Array<{ id: string; remainingCents: Cents }> = [];
@@ -536,13 +587,13 @@ function context(data: FinanceData, paycheck: PaycheckView, today: ISODate, pref
   const paydays = allPaydays(regular, addDays(date, -31), addDays(lookahead, 31));
   if (!paydays.includes(date)) paydays.push(date);
   paydays.sort();
-  return { data, today, paycheck, date, states: allocationStates(data, today), paydays, nextPayday: paydays.find((d) => d > date) ?? null, lookahead, savingsMode: prefs.savingsMode ?? 'split' };
+  return { data, today, paycheck, date, states: allocationStates(data, today), paydays, nextPayday: paydays.find((d) => d > date) ?? null, lookahead, savingsMode: prefs.savingsMode ?? 'split', goalTypeOrder: prefs.goalTypeOrder ?? [] };
 }
 
 /** Everything this paycheck could fund, with what each needs from it (amounts not filled in yet). */
 export function allocationNeeds(data: FinanceData, paycheck: PaycheckView, today: ISODate, prefs: Prefs = DEFAULT_PREFS): { ctx: Ctx; lines: SuggestionLine[] } {
   const ctx = context(data, paycheck, today, prefs);
-  return { ctx, lines: [...obligationCandidates(ctx), ...envelopeCandidates(ctx), ...goalCandidates(ctx)] };
+  return { ctx, lines: [...obligationCandidates(ctx), ...limitCandidates(ctx), ...envelopeCandidates(ctx), ...goalCandidates(ctx)] };
 }
 
 function orderLines(lines: SuggestionLine[], prefs: Prefs): SuggestionLine[] {
@@ -695,5 +746,31 @@ export function setAsideByAccount(data: FinanceData, today: ISODate, states = al
     add(s.paycheck?.accountId, s.reservedCents);
   }
   for (const e of envelopes) if (e.envelope.accountId) add(e.envelope.accountId, Math.max(0, e.remainingCents));
+  return out;
+}
+
+// ---------------------------------------------------------------- monthly limits
+
+export interface LimitRelease {
+  allocationId: string;
+  paycheckId: string;
+  label: string;
+  month: string;
+  fromCents: Cents;
+  toCents: Cents;
+}
+
+/**
+ * Allowances for months that are over, with money still held: each is trimmed to what the
+ * charges used, so the rest goes back to that paycheck's unassigned money. Nothing else changes.
+ */
+export function unusedLimitReleases(data: FinanceData, today: ISODate, states = allocationStates(data, today)): LimitRelease[] {
+  const out: LimitRelease[] = [];
+  for (const s of states.values()) {
+    const parsed = parseLimitKey(s.allocation.dueKey);
+    if (!parsed || today <= monthRange(parsed.month).end) continue;
+    if (s.usedCents >= s.allocation.amountCents) continue;
+    out.push({ allocationId: s.allocation.id, paycheckId: s.allocation.paycheckId, label: s.allocation.label, month: parsed.month, fromCents: s.allocation.amountCents, toCents: s.usedCents });
+  }
   return out;
 }

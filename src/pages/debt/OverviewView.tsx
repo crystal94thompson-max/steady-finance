@@ -1,3 +1,4 @@
+import { fieldLabel } from '../../finance/dataStatus';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Amount, EmptyState, Notice, ProgressBar, StatCard } from '../../components/display';
@@ -63,11 +64,17 @@ export function OverviewView({ data, model, onPay, onAdd, onShowPlan }: {
       <Card title="Overall progress" headingLevel={3}>
         <ProgressBar value={o.progress} label={`${pct(o.progress)} of your starting debt is paid off`} />
         <p className="small">{pct(o.progress)} of what you started with is gone.</p>
+        {model.gaps.length > 0 ? (
+          <Notice tone="info" title="Payoff dates need a few more details">
+            Fill in {model.gaps.map((g) => `${g.view.debt.name} (${g.fields.map(fieldLabel).join(', ')})`).join('; ')} and the estimate will appear. Nothing is guessed until then.
+          </Notice>
+        ) : (
         <p className="debt-free">
           <span className="muted small">Estimated debt-free</span>{' '}
           <strong>{p.debtFreeMonth ? monthLabel(p.debtFreeMonth) : 'Not with the current payments'}</strong>
           {p.months != null && <span className="muted small"> ({durationLabel(p.months)}, about {money(p.totalInterestCents)} more interest)</span>}
         </p>
+        )}
         <p className="small muted">
           An estimate, using {strategy ? `your plan “${strategy.name}”` : 'the required payments only'}. <Button size="sm" variant="ghost" onClick={onShowPlan}>{strategy ? 'Change the plan' : 'Make a plan'}</Button>
         </p>

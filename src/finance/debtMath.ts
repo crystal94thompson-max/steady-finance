@@ -1,3 +1,4 @@
+import { openFields } from './dataStatus';
 import type { Account, Debt, DebtInstallment, DebtMilestone, DebtPayment, DebtStrategy, PaymentFrequency, RepaymentMethod } from '../db/types';
 import { addDays, addMonths, daysInMonth, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
@@ -71,6 +72,14 @@ export interface DebtView {
   progress: number;
   active: boolean;
   lastUpdated: ISODate | null;
+  /** Details still to fill in (from setup): balance, rate, minimum payment, due date. */
+  missing: string[];
+  /** The balance is not known yet: no progress, payments or projections are worked out. */
+  balanceUnknown: boolean;
+  /** Repayment has not started (a deferred student loan): no payments are due. */
+  deferred: boolean;
+  /** Enough is known to include it in payoff projections. */
+  projectable: boolean;
 }
 
 const PAYMENT_KIND_SET = PAYMENT_KINDS as ReadonlySet<string>;
@@ -152,6 +161,9 @@ export function debtViews(data: FinanceData, today: ISODate): DebtView[] {
     const start = Math.max(debt.originalBalanceCents ?? 0, balance);
     const limit = isRevolving(debt.debtType) ? (linked?.creditLimitCents ?? debt.creditLimitCents ?? null) : null;
     const status = debt.status ?? 'active';
+    const missing = openFields(debt).filter((f) => f.status === 'missing').map((f) => f.field);
+    const balanceUnknown = !linked && missing.includes('balanceCents');
+    const deferred = debt.repaymentStatus === 'deferred';
     return {
       debt, group: debtGroup(debt), balanceCents: balance, linkedAccount: linked, startCents: start,
       paidCents: paid, principalPaidCents: sumCents(known.map(principalOf)), interestPaidCents: sumCents(known.map(interestOf)), feesPaidCents: sumCents(known.map((p) => p.feeCents ?? 0)),
@@ -160,9 +172,11 @@ export function debtViews(data: FinanceData, today: ISODate): DebtView[] {
       requiredCents: required, plannedCents: Math.min(balance, Math.max(required, debt.scheduledPaymentCents ?? 0)),
       installments, nextInstallment, finalInstallmentDate: installments.length ? installments[installments.length - 1].dueDate : null,
       creditLimitCents: limit, utilization: limit ? balance / limit : null,
-      progress: start > 0 ? Math.min(1, Math.max(0, (start - balance) / start)) : balance === 0 ? 1 : 0,
-      active: status === 'active' && balance > 0,
+      progress: balanceUnknown ? 0 : start > 0 ? Math.min(1, Math.max(0, (start - balance) / start)) : balance === 0 ? 1 : 0,
+      active: status === 'active' && balance > 0 && !balanceUnknown && !deferred,
       lastUpdated: linked?.balanceAsOf || debt.balanceAsOf || lastSnapshot.get(debt.id) || null,
+      missing, balanceUnknown, deferred,
+      projectable: !balanceUnknown && !deferred && !missing.includes('aprBps') && !missing.includes('minimumPaymentCents'),
     };
   });
 }
@@ -366,8 +380,18 @@ export function simulatePayoff(debts: SimDebt[], opts: SimOptions): SimResult {
 }
 
 /** Debts as the simulator sees them, from the current state. */
+/**
+ * Debts that payoff projections cannot include yet: details still missing. Deferred loans are not
+ * listed (they have nothing due yet). Projections wait until this list is empty.
+ */
+export function projectionGaps(views: DebtView[]): Array<{ view: DebtView; fields: string[] }> {
+  return views
+    .filter((v) => !v.deferred && (v.debt.status ?? 'active') === 'active' && v.missing.some((f) => f === 'balanceCents' || f === 'aprBps' || f === 'minimumPaymentCents'))
+    .map((v) => ({ view: v, fields: v.missing.filter((f) => f === 'balanceCents' || f === 'aprBps' || f === 'minimumPaymentCents') }));
+}
+
 export function simDebtsFrom(views: DebtView[], today: ISODate): SimDebt[] {
-  return views.filter((v) => v.active).map((v) => {
+  return views.filter((v) => v.active && v.projectable).map((v) => {
     const open = v.installments.filter((i) => !i.paid && i.remainingCents > 0);
     const loanPayment = isLoan(v.debt.debtType) && !v.debt.minimumPaymentCents && v.debt.termMonths && v.debt.originationDate
       ? amortizedPayment(v.startCents, v.debt.aprBps ?? 0, v.debt.termMonths) : 0;

@@ -34,3 +34,6 @@
 @media print {
   .goal-card .row, .challenge-env-panel { display: none; }
 }
+/* Partly filled envelope: a soft fill rising from the bottom, with a dashed edge. */
+.challenge-env.is-partial { border-style: dashed; border-color: var(--success-strong); background: linear-gradient(to top, var(--success-soft) var(--fill, 0%), var(--surface) var(--fill, 0%)); }
+@media (forced-colors: active) { .challenge-env.is-partial { border: 2px dashed CanvasText; } }

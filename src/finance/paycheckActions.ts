@@ -433,3 +433,24 @@ export async function archiveTemplate(id: string): Promise<UndoInfo> {
     return { label: 'Brought the template back', created, previous };
   });
 }
+
+/**
+ * Month-end for subscriptions with a monthly limit: what was set aside but not charged goes
+ * back to each paycheck's unassigned money (the allowance is trimmed to what was used). Safe to
+ * run any time; months still running are left alone. Returns how much was handed back.
+ */
+export async function releaseUnusedLimits(today: ISODate): Promise<{ count: number; releasedCents: Cents; undo: UndoInfo }> {
+  const { unusedLimitReleases } = await import('./allocations');
+  return tx(async (created, previous) => {
+    const releases = unusedLimitReleases(await loadFinanceData(), today);
+    let released = 0;
+    for (const r of releases) {
+      const record = await db.paycheckAllocations.get(r.allocationId);
+      if (!record) continue;
+      await change<PaycheckAllocation>('paycheckAllocations', record, { amountCents: r.toCents, notes: `${record.notes ? `${record.notes}\n` : ''}Unused ${r.month} allowance returned: ${((r.fromCents - r.toCents) / 100).toFixed(2)}` }, previous);
+      released += r.fromCents - r.toCents;
+    }
+    if (releases.length) await logActivity({ action: 'update', table: 'paycheckAllocations', recordId: releases[0].allocationId, label: `Returned ${(released / 100).toFixed(2)} unused from monthly subscription limits`, isDemo: 0 });
+    return { count: releases.length, releasedCents: released, undo: { label: "Returned unused monthly limits", created, previous } };
+  });
+}

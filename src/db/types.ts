@@ -12,7 +12,18 @@ export interface BaseRecord {
   /** 1 = sample record created by demo mode; removed together when demo mode is turned off. */
   isDemo: 0 | 1;
   notes?: string;
+  /** Set on records created by personal setup, so running setup again never adds them twice. */
+  setupKey?: string | null;
+  /**
+   * How sure each field is, by field name: confirmed, an estimate, missing (not known yet) or
+   * outdated. A field with no entry is treated as entered by you. Editing a field to a new value
+   * marks it confirmed.
+   */
+  dataStatus?: DataStatusMap | null;
 }
+
+export type DataStatus = 'confirmed' | 'estimate' | 'missing' | 'outdated';
+export type DataStatusMap = Partial<Record<string, DataStatus>>;
 
 export type AccountType =
   | 'checking' | 'savings' | 'cash' | 'credit_card' | 'personal_loan' | 'auto_loan' | 'student_loan'
@@ -365,6 +376,14 @@ export interface Subscription extends BaseRecord {
   accountId?: string | null;
   categoryId?: string | null;
   cancelHowTo?: string;
+  /**
+   * A usage-based subscription with a monthly spending limit: charges vary, up to this much a month.
+   * When set, the subscription is budgeted at this limit (not its base price) and reserved from
+   * paychecks as a monthly allowance instead of one renewal charge.
+   */
+  budgetCapCents?: Cents | null;
+  /** With a monthly limit: how much each paycheck sets aside toward it (the limit at most, per month). */
+  reservePerPaycheckCents?: Cents | null;
 }
 
 /** One entry per price a subscription has had, so increases can be seen over time. */
@@ -626,6 +645,10 @@ export interface Debt extends BaseRecord {
   merchant?: string;
   /** Position in a custom repayment order (lower first). */
   priorityOrder?: number | null;
+  /** Student loans and similar: deferred means no payments are due yet (for example while in school). */
+  repaymentStatus?: 'repaying' | 'deferred' | null;
+  /** When repayment is expected to start (deferred loans). */
+  repaymentStartDate?: ISODate | null;
 }
 
 /** Interest rate history: every rate change, promotional rates included. */

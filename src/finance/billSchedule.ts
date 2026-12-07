@@ -1,3 +1,4 @@
+import { isMissing } from './dataStatus';
 import type { Bill, BillOccurrence, BillPayment, Transaction } from '../db/types';
 import { addDays, daysBetween, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
@@ -40,6 +41,8 @@ export interface ExpectedDate {
  * except the first due date itself. The weekend rule moves the due date, never the scheduled date.
  */
 export function expectedDates(bill: Bill, to: ISODate): ExpectedDate[] {
+  // A due date still to be confirmed creates no due dates (nothing is guessed).
+  if (isMissing(bill, 'dueDate')) return [];
   const created = bill.createdAt ? bill.createdAt.slice(0, 10) : bill.dueDate;
   const lookback = addDays(created, -BILL_LOOKBACK_DAYS);
   const from = bill.dueDate > lookback ? bill.dueDate : lookback;

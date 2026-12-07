@@ -14,7 +14,7 @@ import {
   changeDebtRate, classifyDebtEntry, createBnplPurchase, reconcileDebt, recordDebtEntry, saveDebt,
 } from '../../finance/debtActions';
 import {
-  debtOverview, debtViews, optionsFromStrategy, simDebtsFrom, simulatePayoff, type DebtView, type InstallmentEvery, type SimResult,
+  debtOverview, debtViews, optionsFromStrategy, projectionGaps, simDebtsFrom, simulatePayoff, type DebtView, type InstallmentEvery, type SimResult,
 } from '../../finance/debtMath';
 import { BNPL_TYPES, DEBT_TYPE_LABELS, ENTRY_LABELS, isBnpl, isRevolving, PAYMENT_KINDS } from '../../finance/debtTypes';
 import { currentBalance, hasKnownBalance, isLiability, isSpendable } from '../../finance/ledger';
@@ -78,6 +78,8 @@ export interface DebtModel {
   overview: ReturnType<typeof debtOverview>;
   strategy: FinanceData['debtStrategies'][number] | null;
   projection: SimResult;
+  /** Debts missing details that projections need: no payoff dates are shown until they are filled in. */
+  gaps: ReturnType<typeof projectionGaps>;
   /** The debt extra money goes to first under your plan. */
   priority: DebtView | null;
   cashCents: Cents;
@@ -94,7 +96,7 @@ export function useDebtModel(data: FinanceData): DebtModel {
     const firstId = projection.order.find((id) => activeViews.some((v) => v.debt.id === id));
     const txs = data.transactions.filter((t) => !t.archived);
     const cash = sumCents(data.accounts.filter((a) => isSpendable(a) && hasKnownBalance(a) && !isLiability(a)).map((a) => currentBalance(a, txs)));
-    return { today, views, activeViews, overview, strategy, projection, priority: activeViews.find((v) => v.debt.id === firstId) ?? activeViews[0] ?? null, cashCents: cash };
+    return { today, views, activeViews, overview, strategy, projection, gaps: projectionGaps(views), priority: activeViews.find((v) => v.debt.id === firstId) ?? activeViews[0] ?? null, cashCents: cash };
   }, [data, today]);
 }
 
