@@ -24,6 +24,12 @@ cognitive load (built with ADHD and autism in mind).
 - **Phase 9**: savings, planned expenses (sinking funds) and goals: contributions and
   withdrawals linked to your accounts, an emergency fund measured in months of essential
   costs, savings challenges, rules for the paycheck planner, a what-if and a monthly check-in.
+- **Phase 10**: a financial calendar with paydays, due dates, renewals, routines and a cash-flow
+  projection.
+- **Phase 11**: reports and financial insights in plain language, with a monthly review.
+- **Phase 12**: automation, reminders and executive-function support: an automation center,
+  a notification inbox, smarter priorities, routines with templates, a focus workspace, a
+  financial reset, guided money questions and personalization.
 
 ## Run it
 
@@ -41,11 +47,11 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 324 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 23 browser tests in Chromium, incl. axe accessibility
+npm test             # 350 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 24 browser tests in Chromium, incl. axe accessibility
 ```
 
-The end-to-end suite covers: all 11 sections load, first run is empty, records persist
+The end-to-end suite covers: every section loads, first run is empty, records persist
 after reload, overdue bills surface on the Dashboard, demo mode adds/removes only samples,
 encrypted backup → erase → restore, CSV export/import with preview, app lock, theme/text-size
 persistence, mobile layout (no sideways scrolling, stacked cards, menu), and WCAG 2.2 AA
@@ -206,6 +212,128 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Automation, reminders and executive-function support (Phase 12)
+
+Everything here exists to take remembering and repeated decisions off your plate, without ever
+acting on your money.
+
+- **Automation center** (*Automation*). Twelve automations: recurring bill due dates,
+  subscription renewals and trials, paydays, suggested paycheck plans, savings and debt
+  schedules, routines and reviews, bill and personal reminders, budget alerts, possible
+  shortfalls, balance check-ins and transaction categories. Each one can be turned on or off,
+  has its own settings and a *Run now* button, and shows its status, last run, next run, what
+  it does and what it never does. The *History* view lists every run with its result, what it
+  made and what it changed. A run that changed records can be undone, and anything you edited
+  since is left alone.
+- **Safety rules.** No automation marks a bill paid, confirms income, cancels a subscription,
+  moves money or contacts a bank. Plans and suggestions wait in the inbox for your approval.
+  Filling in categories uses only rules you approved, is off until you turn it on, and can be
+  undone. Records an automation makes are labelled as made automatically and are never
+  payments.
+- **Reliable scheduling.** Automations run when Steady opens and every five minutes while it is
+  open.
+  - Each record has a unique key, so nothing is made twice, even with two tabs open (a short
+    lease stops parallel runs).
+  - A failed run is logged and retried after 5, 15 and 60 minutes, then 4 hours, then daily.
+    After three failures in a row, a message explains it.
+  - After a long closure, Steady catches up once, with one reminder per item instead of a pile.
+  - Reminder times follow the device's time zone. A change of zone is noted.
+  - History is kept for 90 days.
+- **Reminders** for bills, paydays, renewals, trials, debts, savings, routines and your own
+  reminders. You choose:
+  - which days before each kind of item;
+  - the time of day (routines use their own preferred time);
+  - quiet hours, a daily limit and daily or weekly summaries;
+  - whether overdue items repeat daily, and which device notifications to get.
+
+  Snooze and dismiss are kept. **Reminders only work while Steady is open in a browser tab.**
+  Steady has no server and sends nothing while it is closed. Every reminder page says so.
+- **Notification inbox** (*Inbox*), grouped into *Requires action*, *Upcoming*, *Needs review*,
+  *Informational*, *Completed* and *Dismissed*. Select several messages to mark them done or
+  dismiss them, or dismiss a whole group. Each message has its own Open, Done, Snooze and
+  Dismiss. A dismissed message is never sent again.
+- **Priorities.** The dashboard shows one main priority and at most three more, each with
+  *why this matters*. The rules cover:
+  - overdue items and required payments coming up;
+  - money not yet set aside for what is due;
+  - paychecks without a plan and transactions to review;
+  - out-of-date balances, renewals and unfinished routines.
+
+  Priorities can be dismissed, snoozed or reordered. In Settings you can change the order of
+  the rules, turn rules off, and choose how many priorities to show.
+- **Routines** (*Routines*): daily, weekly, payday, monthly, quarterly and yearly, or your own
+  schedule.
+  - Each routine has a preferred time, an estimated duration, a checklist, reminders on or off,
+    and a pause.
+  - Reusable templates come ready-made, and you can save your own from any routine.
+  - Every tick is kept as checklist history.
+  - Missing a routine never piles up: only the latest missed one is shown.
+- **Focus mode** (*Work through them in focus mode*, or *Do it in focus mode* on a routine).
+  It shows only:
+  - the current task, why it matters and about how long it takes;
+  - the action it needs;
+  - *Complete*, *Skip* and *Save for later*;
+  - your progress.
+
+  No navigation, charts or totals. Your place is saved after every task, so leaving and coming
+  back resumes at the same task.
+- **Financial reset** (*Guides & Reset*), quick (4 steps) or full (7 steps):
+  - **Quick and full:** balances, overdue and upcoming items, the money you have to work with,
+    and choosing one next step.
+  - **Full only:** adding missing transactions, marking payments already made, and paycheck
+    plans.
+
+  The dashboard suggests a reset after a week with nothing recorded. Nothing missed has to be
+  done first, routines are never owed, and every record is kept. Progress is saved after every
+  step.
+- **Guided questions:**
+  - Can I afford this? Which bills first? How should I plan this paycheck?
+  - What if my income changes? Can I pay more on debt? Which subscriptions should I review?
+  - How much should I set aside for something coming up?
+
+  Each answer is built from your records. It labels every figure *from your records*,
+  *expected, not certain* or *what if (not real)*, lists missing information and assumptions,
+  and never decides or changes anything.
+- **Transaction help** (*Automation → Transaction inbox*):
+  - entries that need a decision, with suggested categories and how sure they are;
+  - possible duplicates, merged only after you confirm (the extra entry is archived, not
+    deleted);
+  - regular charges not tracked yet, which you can track as a subscription after checking the
+    details;
+  - category rules that can match the merchant, notes, an amount range and an account.
+- **Consistency, without pressure.** Counts of:
+  - routines done, reviews, transactions categorized and paychecks given a plan;
+  - bill payments recorded, savings contributions and debt milestones.
+
+  These totals only go up, and a missed week takes nothing away. Celebrations, weeks-in-a-row
+  (off by default) and progress notes can each be turned off.
+- **Personalization** (*Settings*):
+  - simple, standard or detailed interface, and the dashboard's complexity;
+  - which page Steady opens on, higher contrast and the button colour (text contrast checked
+    in light and dark);
+  - priority rules and focus-mode behaviour.
+
+  Text size, spacing and reduced motion stay under Display. Status is never shown by colour
+  alone.
+- **Saved records.** Database version 12 adds these tables, and earlier data is untouched:
+  - automation rules and execution history;
+  - notifications and scheduled reminders;
+  - routine templates and checklist history;
+  - priority choices and reset sessions.
+
+  Notification, accessibility and focus preferences live in settings, and category rules gain
+  their new conditions.
+- **Tests.**
+  - Unit tests cover recurring generation without duplicates, reminder planning and delivery,
+    quiet hours, limits and summaries, missed schedules after a long closure, failures and
+    retries, parallel runs, and that dismissed messages stay dismissed.
+  - They also cover the safety rules (nothing is paid, confirmed or applied), undo, rule
+    conditions, duplicates and regular charges, the priority engine, focus progress, reset
+    sessions, the guides, quarterly and yearly routines, templates, checklist history and
+    totals that never go down.
+  - In the browser, one test walks through all of Phase 12, and axe checks every new page and
+    view in light and dark mode.
 
 ## Reports and financial insights (Phase 11)
 
@@ -820,7 +948,10 @@ src/
                         spendingActions (entry, splits, refunds, import, budget moves);
                         income (schedules, paycheck views), allocations (reservations, suggestion
                         engine, splits, envelopes, templates, zero-based), forecast (projection and
-                        what-if), paycheckActions, paycheckReports
+                        what-if), paycheckActions, paycheckReports;
+                        automation/ (definitions, engine with scheduling, retries and undo,
+                        reminderPlan, priorityEngine, focus, reset, decisions, assistant,
+                        consistency, supportActions)
   demo/                 Optional demo mode (self-contained; delete to remove entirely)
   state/                Settings (theme, text size…), toasts with Undo, app lock
   components/           Reusable UI: Button, Card, CollapsibleSection, Modal, ConfirmDialog,
@@ -858,7 +989,7 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates; version 8 added debt rate history, installments, balance history, repayment plans, saved what-ifs and milestones; version 9 added goal milestones, savings challenges, challenge entries and savings rules; version 10 added custom calendar events, calendar event states, financial routines and routine runs), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates; version 8 added debt rate history, installments, balance history, repayment plans, saved what-ifs and milestones; version 9 added goal milestones, savings challenges, challenge entries and savings rules; version 10 added custom calendar events, calendar event states, financial routines and routine runs; version 11 added report tables; version 12 added automations, automation runs, notifications, scheduled reminders, routine templates, checklist logs, priority states and reset sessions), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** some module pages still use the generic `RecordManager` plus a

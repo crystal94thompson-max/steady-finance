@@ -78,7 +78,8 @@ function FocusWorkspace({ data }: { data: FinanceData }) {
     }
   };
 
-  const position = state ? Math.min(state.handled + 1, state.total) : 0;
+  // Tasks already passed in this session: finished, skipped or saved for later (other than this one).
+  const position = state ? Math.min(state.handled + state.later.filter((t) => t.key !== current?.key).length + 1, state.total) : 0;
   return (
     <div className="focus-page">
       <header className="focus-top">

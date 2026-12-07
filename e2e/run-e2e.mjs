@@ -56,7 +56,7 @@ async function freshPage(options = {}) {
   return { context, page, errors };
 }
 
-const MODULE_LABELS = ['Dashboard', 'Accounts', 'Bills', 'Subscriptions', 'Spending', 'Paycheck Planner', 'Debt Management', 'Savings & Goals', 'Financial Calendar', 'Reports', 'Settings'];
+const MODULE_LABELS = ['Dashboard', 'Accounts', 'Bills', 'Subscriptions', 'Spending', 'Paycheck Planner', 'Debt Management', 'Savings & Goals', 'Financial Calendar', 'Reports', 'Inbox', 'Routines', 'Guides & Reset', 'Automation', 'Settings'];
 
 /** Opens the calendar's date-range view from `fromDays` to `toDays` around today and returns its list. */
 async function calendarRange(page, fromDays, toDays) {
@@ -95,7 +95,7 @@ const accountCard = (page, name) => page.getByRole('article', { name, exact: tru
 
 console.log('\nSteady end-to-end tests\n');
 
-await test('desktop: sidebar shows all 11 sections and each page loads', async () => {
+await test('desktop: sidebar shows every section and each page loads', async () => {
   const { context, page, errors } = await freshPage();
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   const links = await nav.getByRole('link').allInnerTexts();
@@ -1494,6 +1494,149 @@ await test('reports: summary, detailed, drill-down and income type, periods, com
   await context.close();
 });
 
+await test('phase 12: automations, inbox, priorities, focus, routines, guides, reset, personalization', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Demo mode');
+  await page.getByRole('switch', { name: 'Show sample data' }).click();
+  await page.getByText('Demo mode is on.', { exact: true }).waitFor();
+
+  // Automation center: every automation, with status, last and next run, and what it never does.
+  await page.goto(`${BASE}#/automation`);
+  await page.getByRole('heading', { level: 1, name: 'Automation' }).waitFor();
+  await page.locator('[data-automation]').nth(11).waitFor();
+  assert.equal(await page.locator('[data-automation]').count(), 12);
+  const budget = page.locator('[data-automation="budget_alerts"]');
+  assert.equal(await budget.getByRole('switch').isChecked(), false, 'budget alerts start off');
+  await budget.getByRole('switch').click();
+  await page.waitForFunction(() => !document.querySelector('[data-automation="budget_alerts"] button[disabled]'));
+  await budget.getByRole('button', { name: 'Run now' }).click();
+  await budget.getByText(/^(Done|Nothing to do)$/).waitFor();
+  const recon = page.locator('[data-automation="reconciliation"]');
+  await recon.getByText('Change settings').click();
+  await recon.getByLabel(/Ask after/).fill('30');
+  await recon.getByRole('button', { name: 'Save settings' }).click();
+  await page.getByText(/uses the new settings/).first().waitFor();
+  assert.ok(await page.locator('[data-automation="bill_generation"]').getByText('Never:').count());
+  await page.getByRole('navigation', { name: 'Automation views' }).getByRole('button', { name: 'History' }).click();
+  await page.locator('.run').first().waitFor();
+  await page.getByLabel('Automation', { exact: true }).selectOption('budget_alerts');
+  await page.waitForTimeout(200);
+  const runTitles = await page.locator('.run strong').allInnerTexts();
+  assert.ok(runTitles.length >= 1 && runTitles.every((t) => t === 'Budget alerts'), `history filtered: ${runTitles.join(',')}`);
+  await page.getByRole('navigation', { name: 'Automation views' }).getByRole('button', { name: 'Transaction inbox' }).click();
+  await page.getByRole('button', { name: /Possible duplicates/ }).waitFor();
+
+  // A reminder you add arrives in the inbox once, however often automations run.
+  await page.goto(`${BASE}#/inbox`);
+  await page.getByText('Reminders only work while Steady is open').waitFor();
+  await page.getByRole('button', { name: 'Add a reminder' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a reminder' });
+  await dialog.getByLabel(/What to remember/).fill('Call the insurance company');
+  // Yesterday, so its reminder time has passed whatever the clock says.
+  const yesterday = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  await dialog.getByLabel(/^On/).fill(yesterday);
+  await dialog.getByRole('button', { name: 'Add reminder' }).click();
+  await page.goto(`${BASE}#/automation`);
+  const personal = page.locator('[data-automation="payment_reminders"]');
+  for (let i = 0; i < 2; i += 1) {
+    await personal.getByRole('button', { name: 'Run now' }).click();
+    await page.waitForTimeout(400);
+  }
+  await page.goto(`${BASE}#/inbox?group=action`);
+  await page.getByText('Call the insurance company', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Call the insurance company', { exact: true }).count(), 1, 'no duplicate reminder');
+  // Bulk dismiss: gone from the group, kept under Dismissed, and not sent again.
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('group', { name: 'With the selected messages' }).getByRole('button', { name: 'Dismiss' }).click();
+  await page.getByRole('heading', { name: 'Nothing needs doing right now.' }).waitFor();
+  await page.goto(`${BASE}#/automation`);
+  await personal.getByRole('button', { name: 'Run now' }).click();
+  await page.waitForTimeout(400);
+  await page.goto(`${BASE}#/inbox?group=dismissed`);
+  await page.getByText('Call the insurance company', { exact: true }).waitFor();
+  await page.goto(`${BASE}#/inbox?group=action`);
+  assert.equal(await page.getByText('Call the insurance company', { exact: true }).count(), 0, 'dismissed stays dismissed');
+
+  // Dashboard priorities: one main priority, why it matters, dismiss is kept.
+  await page.goto(BASE);
+  const pri = page.locator('[data-section="priorities"]');
+  await pri.getByText('Main priority').waitFor();
+  const firstTitle = (await pri.locator('.priority-title').first().innerText()).trim();
+  assert.ok(await pri.locator('.priority').count() <= 4, 'one main plus at most three');
+  await pri.getByText('Why this matters').first().click();
+  await pri.getByRole('button', { name: `Dismiss: ${firstTitle}`, exact: true }).click();
+  await page.waitForFunction((t) => ![...document.querySelectorAll('[data-section="priorities"] .priority-title')].some((e) => e.textContent.trim() === t), firstTitle);
+  await page.reload();
+  await pri.getByText('Main priority').waitFor();
+  assert.notEqual((await pri.locator('.priority-title').first().innerText()).trim(), firstTitle, 'dismissal kept');
+
+  // Focus workspace: no navigation, one task, progress kept when leaving.
+  await pri.getByRole('link', { name: 'Work through them in focus mode' }).click();
+  await page.getByRole('button', { name: 'Leave focus mode' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Main navigation' }).count(), 0, 'navigation hidden');
+  assert.equal(await page.locator('svg.chart, [data-section]').count(), 0, 'no charts or sections');
+  await page.getByText(/^Task 1 of \d+/).waitFor();
+  const focusFirst = await page.locator('.focus-task-title').innerText();
+  await page.getByRole('button', { name: 'Save for later' }).click();
+  await page.getByText(/^Task 2 of \d+/).waitFor();
+  await page.getByRole('button', { name: 'Leave focus mode' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Dashboard' }).waitFor();
+  await page.goto(`${BASE}#/focus`);
+  await page.getByText(/^Task 2 of \d+/).waitFor();
+  assert.notEqual(await page.locator('.focus-task-title').innerText(), focusFirst, 'resumed at the same place');
+  await page.screenshot({ path: `${SHOTS}/desktop-focus-workspace.png` });
+
+  // Routines: templates, quarterly schedule, save as template, consistency.
+  await page.goto(`${BASE}#/routines`);
+  await page.getByRole('heading', { level: 1, name: 'Routines' }).waitFor();
+  await page.getByRole('button', { name: /^Templates/ }).click();
+  await page.getByRole('button', { name: /^Use\W+Quarterly check-in$/ }).click();
+  await page.getByRole('dialog', { name: 'Use Quarterly check-in' }).getByRole('button', { name: 'Add routine' }).click();
+  await page.getByRole('heading', { name: 'Quarterly check-in' }).waitFor();
+  await page.getByText(/Every three months on day 1/).waitFor();
+  await page.getByRole('button', { name: /^Save as template\W+Quarterly check-in$/ }).click();
+  await page.getByRole('button', { name: /^Use\W+template Quarterly check-in/ }).waitFor();
+  await page.getByRole('button', { name: /^What you have done/ }).waitFor();
+
+  // Guides: figures labelled as from records, expected or what-if.
+  await page.goto(`${BASE}#/guides`);
+  await page.getByLabel(/Price/).fill('25');
+  await page.getByText('What if (not real)').first().waitFor();
+  await page.getByText(/Nothing here changes a record or moves money/).waitFor();
+  await page.getByRole('navigation', { name: 'Questions' }).getByRole('button', { name: 'Which bills first?' }).click();
+  await page.getByRole('heading', { name: 'Which bills need funding first?' }).waitFor();
+
+  // Reset: quick version, resumes where you left off, history kept.
+  await page.getByRole('navigation', { name: 'Guides views' }).getByRole('button', { name: 'Financial reset' }).click();
+  await page.getByRole('button', { name: 'Start a quick reset' }).click();
+  await page.getByRole('heading', { name: 'Quick reset · step 1 of 4' }).waitFor();
+  await page.getByRole('button', { name: 'Done, next step' }).click();
+  await page.getByRole('heading', { name: 'Quick reset · step 2 of 4' }).waitFor();
+  await page.reload();
+  await page.getByRole('heading', { name: 'Quick reset · step 2 of 4' }).waitFor();
+  await page.getByRole('button', { name: 'Skip this step' }).click();
+  await page.getByRole('button', { name: 'Done, next step' }).click();
+  await page.getByRole('heading', { name: 'Quick reset · step 4 of 4' }).waitFor();
+  await page.getByRole('button', { name: 'Finish the reset' }).click();
+  await page.getByRole('heading', { name: 'Past resets' }).waitFor();
+
+  // Personalization: simple mode, landing page, contrast.
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Personalization');
+  await page.getByRole('radio', { name: 'Simple' }).first().click();
+  await page.getByLabel('Open Steady on').selectOption('/inbox');
+  await page.getByRole('radio', { name: 'Higher' }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.contrast === 'high');
+  await page.goto(BASE);
+  await page.getByRole('heading', { level: 1, name: 'Inbox' }).waitFor();
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
+  await page.locator('[data-section="priorities"]').waitFor();
+  assert.equal(await page.locator('[data-section="trend"]').count(), 0, 'simple dashboard hides optional charts');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();
@@ -1509,7 +1652,7 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
   });
   const problems = [];
   for (const theme of ['light', 'dark']) {
-    for (const route of ['', 'accounts', 'bills', 'subscriptions', 'spending', 'paycheck', 'debt', 'savings', 'calendar', 'reports', 'settings']) {
+    for (const route of ['', 'accounts', 'bills', 'subscriptions', 'spending', 'paycheck', 'debt', 'savings', 'calendar', 'reports', 'inbox', 'routines', 'guides', 'guides?view=reset', 'automation', 'automation?view=reminders', 'automation?view=transactions', 'automation?view=history', 'focus', 'settings']) {
       await page.goto(`${BASE}#/${route}`);
       await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
       await page.locator('h1').waitFor();
