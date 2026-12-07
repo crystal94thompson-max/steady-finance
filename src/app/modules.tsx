@@ -69,9 +69,9 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'reports', path: '/reports', label: 'Reports', icon: 'chart',
-    description: 'Simple summaries of how things are going.',
-    planned: ['Monthly summary in plain language', 'Spending by category', 'Net worth over time', 'Print or save as PDF'],
+    id: 'reports', path: '/reports', label: 'Reports', icon: 'chart', tables: ['monthlyReviews', 'insightStates', 'reportSnapshots', 'reportViews', 'habitEntries'],
+    description: 'How things went, in plain words: income, spending, budgets, bills, debt, savings and net worth, with a monthly review.',
+    planned: [],
   },
   {
     id: 'settings', path: '/settings', label: 'Settings', icon: 'settings',

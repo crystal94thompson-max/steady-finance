@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -56,6 +56,11 @@ export class SteadyDatabase extends Dexie {
   calendarEventStates!: Table<RecordTables['calendarEventStates'], string>;
   financialRoutines!: Table<RecordTables['financialRoutines'], string>;
   routineRuns!: Table<RecordTables['routineRuns'], string>;
+  monthlyReviews!: Table<RecordTables['monthlyReviews'], string>;
+  insightStates!: Table<RecordTables['insightStates'], string>;
+  reportSnapshots!: Table<RecordTables['reportSnapshots'], string>;
+  reportViews!: Table<RecordTables['reportViews'], string>;
+  habitEntries!: Table<RecordTables['habitEntries'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -165,6 +170,13 @@ export class SteadyDatabase extends Dexie {
       financialRoutines: 'id, kind, status, incomeSourceId, archived, isDemo',
       routineRuns: 'id, routineId, scheduledDate, dueDate, &[routineId+scheduledDate], archived, isDemo',
     });
+    this.version(11).stores({
+      monthlyReviews: 'id, &month, completedAt, archived, isDemo',
+      insightStates: 'id, &insightKey, kind, status, archived, isDemo',
+      reportSnapshots: 'id, &month, archived, isDemo',
+      reportViews: 'id, name, archived, isDemo',
+      habitEntries: 'id, habit, periodKey, &[habit+periodKey], archived, isDemo',
+    });
   }
 }
 
@@ -214,6 +226,11 @@ export const RECORD_TABLES = [
   'calendarEventStates',
   'financialRoutines',
   'routineRuns',
+  'monthlyReviews',
+  'insightStates',
+  'reportSnapshots',
+  'reportViews',
+  'habitEntries',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

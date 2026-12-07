@@ -162,6 +162,46 @@ export interface CalendarReminderPrefs {
   lastNotified: string;
 }
 
+export type ReportPeriodKind = 'week' | 'paycheck' | 'month' | 'quarter' | 'year' | 'ytd' | 'custom';
+export type ReportSectionId = 'insights' | 'income' | 'spending' | 'budgets' | 'bills' | 'subscriptions' | 'debt' | 'savings' | 'netWorth' | 'habits';
+export type ReportCompare = 'previous' | 'year_ago' | 'custom' | 'none';
+export type HabitKey = 'logging' | 'weekly_review' | 'payday_planning' | 'budget_prep' | 'savings' | 'debt_recording' | 'subscription_review';
+
+/** Everything a saved report layout keeps. */
+export interface ReportConfig {
+  /** Simple: the three-part summary and one priority. Detailed: every section. */
+  mode: 'simple' | 'detailed';
+  period: ReportPeriodKind;
+  /** The date the period is worked out around (empty = today). */
+  anchor: string;
+  customFrom: string;
+  customTo: string;
+  compare: ReportCompare;
+  compareFrom: string;
+  compareTo: string;
+  sectionOrder: ReportSectionId[];
+  hiddenSections: ReportSectionId[];
+  /** Individual figures switched off ("section.metric"). */
+  hiddenMetrics: string[];
+  /** Sections showing tables only, without charts. */
+  hiddenCharts: ReportSectionId[];
+  /** Only these accounts (empty = all). */
+  accountIds: string[];
+  excludedAccounts: string[];
+  /** Only these categories (empty = all). */
+  categoryIds: string[];
+}
+
+export interface ReportsPrefs extends ReportConfig {
+  habitsEnabled: boolean;
+  habits: HabitKey[];
+  collapsed: string[];
+  /** The saved layout last applied (empty = none). */
+  activeViewId: string;
+}
+
+export const REPORT_SECTIONS: ReportSectionId[] = ['insights', 'income', 'spending', 'budgets', 'bills', 'subscriptions', 'debt', 'savings', 'netWorth', 'habits'];
+
 export interface CalendarPrefs {
   /** The view the calendar opens with. */
   defaultView: CalendarView;
@@ -229,6 +269,7 @@ export interface AppSettings {
   debt: DebtPrefs;
   savings: SavingsPrefs;
   calendar: CalendarPrefs;
+  reports: ReportsPrefs;
 }
 
 export type SavingsView = 'overview' | 'goals' | 'sinking' | 'emergency' | 'challenges' | 'rules' | 'simulator' | 'history';
@@ -363,6 +404,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
       },
       summary: 'off', summaryWeekday: 1, quietStart: '21:00', quietEnd: '08:00', maxPerDay: 5, notify: false, lastNotified: '',
     },
+  },
+  reports: {
+    mode: 'simple', period: 'month', anchor: '', customFrom: '', customTo: '', compare: 'previous', compareFrom: '', compareTo: '',
+    sectionOrder: [...REPORT_SECTIONS], hiddenSections: [], hiddenMetrics: [], hiddenCharts: [], accountIds: [], excludedAccounts: [], categoryIds: [],
+    habitsEnabled: true, habits: ['logging', 'weekly_review', 'payday_planning', 'budget_prep', 'savings', 'debt_recording', 'subscription_review'],
+    collapsed: [], activeViewId: '',
   },
   routines: {
     weekly: {

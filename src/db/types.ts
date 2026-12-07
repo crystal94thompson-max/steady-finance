@@ -146,6 +146,8 @@ export interface Transaction extends BaseRecord {
   interestCents?: Cents | null;
   /** Imported from a file in this batch. */
   importBatchId?: string | null;
+  /** Money in: earned income, or a reimbursement, borrowed money, a gift (empty = earned). */
+  incomeType?: IncomeNature | null;
   /** Waiting in the review inbox (imported or missing details). Cleared when reviewed. */
   needsReview?: boolean;
 }
@@ -951,6 +953,93 @@ export interface SettingsRow {
 }
 
 /** Maps each record table to its record type. Adding a module = add a table here + an entity definition. */
+// ---------------------------------------------------------------- reports (version 11)
+
+/** What a money-in entry is, so reports never count a refund, a reimbursement or a loan as earned income. */
+export type IncomeNature = 'earned' | 'reimbursement' | 'borrowed' | 'gift' | 'other';
+
+export type ReviewStepId = 'reconcile' | 'income' | 'spending' | 'bills' | 'debts' | 'savings' | 'wins' | 'improve' | 'budget';
+
+/** Figures frozen when a monthly review is finished, so the record stays as it was. */
+export interface ReviewSummary {
+  incomeCents: Cents;
+  spendingCents: Cents;
+  savedCents: Cents;
+  debtRepaidCents: Cents;
+  netWorthCents: Cents | null;
+  overBudgetCount: number;
+}
+
+export interface MonthlyReview extends BaseRecord {
+  /** "YYYY-MM": the month being reviewed (one review per month). */
+  month: string;
+  /** The step to resume at. */
+  step: number;
+  done: ReviewStepId[];
+  /** Short notes per step. */
+  stepNotes: Partial<Record<ReviewStepId, string>>;
+  accomplishments: string[];
+  /** One area to work on next month. */
+  improvement: string;
+  /** Personal reflections. */
+  reflection: string;
+  startedAt: string;
+  completedAt: string | null;
+  summary: ReviewSummary | null;
+}
+
+export type InsightConfidence = 'verified' | 'possible';
+export type InsightStatus = 'new' | 'seen' | 'dismissed' | 'confirmed';
+
+/** What you did with an insight (the insight itself is worked out from the records each time). */
+export interface InsightState extends BaseRecord {
+  insightKey: string;
+  kind: string;
+  title: string;
+  confidence: InsightConfidence;
+  status: InsightStatus;
+  firstSeen: ISODate;
+  lastSeen: ISODate;
+}
+
+/** Month-end figures kept for history (the ledger stays the source; this keeps what estimates said at the time). */
+export interface ReportSnapshot extends BaseRecord {
+  month: string;
+  takenAt: string;
+  netWorthCents: Cents;
+  assetsCents: Cents;
+  liabilitiesCents: Cents;
+  liquidCents: Cents;
+  retirementCents: Cents;
+  investmentCents: Cents;
+  incomeCents: Cents;
+  spendingCents: Cents;
+  savedCents: Cents;
+  debtBalanceCents: Cents;
+  /** Estimated payoff month per debt at the time ("YYYY-MM", or null with no estimate). */
+  payoffEstimates: Record<string, string | null>;
+  debtFreeMonth: string | null;
+  budgets: Array<{ categoryId: string; budgetedCents: Cents; actualCents: Cents }>;
+  staleAccounts: number;
+  unknownAccounts: number;
+}
+
+/** A saved report layout. */
+export interface ReportView extends BaseRecord {
+  name: string;
+  config: Record<string, unknown>;
+}
+
+export type HabitId = 'logging' | 'weekly_review' | 'payday_planning' | 'budget_prep' | 'savings' | 'debt_recording' | 'subscription_review';
+
+/** A habit marked as done by hand for one period (most habits are worked out from the records). */
+export interface HabitEntry extends BaseRecord {
+  habit: HabitId;
+  /** The week ("YYYY-MM-DD" start) or month ("YYYY-MM") it counts for. */
+  periodKey: string;
+  date: ISODate;
+}
+
 export interface RecordTables {
   accounts: Account;
   accountGroups: AccountGroup;
@@ -995,6 +1084,11 @@ export interface RecordTables {
   calendarEventStates: CalendarEventState;
   financialRoutines: FinancialRoutine;
   routineRuns: RoutineRun;
+  monthlyReviews: MonthlyReview;
+  insightStates: InsightState;
+  reportSnapshots: ReportSnapshot;
+  reportViews: ReportView;
+  habitEntries: HabitEntry;
 }
 
 export type RecordTableName = keyof RecordTables;
