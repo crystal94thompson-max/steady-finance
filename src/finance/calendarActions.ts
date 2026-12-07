@@ -1,6 +1,7 @@
 import { logActivity } from '../db/activity';
 import { db } from '../db/database';
-import type { CalendarEventState, CustomCalendarEvent, FinancialRoutine, FinancialRoutineKind, RoutineRun, RoutineStep } from '../db/types';
+import type { CalendarEventState, ChecklistLog, CustomCalendarEvent, FinancialRoutine, FinancialRoutineKind, RoutineRun, RoutineStep } from '../db/types';
+import { buildRecord } from '../db/repository';
 import { addDays, daysBetween, isValidISODate, type ISODate } from '../lib/dates';
 import { createId } from '../lib/ids';
 import type { Cents } from '../lib/money';
@@ -225,7 +226,13 @@ export interface RoutineInput {
   reminderOffsets?: number[] | null;
   color?: string | null;
   notes?: string;
+  preferredTime?: string | null;
+  durationMinutes?: number | null;
+  remindersOn?: boolean | null;
+  templateId?: string | null;
 }
+
+const DAY_OF_MONTH_KINDS: FinancialRoutineKind[] = ['monthly', 'quarterly', 'annual'];
 
 export function validateRoutine(input: RoutineInput): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -234,6 +241,9 @@ export function validateRoutine(input: RoutineInput): Record<string, string> {
   if (!isValidISODate(input.startDate)) errors.startDate = 'Choose a start date.';
   if (input.kind === 'weekly' && (input.weekday == null || input.weekday < 0 || input.weekday > 6)) errors.weekday = 'Choose a day of the week.';
   if (input.kind === 'monthly' && (!input.monthDay || input.monthDay < 1 || input.monthDay > 31)) errors.monthDay = 'Choose a day from 1 to 31.';
+  if (input.monthDay != null && (input.monthDay < 1 || input.monthDay > 31)) errors.monthDay = 'Choose a day from 1 to 31.';
+  if (input.preferredTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.preferredTime)) errors.preferredTime = 'Use a time like 09:30.';
+  if (input.durationMinutes != null && (!Number.isInteger(input.durationMinutes) || input.durationMinutes < 1 || input.durationMinutes > 600)) errors.durationMinutes = 'Enter minutes from 1 to 600.';
   if (input.kind === 'custom' && !input.frequency) errors.frequency = 'Choose how often it repeats.';
   return errors;
 }
@@ -252,10 +262,12 @@ export async function saveRoutine(input: RoutineInput, existingId: string | null
     if (existingId && !old) throw new Error('That routine no longer exists.');
     const values = {
       name: input.name.trim(), kind: input.kind, steps: stepsFrom(input.steps, old?.steps), weekday: input.kind === 'weekly' ? input.weekday ?? 1 : null,
-      monthDay: input.kind === 'monthly' ? input.monthDay ?? 1 : null, incomeSourceId: input.kind === 'payday' ? input.incomeSourceId || null : null, startDate: input.startDate,
+      monthDay: DAY_OF_MONTH_KINDS.includes(input.kind) ? input.monthDay ?? (input.kind === 'monthly' ? 1 : Number(input.startDate.slice(8, 10))) : null, incomeSourceId: input.kind === 'payday' ? input.incomeSourceId || null : null, startDate: input.startDate,
       frequency: input.kind === 'custom' ? input.frequency ?? 'monthly' : null, customEvery: input.kind === 'custom' && input.frequency === 'custom' ? input.customEvery ?? 1 : null,
       customUnit: input.kind === 'custom' && input.frequency === 'custom' ? input.customUnit ?? 'weeks' : null,
       reminderOffsets: input.reminderOffsets ?? null, color: input.color ?? null, notes: input.notes ?? '',
+      preferredTime: input.preferredTime || null, durationMinutes: input.durationMinutes ?? null,
+      remindersOn: input.remindersOn ?? old?.remindersOn ?? true, templateId: input.templateId ?? old?.templateId ?? null,
     };
     const routine = old
       ? await change('financialRoutines', old, values, previous)
@@ -291,7 +303,9 @@ export async function archiveRoutine(id: string): Promise<UndoInfo> {
   });
 }
 
-async function upsertRun(routineId: string, scheduledDate: ISODate, patch: (run: RoutineRun | undefined) => Partial<RoutineRun>, label: string): Promise<UndoInfo> {
+type LogEntry = { stepId: string; action: ChecklistLog['action'] };
+
+async function upsertRun(routineId: string, scheduledDate: ISODate, patch: (run: RoutineRun | undefined) => Partial<RoutineRun>, label: string, log?: LogEntry): Promise<UndoInfo> {
   return tx(async (created, previous) => {
     const routine = await db.financialRoutines.get(routineId);
     if (!routine) throw new Error('That routine no longer exists.');
@@ -299,6 +313,13 @@ async function upsertRun(routineId: string, scheduledDate: ISODate, patch: (run:
     const values = patch(run);
     if (run) await change('routineRuns', run, { ...values, archived: 0, archivedAt: null }, previous);
     else await insert<RoutineRun>('routineRuns', { routineId, scheduledDate, dueDate: scheduledDate, done: [], completedAt: null, skipped: false, ...values }, created);
+    // The checklist history: every tick, untick and skip, kept even if the routine changes later.
+    if (log) {
+      const stepLabel = log.stepId === '*' ? routine.name : routine.steps.find((s) => s.id === log.stepId)?.label ?? 'Step';
+      const entry = buildRecord<ChecklistLog>({ routineId, scheduledDate, stepId: log.stepId, stepLabel, action: log.action, at: new Date().toISOString() }, routine.isDemo);
+      await db.checklistLogs.add(entry);
+      created.push({ table: 'checklistLogs', id: entry.id });
+    }
     return { label, created, previous };
   });
 }
@@ -311,7 +332,7 @@ export async function toggleRoutineStep(routineId: string, scheduledDate: ISODat
     const next = done ? [...new Set([...list, stepId])] : list.filter((s) => s !== stepId);
     const all = Boolean(routine?.steps.length) && routine!.steps.every((s) => next.includes(s.id));
     return { done: next, completedAt: all ? run?.completedAt ?? new Date().toISOString() : null };
-  }, done ? 'Step done' : 'Step not done');
+  }, done ? 'Step done' : 'Step not done', { stepId, action: done ? 'done' : 'undone' });
 }
 
 /** Moves one run to another day; ticks already made are kept. */
@@ -321,6 +342,6 @@ export async function rescheduleRoutineRun(routineId: string, scheduledDate: ISO
 }
 
 export async function skipRoutineRun(routineId: string, scheduledDate: ISODate, skipped = true): Promise<UndoInfo> {
-  return upsertRun(routineId, scheduledDate, () => ({ skipped }), skipped ? 'Skipped this time' : 'Back on the list');
+  return upsertRun(routineId, scheduledDate, () => ({ skipped }), skipped ? 'Skipped this time' : 'Back on the list', skipped ? { stepId: '*', action: 'skipped' } : undefined);
 }
 

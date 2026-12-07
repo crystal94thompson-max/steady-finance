@@ -14,10 +14,12 @@ export const ROUTINE_TEMPLATES: Record<Exclude<FinancialRoutineKind, 'custom'>, 
     name: 'Monthly money review',
     steps: ['Review subscriptions', 'Reconcile monthly spending', 'Update debt balances', 'Review savings goals', 'Prepare the next month’s budget'],
   },
+  quarterly: { name: 'Quarterly check-in', steps: ['Look over the last three months in Reports', 'Review insurance and yearly bills coming up', 'Check progress on goals and debts'] },
+  annual: { name: 'Yearly money check', steps: ['Download a backup file', 'Review every subscription', 'Gather tax documents', 'Set goals for the year ahead'] },
 };
 
 export const ROUTINE_KIND_LABELS: Record<FinancialRoutineKind, string> = {
-  daily: 'Every day', weekly: 'Every week', payday: 'On payday', monthly: 'Every month', custom: 'Your own schedule',
+  daily: 'Every day', weekly: 'Every week', payday: 'On payday', monthly: 'Every month', quarterly: 'Every three months', annual: 'Every year', custom: 'Your own schedule',
 };
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -27,6 +29,8 @@ export function routineWhen(r: Pick<FinancialRoutine, 'kind' | 'weekday' | 'mont
   if (r.kind === 'weekly') return `Every week on ${WEEKDAY_NAMES[r.weekday ?? 1]}`;
   if (r.kind === 'monthly') return (r.monthDay ?? 1) >= 29 ? `Every month on day ${r.monthDay} (or the last day)` : `Every month on day ${r.monthDay ?? 1}`;
   if (r.kind === 'payday') return incomeName ? `On each ${incomeName} payday` : 'On every payday';
+  if (r.kind === 'quarterly') return `Every three months on day ${r.monthDay ?? 1}`;
+  if (r.kind === 'annual') return 'Every year';
   return ROUTINE_KIND_LABELS[r.kind];
 }
 
@@ -46,10 +50,18 @@ export function scheduleDates(r: FinancialRoutine, data: FinanceData, from: ISOD
       for (; d <= to; d = addDays(d, 7)) out.push(d);
       break;
     }
-    case 'monthly': {
-      const want = Math.max(1, Math.min(31, r.monthDay ?? 1));
-      const first = fromISODate(`${start.slice(0, 7)}-01`);
-      for (let i = 0; i < 400; i++) {
+    case 'monthly':
+    case 'quarterly':
+    case 'annual': {
+      const want = Math.max(1, Math.min(31, r.monthDay ?? (r.kind === 'monthly' ? 1 : Number(r.startDate.slice(8, 10)))));
+      // Quarterly and yearly runs count from the start month.
+      const step = r.kind === 'monthly' ? 1 : r.kind === 'quarterly' ? 3 : 12;
+      const anchor = fromISODate(`${r.startDate.slice(0, 7)}-01`);
+      const startMonth = fromISODate(`${start.slice(0, 7)}-01`);
+      const gap = (startMonth.getFullYear() - anchor.getFullYear()) * 12 + startMonth.getMonth() - anchor.getMonth();
+      const skip = Math.max(0, Math.ceil(gap / step) - 1) * step;
+      const first = new Date(anchor.getFullYear(), anchor.getMonth() + skip, 1);
+      for (let i = 0; i < 400; i += step) {
         const m = new Date(first.getFullYear(), first.getMonth() + i, 1);
         const day = Math.min(want, daysInMonth(m.getFullYear(), m.getMonth()));
         const date = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;

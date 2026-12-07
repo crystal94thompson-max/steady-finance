@@ -494,26 +494,59 @@ export function splitProblem(totalCents: Cents, parts: Array<{ amountCents: Cent
 
 // ---------------------------------------------------------------- suggestions and rules
 
-export function ruleMatches(rule: Pick<CategoryRule, 'match' | 'matchType' | 'enabled' | 'archived'>, description: string): boolean {
-  if (!rule.enabled || rule.archived || !rule.match.trim()) return false;
-  const text = description.toLowerCase().trim();
-  const match = rule.match.toLowerCase().trim();
-  return rule.matchType === 'equals' ? text === match || normalizeMerchant(text) === normalizeMerchant(match) : text.includes(match) || normalizeMerchant(text).includes(normalizeMerchant(match));
+/** The details of an entry a rule can look at besides the merchant name. */
+export interface RuleContext {
+  amountCents?: Cents | null;
+  accountId?: string | null;
+  notes?: string | null;
 }
 
-/** The first approved rule that applies to a merchant name. */
-export function ruleFor(description: string, rules: CategoryRule[]): CategoryRule | undefined {
-  return rules.find((r) => ruleMatches(r, description));
+/** True when the rule has conditions besides the merchant name. */
+export function ruleHasConditions(rule: Pick<CategoryRule, 'descriptionMatch' | 'minAmountCents' | 'maxAmountCents' | 'accountId'>): boolean {
+  return Boolean(rule.descriptionMatch?.trim()) || rule.minAmountCents != null || rule.maxAmountCents != null || Boolean(rule.accountId);
+}
+
+/**
+ * Does an approved rule apply? The merchant text must match (when set), and so must every other
+ * condition that is set: text in the notes, an amount range and an account. Without the entry's
+ * details, a rule with extra conditions never applies.
+ */
+export function ruleMatches(rule: Pick<CategoryRule, 'match' | 'matchType' | 'enabled' | 'archived'> & Partial<Pick<CategoryRule, 'descriptionMatch' | 'minAmountCents' | 'maxAmountCents' | 'accountId'>>, description: string, ctx?: RuleContext): boolean {
+  if (!rule.enabled || rule.archived) return false;
+  const match = (rule.match ?? '').toLowerCase().trim();
+  const extra = ruleHasConditions(rule);
+  if (!match && !extra) return false;
+  if (match) {
+    const text = description.toLowerCase().trim();
+    const ok = rule.matchType === 'equals' ? text === match || normalizeMerchant(text) === normalizeMerchant(match) : text.includes(match) || normalizeMerchant(text).includes(normalizeMerchant(match));
+    if (!ok) return false;
+  }
+  if (!extra) return true;
+  if (!ctx) return false;
+  if (rule.descriptionMatch?.trim()) {
+    const want = rule.descriptionMatch.toLowerCase().trim();
+    if (!`${description} ${ctx.notes ?? ''}`.toLowerCase().includes(want)) return false;
+  }
+  const amount = ctx.amountCents == null ? null : Math.abs(ctx.amountCents);
+  if (rule.minAmountCents != null && (amount == null || amount < rule.minAmountCents)) return false;
+  if (rule.maxAmountCents != null && (amount == null || amount > rule.maxAmountCents)) return false;
+  if (rule.accountId && rule.accountId !== (ctx.accountId ?? null)) return false;
+  return true;
+}
+
+/** The first approved rule that applies to an entry. */
+export function ruleFor(description: string, rules: CategoryRule[], ctx?: RuleContext): CategoryRule | undefined {
+  return rules.find((r) => ruleMatches(r, description, ctx));
 }
 
 /**
  * A category suggestion for a merchant: an approved rule first, otherwise the category most
  * recently used for the same merchant. Suggestions are only ever filled in, never forced.
  */
-export function suggestCategory(description: string, transactions: Transaction[], rules: CategoryRule[]): { categoryId: string; subcategoryId: string | null; necessity: Transaction['necessity']; from: 'rule' | 'history' } | null {
+export function suggestCategory(description: string, transactions: Transaction[], rules: CategoryRule[], ctx?: RuleContext): { categoryId: string; subcategoryId: string | null; necessity: Transaction['necessity']; from: 'rule' | 'history'; ruleId?: string } | null {
   if (!description.trim()) return null;
-  const rule = ruleFor(description, rules);
-  if (rule) return { categoryId: rule.categoryId, subcategoryId: rule.subcategoryId ?? null, necessity: rule.necessity ?? null, from: 'rule' };
+  const rule = ruleFor(description, rules, ctx);
+  if (rule) return { categoryId: rule.categoryId, subcategoryId: rule.subcategoryId ?? null, necessity: rule.necessity ?? null, from: 'rule', ruleId: rule.id };
   const key = normalizeMerchant(description);
   if (!key) return null;
   const match = transactions

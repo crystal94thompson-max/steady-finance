@@ -223,8 +223,83 @@ export interface CalendarPrefs {
   reminders: CalendarReminderPrefs;
 }
 
+export type InterfaceMode = 'simple' | 'standard' | 'detailed';
+export type PriorityRuleKey = 'overdue' | 'due_soon' | 'reserve' | 'paycheck' | 'review' | 'balance' | 'renewal' | 'routine' | 'other';
+
+export const PRIORITY_RULES: PriorityRuleKey[] = ['overdue', 'due_soon', 'reserve', 'paycheck', 'review', 'balance', 'renewal', 'routine', 'other'];
+
+export interface NotificationPrefs {
+  /** Which device notifications to show while Steady is open: everything, only things to do, or one summary. */
+  level: 'all' | 'important' | 'summary';
+  /** The time reminders show on their day ("HH:MM"). Routines use their own preferred time. */
+  reminderTime: string;
+  /** Keep reminding once a day while a payment or task is overdue (otherwise once). */
+  repeatOverdue: boolean;
+  /** Last date a summary device notification was shown. */
+  lastSummaryDate: string;
+}
+
+export interface PriorityPrefs {
+  /** Rules in the order they count. */
+  order: PriorityRuleKey[];
+  /** Rules turned off. */
+  disabled: PriorityRuleKey[];
+  /** Secondary priorities shown under the main one (0 to 3). */
+  secondaryCount: number;
+  /** Days ahead that count as "upcoming". */
+  upcomingDays: number;
+}
+
+/** A focus session in progress. Kept so you can leave and come back. */
+export interface FocusSession {
+  source: 'priorities' | 'routine';
+  routineId: string;
+  scheduledDate: string;
+  /** Task keys in the order they are shown. */
+  keys: string[];
+  done: string[];
+  skipped: string[];
+  later: string[];
+  startedAt: string;
+  updatedAt: string;
+}
+
+export interface FocusPrefs {
+  showEstimates: boolean;
+  showProgress: boolean;
+  /** Bring "save for later" tasks back at the end of the session. */
+  laterAtEnd: boolean;
+  /** Show amounts and dates for the current task. */
+  showDetails: boolean;
+  session: FocusSession | null;
+}
+
+export interface ConsistencyPrefs {
+  enabled: boolean;
+  celebrations: boolean;
+  /** Runs of weeks in a row: off unless chosen. Totals never reset either way. */
+  streaks: boolean;
+  /** A note in the inbox when a total passes a round number. */
+  progressNotes: boolean;
+}
+
 export interface AppSettings {
   displayName: string;
+  /** Simple, standard or detailed: how much the app shows at once. */
+  interfaceMode: InterfaceMode;
+  /** How much the Dashboard shows. */
+  dashboardComplexity: InterfaceMode;
+  /** The page Steady opens on. */
+  landingPage: string;
+  contrast: 'standard' | 'high';
+  /** Colour used for buttons and highlights. */
+  accent: 'charcoal' | 'blue' | 'green' | 'purple';
+  notifications: NotificationPrefs;
+  priorities: PriorityPrefs;
+  focus: FocusPrefs;
+  consistency: ConsistencyPrefs;
+  /** The time zone automations last ran in (used to notice a change). */
+  automationTimeZone: string;
   theme: ThemePreference;
   textSize: TextSize;
   reduceMotion: 'system' | 'on' | 'off';
@@ -341,6 +416,16 @@ export interface PaycheckPrefs {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   displayName: '',
+  interfaceMode: 'standard',
+  dashboardComplexity: 'standard',
+  landingPage: '/',
+  contrast: 'standard',
+  accent: 'charcoal',
+  notifications: { level: 'important', reminderTime: '09:00', repeatOverdue: false, lastSummaryDate: '' },
+  priorities: { order: [...PRIORITY_RULES], disabled: [], secondaryCount: 3, upcomingDays: 7 },
+  focus: { showEstimates: true, showProgress: true, laterAtEnd: true, showDetails: true, session: null },
+  consistency: { enabled: true, celebrations: true, streaks: false, progressNotes: false },
+  automationTimeZone: '',
   theme: 'system',
   textSize: 'standard',
   reduceMotion: 'system',

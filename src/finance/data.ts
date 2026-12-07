@@ -1,5 +1,6 @@
 import type {
   MonthlyReview, InsightState, ReportSnapshot, ReportView, HabitEntry,
+  AutomationRule, AutomationRun, AppNotification, ScheduledReminder, RoutineTemplate, ChecklistLog, PriorityState, ResetSession,
   Account, AccountGroup, BalanceSnapshot, BudgetAdjustment, CategoryRule, PurchaseIdea, SpendingChallenge, Bill, BillChecklist, BillOccurrence, BillPayment, Category, Debt, DebtPayment, Goal, GoalContribution, IncomeSource, Paycheck, PaycheckAllocation, Envelope, AllocationAdjustment, AllocationTemplate, DebtBalance, DebtInstallment, DebtMilestone, DebtRateChange, DebtSimulation, DebtStrategy, GoalMilestone, SavingsChallenge, ChallengeEntry, SavingsRule, CustomCalendarEvent, CalendarEventState, FinancialRoutine, RoutineRun, Reconciliation, Reminder, Subscription, SubscriptionPrice, SubscriptionReview, Transaction,
 } from '../db/types';
 import { db } from '../db/database';
@@ -53,6 +54,14 @@ export interface FinanceData {
   reportSnapshots: ReportSnapshot[];
   reportViews: ReportView[];
   habitEntries: HabitEntry[];
+  automations: AutomationRule[];
+  automationRuns: AutomationRun[];
+  notifications: AppNotification[];
+  scheduledReminders: ScheduledReminder[];
+  routineTemplates: RoutineTemplate[];
+  checklistLogs: ChecklistLog[];
+  priorityStates: PriorityState[];
+  resetSessions: ResetSession[];
 }
 
 export const EMPTY_FINANCE_DATA: FinanceData = {
@@ -62,6 +71,7 @@ export const EMPTY_FINANCE_DATA: FinanceData = {
   paychecks: [], paycheckAllocations: [], envelopes: [], allocationAdjustments: [], allocationTemplates: [],
   debtRateChanges: [], debtInstallments: [], debtBalances: [], debtStrategies: [], debtSimulations: [], debtMilestones: [],
   goalMilestones: [], savingsChallenges: [], challengeEntries: [], savingsRules: [], calendarEvents: [], calendarEventStates: [], financialRoutines: [], routineRuns: [], monthlyReviews: [], insightStates: [], reportSnapshots: [], reportViews: [], habitEntries: [],
+  automations: [], automationRuns: [], notifications: [], scheduledReminders: [], routineTemplates: [], checklistLogs: [], priorityStates: [], resetSessions: [],
 };
 
 export function active<T extends { archived: number }>(rows: T[]): T[] {
@@ -70,7 +80,7 @@ export function active<T extends { archived: number }>(rows: T[]): T[] {
 
 /** Reads every table in FinanceData at once (used by the live dashboard hook and by tests). */
 export async function loadFinanceData(): Promise<FinanceData> {
-  const [accounts, accountGroups, reconciliations, balanceSnapshots, categories, transactions, bills, billOccurrences, billPayments, billChecklists, subscriptions, subscriptionPrices, subscriptionReviews, incomeSources, debts, debtPayments, goals, goalContributions, reminders, budgetAdjustments, purchaseIdeas, spendingChallenges, categoryRules, paychecks, paycheckAllocations, envelopes, allocationAdjustments, allocationTemplates, debtRateChanges, debtInstallments, debtBalances, debtStrategies, debtSimulations, debtMilestones, goalMilestones, savingsChallenges, challengeEntries, savingsRules, calendarEvents, calendarEventStates, financialRoutines, routineRuns, monthlyReviews, insightStates, reportSnapshots, reportViews, habitEntries] = await Promise.all([
+  const [accounts, accountGroups, reconciliations, balanceSnapshots, categories, transactions, bills, billOccurrences, billPayments, billChecklists, subscriptions, subscriptionPrices, subscriptionReviews, incomeSources, debts, debtPayments, goals, goalContributions, reminders, budgetAdjustments, purchaseIdeas, spendingChallenges, categoryRules, paychecks, paycheckAllocations, envelopes, allocationAdjustments, allocationTemplates, debtRateChanges, debtInstallments, debtBalances, debtStrategies, debtSimulations, debtMilestones, goalMilestones, savingsChallenges, challengeEntries, savingsRules, calendarEvents, calendarEventStates, financialRoutines, routineRuns, monthlyReviews, insightStates, reportSnapshots, reportViews, habitEntries, automations, automationRuns, notifications, scheduledReminders, routineTemplates, checklistLogs, priorityStates, resetSessions] = await Promise.all([
     db.accounts.toArray(), db.accountGroups.toArray(), db.reconciliations.toArray(), db.balanceSnapshots.toArray(), db.categories.toArray(), db.transactions.toArray(), db.bills.toArray(), db.billOccurrences.toArray(), db.billPayments.toArray(), db.billChecklists.toArray(), db.subscriptions.toArray(), db.subscriptionPrices.toArray(), db.subscriptionReviews.toArray(),
     db.incomeSources.toArray(), db.debts.toArray(), db.debtPayments.toArray(), db.goals.toArray(), db.goalContributions.toArray(), db.reminders.toArray(),
     db.budgetAdjustments.toArray(), db.purchaseIdeas.toArray(), db.spendingChallenges.toArray(), db.categoryRules.toArray(),
@@ -79,6 +89,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     db.goalMilestones.toArray(), db.savingsChallenges.toArray(), db.challengeEntries.toArray(), db.savingsRules.toArray(),
     db.calendarEvents.toArray(), db.calendarEventStates.toArray(), db.financialRoutines.toArray(), db.routineRuns.toArray(),
     db.monthlyReviews.toArray(), db.insightStates.toArray(), db.reportSnapshots.toArray(), db.reportViews.toArray(), db.habitEntries.toArray(),
+    db.automations.toArray(), db.automationRuns.toArray(), db.notifications.toArray(), db.scheduledReminders.toArray(), db.routineTemplates.toArray(), db.checklistLogs.toArray(), db.priorityStates.toArray(), db.resetSessions.toArray(),
   ]);
-  return { accounts, accountGroups, reconciliations, balanceSnapshots, categories, transactions, bills, billOccurrences, billPayments, billChecklists, subscriptions, subscriptionPrices, subscriptionReviews, incomeSources, debts, debtPayments, goals, goalContributions, reminders, budgetAdjustments, purchaseIdeas, spendingChallenges, categoryRules, paychecks, paycheckAllocations, envelopes, allocationAdjustments, allocationTemplates, debtRateChanges, debtInstallments, debtBalances, debtStrategies, debtSimulations, debtMilestones, goalMilestones, savingsChallenges, challengeEntries, savingsRules, calendarEvents, calendarEventStates, financialRoutines, routineRuns, monthlyReviews, insightStates, reportSnapshots, reportViews, habitEntries };
+  return { accounts, accountGroups, reconciliations, balanceSnapshots, categories, transactions, bills, billOccurrences, billPayments, billChecklists, subscriptions, subscriptionPrices, subscriptionReviews, incomeSources, debts, debtPayments, goals, goalContributions, reminders, budgetAdjustments, purchaseIdeas, spendingChallenges, categoryRules, paychecks, paycheckAllocations, envelopes, allocationAdjustments, allocationTemplates, debtRateChanges, debtInstallments, debtBalances, debtStrategies, debtSimulations, debtMilestones, goalMilestones, savingsChallenges, challengeEntries, savingsRules, calendarEvents, calendarEventStates, financialRoutines, routineRuns, monthlyReviews, insightStates, reportSnapshots, reportViews, habitEntries, automations, automationRuns, notifications, scheduledReminders, routineTemplates, checklistLogs, priorityStates, resetSessions };
 }

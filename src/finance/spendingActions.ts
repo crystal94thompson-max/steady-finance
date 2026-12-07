@@ -13,7 +13,7 @@ import type { Cents } from '../lib/money';
 import { actionTables, change, DuplicateError, ensureAmount, findDuplicateTransaction, insert, type UndoInfo } from './actions';
 import { loadFinanceData } from './data';
 import {
-  budgetStatus, DEFAULT_SPENDING_CATEGORIES, refundableCents, reviewReasons, ruleFor, splitProblem, type RuleSuggestion,
+  budgetStatus, DEFAULT_SPENDING_CATEGORIES, refundableCents, reviewReasons, ruleFor, ruleHasConditions, splitProblem, type RuleSuggestion,
 } from './spending';
 
 /**
@@ -29,7 +29,7 @@ type TxInput = Record<string, unknown>;
 async function withRules(values: TxInput): Promise<TxInput> {
   if (values.categoryId || !values.description || (values.kind !== 'expense' && values.kind !== undefined)) return values;
   const rules = (await db.categoryRules.toArray()).filter((r) => !r.archived);
-  const rule = ruleFor(String(values.description), rules);
+  const rule = ruleFor(String(values.description), rules, { amountCents: values.amountCents as number | null, accountId: values.accountId as string | null, notes: values.notes as string | null });
   if (!rule) return values;
   return { ...values, categoryId: rule.categoryId, subcategoryId: values.subcategoryId ?? rule.subcategoryId ?? null, necessity: values.necessity ?? rule.necessity ?? null };
 }
@@ -295,7 +295,7 @@ export async function importTransactions(preview: CsvImportPreview, options: { i
   await db.transaction('rw', db.transactions, db.activity, async () => {
     const records = rows.map((r) => {
       const values = { ...r.values } as Record<string, unknown>;
-      const rule = !values.categoryId && values.kind === 'expense' ? ruleFor(String(values.description ?? ''), rules) : undefined;
+      const rule = !values.categoryId && values.kind === 'expense' ? ruleFor(String(values.description ?? ''), rules, { amountCents: values.amountCents as number | null, accountId: values.accountId as string | null, notes: values.notes as string | null }) : undefined;
       if (rule) Object.assign(values, { categoryId: rule.categoryId, subcategoryId: rule.subcategoryId ?? null, necessity: values.necessity ?? rule.necessity ?? null });
       return buildRecord<Transaction>({ ...values, tags: [], notes: String(values.notes ?? ''), importBatchId: batchId, needsReview: true });
     });
@@ -346,25 +346,28 @@ export async function flagForReview(id: string): Promise<void> {
  * Create an automatic rule — only ever called when the person approves one. Optionally applies
  * it to entries in the inbox that have no category yet.
  */
-export async function approveRule(input: RuleSuggestion & { matchType?: CategoryRule['matchType']; subcategoryId?: string | null; necessity?: CategoryRule['necessity'] }, options: { applyToInbox?: boolean } = {}): Promise<{ rule: CategoryRule; applied: number; undo: UndoInfo }> {
-  if (!input.match.trim()) throw new Error('Enter the text to look for in the merchant name.');
+export async function approveRule(input: RuleSuggestion & { matchType?: CategoryRule['matchType']; subcategoryId?: string | null; necessity?: CategoryRule['necessity']; descriptionMatch?: string | null; minAmountCents?: number | null; maxAmountCents?: number | null; accountId?: string | null }, options: { applyToInbox?: boolean } = {}): Promise<{ rule: CategoryRule; applied: number; undo: UndoInfo }> {
+  const conditions = { descriptionMatch: input.descriptionMatch?.trim() || null, minAmountCents: input.minAmountCents ?? null, maxAmountCents: input.maxAmountCents ?? null, accountId: input.accountId || null };
+  if (!input.match.trim() && !ruleHasConditions(conditions)) throw new Error('Enter the text to look for in the merchant name, or another condition.');
+  if (conditions.minAmountCents != null && conditions.maxAmountCents != null && conditions.minAmountCents > conditions.maxAmountCents) throw new Error('The lowest amount is more than the highest amount.');
   if (!input.categoryId) throw new Error('Choose a category for the rule.');
   return db.transaction('rw', actionTables(), async () => {
     const created: UndoInfo['created'] = [];
     const previous: UndoInfo['previous'] = [];
     const rule = await insert<CategoryRule>('categoryRules', {
-      match: input.match.trim(), matchType: input.matchType ?? 'contains', categoryId: input.categoryId, subcategoryId: input.subcategoryId ?? null, necessity: input.necessity ?? null, enabled: true, notes: '',
+      match: input.match.trim(), matchType: input.matchType ?? 'contains', ...conditions, appliedCount: 0, categoryId: input.categoryId, subcategoryId: input.subcategoryId ?? null, necessity: input.necessity ?? null, enabled: true, notes: '',
     }, created);
     let applied = 0;
     if (options.applyToInbox) {
       for (const tx of await db.transactions.toArray()) {
-        if (tx.archived || tx.categoryId || tx.kind !== 'expense' || !reviewReasons(tx).length || ruleFor(tx.description, [rule]) === undefined) continue;
+        if (tx.archived || tx.categoryId || tx.kind !== 'expense' || !reviewReasons(tx).length || ruleFor(tx.description, [rule], tx) === undefined) continue;
         await change<Transaction>('transactions', tx, { categoryId: rule.categoryId, subcategoryId: rule.subcategoryId ?? null }, previous);
         applied += 1;
       }
     }
-    await logActivity({ action: 'create', table: 'categoryRules', recordId: rule.id, label: `Added a rule for “${rule.match}”`, isDemo: 0 });
-    return { rule, applied, undo: { label: `Removed the rule for “${rule.match}”`, created, previous } };
+    const name = rule.match || rule.descriptionMatch || 'entries';
+    await logActivity({ action: 'create', table: 'categoryRules', recordId: rule.id, label: `Added a rule for “${name}”`, isDemo: 0 });
+    return { rule, applied, undo: { label: `Removed the rule for “${name}”`, created, previous } };
   });
 }
 

@@ -10,7 +10,7 @@ export const DB_NAME = 'steady-finance';
  * Only indexed fields are listed; records can hold any other fields freely,
  * which is what lets modules grow without a rebuild.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 export class SteadyDatabase extends Dexie {
   accounts!: Table<RecordTables['accounts'], string>;
@@ -61,6 +61,14 @@ export class SteadyDatabase extends Dexie {
   reportSnapshots!: Table<RecordTables['reportSnapshots'], string>;
   reportViews!: Table<RecordTables['reportViews'], string>;
   habitEntries!: Table<RecordTables['habitEntries'], string>;
+  automations!: Table<RecordTables['automations'], string>;
+  automationRuns!: Table<RecordTables['automationRuns'], string>;
+  notifications!: Table<RecordTables['notifications'], string>;
+  scheduledReminders!: Table<RecordTables['scheduledReminders'], string>;
+  routineTemplates!: Table<RecordTables['routineTemplates'], string>;
+  checklistLogs!: Table<RecordTables['checklistLogs'], string>;
+  priorityStates!: Table<RecordTables['priorityStates'], string>;
+  resetSessions!: Table<RecordTables['resetSessions'], string>;
   activity!: Table<ActivityEntry, string>;
   snapshots!: Table<Snapshot, string>;
   settings!: Table<SettingsRow, string>;
@@ -177,6 +185,18 @@ export class SteadyDatabase extends Dexie {
       reportViews: 'id, name, archived, isDemo',
       habitEntries: 'id, habit, periodKey, &[habit+periodKey], archived, isDemo',
     });
+    // Phase 12: automations and their history, the inbox, planned reminders, routine templates and
+    // checklist history, what you did with priorities, and financial resets. Existing data is unchanged.
+    this.version(12).stores({
+      automations: 'id, &key, enabled, nextRunAt, archived, isDemo',
+      automationRuns: 'id, automationKey, startedAt, status, archived, isDemo',
+      notifications: 'id, &dedupeKey, kind, category, status, eventDate, automationKey, archived, isDemo',
+      scheduledReminders: 'id, &dedupeKey, status, fireAt, eventKey, eventDate, archived, isDemo',
+      routineTemplates: 'id, name, kind, archived, isDemo',
+      checklistLogs: 'id, routineId, scheduledDate, at, archived, isDemo',
+      priorityStates: 'id, &priorityKey, status, archived, isDemo',
+      resetSessions: 'id, startedAt, completedAt, archived, isDemo',
+    });
   }
 }
 
@@ -231,6 +251,14 @@ export const RECORD_TABLES = [
   'reportSnapshots',
   'reportViews',
   'habitEntries',
+  'automations',
+  'automationRuns',
+  'notifications',
+  'scheduledReminders',
+  'routineTemplates',
+  'checklistLogs',
+  'priorityStates',
+  'resetSessions',
 ] as const satisfies ReadonlyArray<keyof RecordTables>;
 
 /** Tables included in backups and snapshots (everything except the snapshots themselves). */

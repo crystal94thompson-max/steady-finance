@@ -439,9 +439,16 @@ export interface SpendingChallenge extends BaseRecord {
 
 /** An automatic categorization rule. Only created when the person approves it. */
 export interface CategoryRule extends BaseRecord {
-  /** Text in the merchant/name, matched without case. */
+  /** Text in the merchant/name, matched without case (empty = any merchant, when another condition is set). */
   match: string;
   matchType: 'contains' | 'equals';
+  /** Optional extra conditions; every condition that is set must match. */
+  descriptionMatch?: string | null;
+  minAmountCents?: Cents | null;
+  maxAmountCents?: Cents | null;
+  accountId?: string | null;
+  /** How many entries it has filled in (kept for the history). */
+  appliedCount?: number | null;
   categoryId: string;
   subcategoryId?: string | null;
   necessity?: 'essential' | 'discretionary' | null;
@@ -879,7 +886,7 @@ export interface CalendarEventState extends BaseRecord {
   dismissedAt?: string | null;
 }
 
-export type FinancialRoutineKind = 'daily' | 'weekly' | 'payday' | 'monthly' | 'custom';
+export type FinancialRoutineKind = 'daily' | 'weekly' | 'payday' | 'monthly' | 'quarterly' | 'annual' | 'custom';
 export interface RoutineStep { id: string; label: string }
 
 /** A repeating checklist: daily, weekly, on payday, monthly or on your own schedule. */
@@ -904,6 +911,14 @@ export interface FinancialRoutine extends BaseRecord {
   reminderOffsets?: number[] | null;
   sortOrder: number;
   color?: string | null;
+  /** Preferred time to do it ("HH:MM", empty = no preference). Reminders use it. */
+  preferredTime?: string | null;
+  /** About how long it takes, in minutes. */
+  durationMinutes?: number | null;
+  /** Remind me: false turns its reminders off without changing anything else. */
+  remindersOn?: boolean | null;
+  /** The template it was made from, if any. */
+  templateId?: string | null;
 }
 
 /** One time a routine is due, with your progress. Moving it keeps the ticks. */
@@ -1040,6 +1055,155 @@ export interface HabitEntry extends BaseRecord {
   date: ISODate;
 }
 
+
+// ---------------------------------------------------------------- automation and support (version 12)
+
+export type AutomationKey =
+  | 'bill_generation' | 'subscription_renewals' | 'paycheck_scheduling' | 'allocation_suggestions' | 'savings_schedule' | 'debt_schedule'
+  | 'review_routines' | 'payment_reminders' | 'budget_alerts' | 'shortfall_alerts' | 'reconciliation' | 'categorization';
+
+export type AutomationRunStatus = 'success' | 'nothing' | 'failed' | 'skipped' | 'undone';
+export type AutomationTrigger = 'open' | 'schedule' | 'manual' | 'catch_up';
+
+/** One automation and its settings. One record per automation (created on first run). */
+export interface AutomationRule extends BaseRecord {
+  key: AutomationKey;
+  enabled: boolean;
+  settings: Record<string, number | boolean | string>;
+  lastRunAt: string | null;
+  lastStatus: AutomationRunStatus | null;
+  nextRunAt: string | null;
+  /** Failures in a row (reset after a run that works). */
+  failureCount: number;
+  lastError: string | null;
+  /** Another tab is running it until this time (prevents two runs at once). */
+  leaseUntil: string | null;
+}
+
+export interface RecordRef { table: RecordTableName; id: string }
+
+/** What one run did, so it can be read later and, where it changed records, undone. */
+export interface AutomationRun extends BaseRecord {
+  automationKey: AutomationKey;
+  trigger: AutomationTrigger;
+  startedAt: string;
+  finishedAt: string;
+  status: AutomationRunStatus;
+  /** Plain-language summary of what happened. */
+  summary: string;
+  /** Records it made (due dates, reminders): never payments, income or transfers. */
+  created: RecordRef[];
+  /** Records it changed, with their earlier values (used to undo). */
+  changed: Array<{ table: RecordTableName; before: Record<string, unknown> }>;
+  notifications: number;
+  error: string | null;
+  /** Retry number (1 = first try). */
+  attempt: number;
+  /** The device's time zone when it ran. */
+  timeZone: string;
+}
+
+export type NotificationKind =
+  | 'bill' | 'payday' | 'subscription' | 'trial' | 'debt' | 'savings' | 'routine' | 'custom'
+  | 'allocation' | 'budget' | 'shortfall' | 'reconcile' | 'categorize' | 'system';
+export type NotificationCategory = 'action' | 'upcoming' | 'review' | 'info';
+export type NotificationStatus = 'open' | 'completed' | 'dismissed';
+
+/** One message in the inbox. The dedupe key means the same message is never created twice. */
+export interface AppNotification extends BaseRecord {
+  dedupeKey: string;
+  kind: NotificationKind;
+  category: NotificationCategory;
+  status: NotificationStatus;
+  title: string;
+  body: string;
+  /** Page to open (in the app). */
+  href: string | null;
+  /** The date it is about (a due date, a payday). */
+  eventDate: ISODate | null;
+  source: RecordRef | null;
+  automationKey: AutomationKey | null;
+  /** Hidden until this time. */
+  snoozedUntil: string | null;
+  resolvedAt: string | null;
+  /** When a device notification was shown for it (only while Steady is open). */
+  deliveredAt: string | null;
+}
+
+export type ScheduledReminderStatus = 'pending' | 'delivered' | 'cancelled' | 'replaced';
+
+/** A reminder planned for a time. When the time comes it becomes an inbox message (once). */
+export interface ScheduledReminder extends BaseRecord {
+  dedupeKey: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  href: string | null;
+  eventKey: string;
+  eventDate: ISODate;
+  /** Days before the event (0 = on the day; negative = a repeat while overdue). */
+  offsetDays: number;
+  /** When it should show, as an instant. */
+  fireAt: string;
+  status: ScheduledReminderStatus;
+  source: RecordRef | null;
+  notificationId: string | null;
+  /** Why it was cancelled or replaced, in plain words. */
+  reason: string | null;
+}
+
+/** A reusable routine. */
+export interface RoutineTemplate extends BaseRecord {
+  name: string;
+  kind: FinancialRoutineKind;
+  steps: string[];
+  preferredTime: string;
+  durationMinutes: number | null;
+  reminderOffsets: number[] | null;
+}
+
+/** One tick, untick or skip of a routine step: the checklist history. */
+export interface ChecklistLog extends BaseRecord {
+  routineId: string;
+  scheduledDate: ISODate;
+  stepId: string;
+  stepLabel: string;
+  action: 'done' | 'undone' | 'skipped' | 'later';
+  at: string;
+}
+
+export type PriorityStatus = 'active' | 'dismissed' | 'snoozed';
+
+/** What you did with a suggested priority (the priority itself is worked out from the records). */
+export interface PriorityState extends BaseRecord {
+  priorityKey: string;
+  title: string;
+  rule: string;
+  status: PriorityStatus;
+  snoozedUntil: ISODate | null;
+  /** Your own order (lower first); null = the suggested order. */
+  rank: number | null;
+  lastSeen: ISODate;
+}
+
+export type ResetMode = 'quick' | 'full';
+export type ResetStepId = 'balances' | 'obligations' | 'transactions' | 'payments' | 'funds' | 'allocations' | 'next';
+
+/** A financial reset in progress or finished. Nothing in it changes other records by itself. */
+export interface ResetSession extends BaseRecord {
+  mode: ResetMode;
+  step: number;
+  done: ResetStepId[];
+  skipped: ResetStepId[];
+  /** Days since the last activity when it started. */
+  gapDays: number;
+  startedAt: string;
+  completedAt: string | null;
+  stepNotes: Partial<Record<ResetStepId, string>>;
+  /** The priority chosen at the end. */
+  nextPriority: string;
+}
+
 export interface RecordTables {
   accounts: Account;
   accountGroups: AccountGroup;
@@ -1089,6 +1253,14 @@ export interface RecordTables {
   reportSnapshots: ReportSnapshot;
   reportViews: ReportView;
   habitEntries: HabitEntry;
+  automations: AutomationRule;
+  automationRuns: AutomationRun;
+  notifications: AppNotification;
+  scheduledReminders: ScheduledReminder;
+  routineTemplates: RoutineTemplate;
+  checklistLogs: ChecklistLog;
+  priorityStates: PriorityState;
+  resetSessions: ResetSession;
 }
 
 export type RecordTableName = keyof RecordTables;
