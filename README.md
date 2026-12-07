@@ -30,6 +30,9 @@ cognitive load (built with ADHD and autism in mind).
 - **Phase 12**: automation, reminders and executive-function support: an automation center,
   a notification inbox, smarter priorities, routines with templates, a focus workspace, a
   financial reset, guided money questions and personalization.
+- **Design refresh**: a soft, editorial planner look in blush, cream, taupe, mauve, sage, muted
+  gold and burgundy, in light and dark. It adds an "at a glance" strip to the Dashboard. No
+  features changed.
 
 ## Run it
 
@@ -47,7 +50,7 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 350 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm test             # 352 unit + UI tests (Vitest, jsdom, fake IndexedDB)
 npm run build && npm run test:e2e   # 24 browser tests in Chromium, incl. axe accessibility
 ```
 
@@ -212,6 +215,75 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Design system
+
+Steady looks like a calm paper planner, not a banking dashboard. Every colour, size and corner
+comes from `src/styles/tokens.css`. The look itself is one stylesheet, `src/styles/design.css`,
+loaded last. Structural styles stay in the per-module files.
+
+**Palette.** Each colour has one job:
+
+- Soft cream page (`--bg`) and warm white cards (`--surface`), with taupe lines (`--border`).
+- Blush and dusty rose (`--blush-soft`, `--blush-strong`) for "you are here": the current page,
+  icons and the main priority.
+- Burgundy (`--burgundy`) for the one main button on a screen.
+- Sage for done and on (`--sage-strong`); muted gold for "worth a look" (`--warning-*`);
+  mauve for information (`--info-*`); a deeper rose for problems (`--danger-*`).
+- Dark mode is a warm plum-brown night (`#1c1618`), never pure black. It has its own lighter
+  steps of the same hues and a blush main button.
+- No neon, no fintech blue.
+
+Every text and background pair keeps at least 4.5:1 contrast. Input and checkbox outlines
+(`--control-border`) keep 3:1 against their surface. "Higher contrast" in Settings darkens
+secondary text and lines further.
+
+**Type.**
+
+- Headings use Cormorant Garamond, an elegant serif: page titles, card and section titles,
+  dialog titles, the focus-mode task and the safe-to-spend figure.
+- Everything else uses Inter: body text, labels, buttons and numbers. Numbers use tabular
+  figures.
+- Small headings stay in the sans so they stay easy to read.
+- Both fonts are bundled with the app (`@fontsource`). Nothing is loaded from the internet, so
+  the strict Content-Security-Policy is unchanged.
+
+**Components.**
+
+- Buttons are soft pills. Each screen has one filled main action.
+- Cards have 20px corners, a hairline border and a very light shadow.
+- The page header has the same masthead on every page: a round blush icon, a serif title and a
+  fine rule underneath.
+- The current view tab is outlined in rose and bold, so colour is never the only cue.
+- Tables have small-caps headers. On phones they become stacked cards.
+- Dialogs are softly rounded and slide up from the bottom on phones.
+- Empty states have a round blush icon and a serif title.
+- Checklists use sage ticks, and progress bars sit on a taupe track.
+
+**Charts.**
+
+- Series colours: bills are dusty rose, savings are sage, debt is mauve, spending is muted gold,
+  and "not yet assigned" is taupe. They are checked with the data-visualisation palette
+  validator against the light and dark surfaces: lightness band, chroma floor, colour-blind
+  separation and normal-vision separation.
+- Neighbours alternate between dark and light, so they stay apart for colour-blind readers too.
+- The light sage and gold sit below 3:1 against the card. Every chart therefore keeps visible
+  labels, a legend and a "Show as table" view.
+
+**Accent.** Settings > Personalization offers five main-button colours: Burgundy (default),
+Rose, Mauve, Sage and Plum. Each has a light and a dark version. Older saved choices (Charcoal,
+Blue, Green, Purple) are read as the nearest new colour.
+
+**Dashboard.**
+
+- An "at a glance" strip sits above the sections. It shows four figures: safe to spend now, due
+  in the next 7 days, spent this month and saved this month.
+- Each figure links to its page. A figure that needs a look says so in words with an icon, not
+  colour alone. On phones the strip is a 2 × 2 grid.
+- The main priority (the next best action) stands apart with a filled number and a serif title.
+
+**Unchanged.** Focus mode, privacy blur, simple, standard and detailed modes, reduced motion,
+text size, compact spacing, high contrast and forced colours all work through the same tokens.
 
 ## Automation, reminders and executive-function support (Phase 12)
 
@@ -959,7 +1031,8 @@ src/
                         DataTable, RecordForm, RecordManager, Checklist, ProgressBar, StatCard…
   layout/               App shell (sidebar / mobile tab bar + menu), Quick add, demo banner
   pages/                Dashboard, module pages, Calendar, Reports, Settings, lock screen
-  styles/               Design tokens (light/dark), base, layout, components
+  styles/               Design tokens (light/dark), base, layout, components, per-module styles,
+                        and design.css (the planner look, loaded last)
 ```
 
 ### Key design decisions
