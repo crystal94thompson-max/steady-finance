@@ -10,7 +10,7 @@ import { LockScreen } from './pages/LockScreen';
 import { AccountsPage } from './pages/accounts/AccountsPage';
 import { BillsPage, DebtPage, PaycheckPage, SavingsPage, SpendingPage, SubscriptionsPage } from './pages/modulePages';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { ReportsPage } from './pages/ReportsPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { LockProvider, useLock } from './state/LockContext';
 import { SettingsProvider } from './state/SettingsContext';

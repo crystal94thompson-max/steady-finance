@@ -74,6 +74,8 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     { ...demo, date: d(-4), description: 'Sample corner shop (imported)', amountCents: 1_240, kind: 'expense' as const, accountId: ids.checking, categoryId: null, status: 'cleared' as const, needsReview: true, importBatchId: 'sample-import' },
     { ...demo, date: d(-2), description: 'Sample refund: returned shoes', amountCents: 3_500, kind: 'refund' as const, accountId: ids.card, categoryId: ids.fun, status: 'cleared' as const },
     { ...demo, date: d(-6), description: 'Sample interest charge', amountCents: 1_160, kind: 'interest' as const, accountId: ids.card, categoryId: null, status: 'cleared' as const },
+    // Money in that is not income: shown apart in Reports.
+    { ...demo, date: d(-3), description: 'Sample work travel reimbursement', amountCents: 4_200, kind: 'income' as const, incomeType: 'reimbursement' as const, accountId: ids.checking, categoryId: null, status: 'cleared' as const },
     { ...demo, date: d(-5), description: 'Sample Job', amountCents: 165_000, kind: 'income' as const, accountId: ids.checking, categoryId: ids.salary, status: 'cleared' as const, linkedTable: 'incomeSources' as const, linkedId: ids.job, linkedDate: d(-5) },
     { ...demo, date: d(-8), description: 'Sample card payment', amountCents: 20_000, kind: 'transfer' as const, accountId: ids.checking, transferAccountId: ids.card, categoryId: null, status: 'cleared' as const },
     ...history,
@@ -246,6 +248,14 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
     calendarEvents: [
       { ...demo, title: 'Sample: renew car registration', date: d(18), frequency: 'yearly', customEvery: null, customUnit: null, endDate: null, direction: 'none', amountCents: null, accountId: null, categoryId: null, color: null, reminderOffsets: [7, 1], inForecast: false, isTask: true },
       { ...demo, title: 'Sample: tax refund (estimate)', date: d(27), frequency: 'once', customEvery: null, customUnit: null, endDate: null, direction: 'in', amountCents: 42_000, accountId: ids.checking, categoryId: null, color: null, reminderOffsets: null, inForecast: false, isTask: false, notes: 'Not counted in the cash-flow projection until it arrives.' },
+    ],
+    // A monthly review started for last month, to show resuming where you left off.
+    monthlyReviews: [
+      {
+        ...demo, month: addMonths(`${todayDate.slice(0, 7)}-01`, -1).slice(0, 7), step: 3, done: ['reconcile', 'income', 'spending'],
+        stepNotes: { reconcile: 'Sample note: balances matched the bank.' }, accomplishments: ['Sample: paid every bill on time'], improvement: '', reflection: '',
+        startedAt: `${d(-2)}T12:00:00.000Z`, completedAt: null, summary: null,
+      },
     ],
     reminders: [
       { ...demo, title: 'Sample: review subscriptions', dueDate: d(1), frequency: 'monthly', isRequired: false, done: false },

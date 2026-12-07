@@ -41,8 +41,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 301 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 22 browser tests in Chromium, incl. axe accessibility
+npm test             # 324 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 23 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -110,6 +110,23 @@ For the Phase 2 dashboard, the tests also check:
 - the dashboard passes axe in light and dark mode, with charts shown as tables, dialogs
   open, and focus mode on
 - there is no sideways scrolling on a phone
+
+For Phase 11 (reports), the browser test loads the sample data and opens the short summary
+(three cards, one next step), then the detailed report. It opens the transactions behind a
+spending bar, marks an income entry as a reimbursement and undoes it, steps through periods,
+compares with another period, hides a section and moves another, saves a report and opens it
+again, leaves an account out, exports CSV (hidden sections left out) and PDF, resumes the
+monthly review saved partway, completes it and checks it stays as it was, marks a habit done
+and turns habits off. There is no sideways scrolling on a phone. The summary, detailed report,
+a drill-down, the customize dialog, the review and habits pass axe in light and dark mode.
+
+Unit tests cover every reporting period and comparison (a partial period is compared with the
+same number of days), the separation of spending, cash outflows, internal transfers, debt
+principal and savings contributions, refunds, income that is not income, budget history and
+suggestions, potential versus verified savings, debt payments versus balance changes, savings
+moved between accounts, stale balances in net worth, every insight kind with its evidence,
+duplicates, incomplete data, review save and completion, habits that never reset, exports
+(including spreadsheet-formula safety) and persistence.
 
 For Phase 10 (the financial calendar), the browser test loads the sample data and finds
 bills and paydays in the upcoming list straight from their records. It opens a bill's details
@@ -189,6 +206,47 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Reports and financial insights (Phase 11)
+
+- **Periods.** Week, paycheck period, month, quarter, year, year to date or any custom range.
+  Compare with the previous period, the same period last year, or any other range. A period
+  that is not over yet is compared with the same number of days.
+- **Two ways to read it.** The **summary** has at most three sections — *What went well*,
+  *What needs attention*, *What to do next* — with no more than three lines each and one next
+  step at a time. The **detailed report** has the same sections in the same order every time,
+  each one collapsible.
+- **Money kept apart.** Spending, cash leaving your accounts, transfers between your own
+  accounts, debt principal repaid and savings contributions are always separate figures.
+  Refunds reduce spending; reimbursements, borrowed money, gifts and transfers are shown as
+  money in that is not income. Moving money between savings accounts or goals is never new
+  savings, and a debt payment is shown apart from how much the balance actually changed.
+- **Income, spending, budgets, bills, subscriptions, debt, savings and net worth**, each built
+  from the records you already have: nothing is copied, and the existing database stays the
+  source of truth.
+  - Every bar, column and figure that stands for records opens them in a list, with a total.
+  - Budgets show history and patterns (often over, often under). A suggested amount can be
+    applied to future budgets; the past six months are saved first and no past record changes.
+  - Subscription savings show *possible* and *confirmed* amounts separately.
+  - Net worth flags balances not updated in a while and accounts with no balance.
+- **Insights** follow fixed rules: rising recurring costs, unusual spending, possible
+  duplicates, budgets often exceeded, upcoming shortfalls, steadier saving, less discretionary
+  spending, debt milestones and changed bills. Each lists the records behind it and is marked
+  *confirmed* or *possible pattern*. No predictions beyond what the records show, and no
+  judgement. Insights can be marked done or dismissed.
+- **Monthly review** in nine steps: reconcile, income, spending, bills and subscriptions,
+  debts, savings, what went well, one thing to improve, next month's budget. Notes on each
+  step; save and stop at any point; a completed review is kept exactly as it was.
+- **Habits (optional).** Logging, weekly review, payday planning, budget prep, saving,
+  recording debt payments and reviewing subscriptions. Most are detected from your records;
+  any can be marked by hand. Consistency is shown as a row of periods and a running total that
+  a missed week never takes away. Habits can be turned off; nothing is deleted.
+- **Customize.** Show or hide sections, figures and charts, change the order, filter by
+  account or category, leave accounts out, and save the whole setup as a named report.
+- **Export.** CSV and PDF of what is shown (hidden sections stay out), or print.
+- **Saved records.** Monthly reviews, insight states, report preferences and saved reports,
+  monthly snapshots (used for history; last month's is kept once made) and habit entries.
+  Database version 11 adds these tables; earlier data is untouched.
 
 ## Financial calendar (Phase 10)
 

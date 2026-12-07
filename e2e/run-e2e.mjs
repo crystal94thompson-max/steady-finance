@@ -569,7 +569,10 @@ await test('bills with sample data: reports, calendar, paycheck plan and screens
   await page.keyboard.press('Escape');
 
   await page.goto(`${BASE}#/reports`);
-  await page.getByRole('heading', { name: 'Bills this month' }).waitFor();
+  await page.getByRole('radio', { name: 'Detailed', exact: true }).click();
+  await page.getByRole('heading', { name: 'Bills', exact: true }).waitFor();
+  await page.getByText('Yearly cost of everything that repeats').waitFor();
+  await page.getByText(/^Each item/).click();
   await page.getByText('Sample Electric').first().waitFor();
   await page.screenshot({ path: `${SHOTS}/desktop-reports.png`, fullPage: true });
   // The student loan bill stands for the debt, so it is listed once in yearly costs.
@@ -1236,7 +1239,9 @@ await test('savings: goal, transfer, duplicate catch, withdrawal, envelopes, pau
   const saveRows = await calendarRange(page, 0, 400);
   await saveRows.getByRole('button', { name: /Car insurance/ }).first().waitFor();
   await page.goto(`${BASE}#/reports`);
-  await page.getByRole('heading', { name: 'Savings' }).waitFor();
+  await page.getByRole('radio', { name: 'Detailed', exact: true }).click();
+  await page.getByRole('heading', { name: 'Savings', exact: true }).waitFor();
+  await page.getByText('Saved in goals now').waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -1339,6 +1344,152 @@ await test('calendar: events from records, details and payment, duplicate catch,
   await page.getByRole('heading', { name: 'One thing at a time' }).waitFor();
   await page.getByRole('button', { name: 'Not now, show the next one' }).click();
   await page.getByRole('button', { name: 'Show the whole calendar' }).click();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+await test('reports: summary, detailed, drill-down and income type, periods, comparison, customize, saved report, filters, exports, review, habits', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Demo mode');
+  await page.getByRole('switch', { name: 'Show sample data' }).click();
+  await page.getByText('Demo mode is on.', { exact: true }).waitFor();
+  await page.goto(`${BASE}#/reports`);
+
+  // Simple summary: three short sections and one next step.
+  await page.getByRole('heading', { name: 'What went well' }).waitFor();
+  await page.getByRole('heading', { name: 'What needs attention' }).waitFor();
+  await page.getByRole('heading', { name: 'What to do next' }).waitFor();
+  for (const list of await page.locator('.rp-simple-list').all()) assert.ok((await list.locator('li').count()) <= 3);
+  await page.screenshot({ path: `${SHOTS}/desktop-reports-summary.png`, fullPage: true });
+
+  // Detailed: flows kept apart; the reimbursement is not income.
+  await page.getByRole('radio', { name: 'Detailed', exact: true }).click();
+  await page.getByRole('heading', { name: 'Overview' }).waitFor();
+  const income = page.locator('#rp-income');
+  await income.getByRole('button', { name: 'Reimbursement', exact: true }).waitFor();
+  const receivedBefore = await income.getByRole('button', { name: /^Received: / }).innerText();
+  await page.getByRole('button', { name: /^Income received: .*Show the records/ }).click();
+  const drill = page.getByRole('dialog', { name: 'Income received' });
+  await drill.getByText('Sample Job').first().waitFor();
+  assert.equal(await drill.getByText('Sample work travel reimbursement').count(), 0);
+  // Mark a paycheck as borrowed money: it leaves income (and can be undone).
+  await drill.getByRole('combobox', { name: 'What this money is' }).first().selectOption('borrowed');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.notEqual(await income.getByRole('button', { name: /^Received: / }).innerText(), receivedBefore);
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await page.waitForTimeout(300);
+  assert.equal(await income.getByRole('button', { name: /^Received: / }).innerText(), receivedBefore);
+
+  // Charts open the transactions behind them.
+  const spending = page.locator('#rp-spending');
+  await spending.getByRole('button', { name: /Show the \d+ entr/ }).first().click();
+  const catDrill = page.getByRole('dialog', { name: /^Category: / });
+  await catDrill.getByText(/^Total \(/).waitFor();
+  await page.keyboard.press('Escape');
+
+  // Insights explain the records behind them; a possible pattern can be hidden.
+  const insights = page.locator('#rp-insights');
+  await insights.getByText(/Verified from your records|Possible pattern/).first().waitFor();
+  await insights.getByText(/^Records behind this/).first().click();
+  const insightCount = await insights.locator('.rp-insight').count();
+  await insights.getByRole('button', { name: 'Hide', exact: true }).first().click();
+  await page.waitForFunction((n) => document.querySelectorAll('#rp-insights .rp-insight').length === n - 1, insightCount);
+
+  // Periods and comparison.
+  await page.getByLabel('Period', { exact: true }).selectOption('quarter');
+  await page.getByRole('heading', { name: /^Q[1-4] \d{4}$/ }).waitFor();
+  await page.getByRole('button', { name: 'Previous period' }).click();
+  await page.getByRole('button', { name: 'This period', exact: true }).click();
+  await page.getByLabel('Compare with', { exact: true }).selectOption('year_ago');
+  await page.getByText(/^Side by side with/).click();
+  await page.getByRole('table', { name: 'Comparison of two periods' }).waitFor();
+  await page.getByLabel('Period', { exact: true }).selectOption('custom');
+  await page.getByLabel('From', { exact: true }).fill('2026-01-01');
+  await page.getByLabel('To', { exact: true }).fill('2026-03-31');
+  await page.getByRole('heading', { name: 'Jan 1 to Mar 31, 2026' }).waitFor();
+  await page.getByLabel('Period', { exact: true }).selectOption('month');
+
+  // Customize: hide a section, move one, hide charts, save the layout.
+  await page.getByRole('button', { name: 'Customize' }).click();
+  const custom = page.getByRole('dialog', { name: 'Customize the report' });
+  await custom.getByRole('switch', { name: 'Show Bills' }).click();
+  await custom.getByRole('button', { name: 'Move Net worth up' }).click();
+  await custom.getByLabel('Name for this report').fill('Lean month');
+  await custom.getByRole('button', { name: 'Save report' }).click();
+  await custom.getByText('Lean month (in use)').waitFor();
+  await custom.getByRole('button', { name: 'Done' }).click();
+  assert.equal(await page.locator('#rp-bills').count(), 0);
+
+  // Filters: leave the card out.
+  const filtersBtn = page.getByRole('button', { name: /^Filters/ });
+  await filtersBtn.click();
+  await page.waitForFunction(() => document.querySelector('button.collapsible-toggle[aria-expanded="true"] .collapsible-title')?.textContent === 'Filters' || [...document.querySelectorAll('button.collapsible-toggle')].some((b) => b.textContent?.startsWith('Filters') && b.getAttribute('aria-expanded') === 'true'));
+  await page.getByRole('checkbox', { name: 'Leave out Sample Credit Card' }).dispatchEvent('click'); // toasts may sit over it
+  await page.getByText(/Filtered \(1 choice\)/).waitFor();
+
+  // Exports.
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()]);
+  const csvText = readFileSync(await csv.path(), 'utf8');
+  assert.match(csvText, /^Section,Item,Value/);
+  assert.match(csvText, /Spending \(purchases less refunds\)/);
+  assert.ok(!csvText.split('\r\n').some((l) => l.startsWith('Bills,')), 'hidden sections are not exported');
+  const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PDF' }).click()]);
+  const pdfText = readFileSync(await pdf.path(), 'latin1');
+  assert.ok(pdfText.startsWith('%PDF-1.4') && pdfText.trimEnd().endsWith('%%EOF'));
+  await page.getByRole('checkbox', { name: 'Leave out Sample Credit Card' }).dispatchEvent('click'); // toasts may sit over it
+
+  // Preferences persist after reload.
+  await page.reload();
+  await page.getByRole('heading', { name: 'Overview' }).waitFor();
+  assert.equal(await page.locator('#rp-bills').count(), 0);
+
+  // Monthly review: resume the sample review, add a win, save, come back, complete.
+  const tabs = page.getByRole('navigation', { name: 'Report views' });
+  await tabs.getByRole('button', { name: 'Monthly review', exact: true }).click();
+  await page.getByText('3 of 9 steps done.').waitFor();
+  await page.getByRole('heading', { name: 'Review bills and subscriptions' }).waitFor();
+  await page.getByRole('button', { name: 'Done, next step' }).click();
+  await page.getByRole('heading', { name: 'Update debt balances' }).waitFor();
+  await page.getByRole('button', { name: /Identify financial accomplishments/ }).click();
+  await page.getByLabel('Something that went well').fill('Cooked at home most nights');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByText('Cooked at home most nights').waitFor();
+  await page.getByRole('button', { name: 'Save and stop for now' }).click();
+  await page.reload();
+  await page.getByRole('heading', { name: 'Identify financial accomplishments' }).waitFor();
+  await page.getByText('Cooked at home most nights').waitFor();
+  await page.getByRole('button', { name: 'Done, next step' }).click();
+  await page.getByRole('heading', { name: 'Identify one area for improvement' }).waitFor();
+  await page.getByLabel('One area to focus on next month').fill('Plan meals each week');
+  await page.getByRole('button', { name: 'Done, next step' }).click();
+  await page.getByRole('heading', { name: "Prepare next month's budget" }).waitFor();
+  await page.getByLabel('Reflections on the month').fill('A calm month.');
+  await page.getByRole('button', { name: 'Complete the review' }).click();
+  await page.getByText(/^Completed .* Kept as it was/).first().waitFor();
+  await page.getByText('A calm month.').first().waitFor();
+  await page.getByText('Plan meals each week').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-reports-review.png`, fullPage: true });
+
+  // Habits: mark one by hand; turning habits off hides the tab.
+  await tabs.getByRole('button', { name: 'Habits', exact: true }).click();
+  await page.getByRole('button', { name: 'Mark done for this week' }).first().click();
+  await page.getByRole('button', { name: 'Unmark this week' }).first().waitFor();
+  await page.getByText(/Done \d+ times? in all/).first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-reports-habits.png`, fullPage: true });
+  await page.getByRole('button', { name: /^Choose habits/ }).click();
+  await page.getByRole('switch', { name: 'Track habits' }).click();
+  await page.getByRole('heading', { name: 'Overview' }).waitFor();
+  assert.equal(await tabs.getByRole('button', { name: 'Habits', exact: true }).count(), 0);
+
+  // Mobile: no sideways scrolling.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}#/reports`);
+  await page.getByRole('heading', { name: 'Overview' }).waitFor();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
+  await page.screenshot({ path: `${SHOTS}/mobile-reports.png`, fullPage: true });
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -1633,6 +1784,37 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await axeCheck(`[${theme}] calendar focus mode`);
     await page.getByRole('button', { name: 'Leave focus mode' }).click();
     await calTabs.waitFor();
+
+    // Reports: summary, detailed with charts and as tables, drill-down, customize, review, habits.
+    await page.goto(`${BASE}#/reports`);
+    await page.locator('h1').waitFor();
+    await page.getByRole('radio', { name: 'Summary', exact: true }).click();
+    await page.getByRole('heading', { name: 'What went well' }).waitFor();
+    await axeCheck(`[${theme}] reports summary`);
+    await page.getByRole('radio', { name: 'Detailed', exact: true }).click();
+    await page.getByRole('heading', { name: 'Overview' }).waitFor();
+    const filtersToggle = page.locator('button.collapsible-toggle').filter({ hasText: 'Filters' }).first();
+    if ((await filtersToggle.getAttribute('aria-expanded')) !== 'true') await filtersToggle.click();
+    for (const d of await page.locator('details.rp-evidence').all()) await d.evaluate((el) => { el.open = true; });
+    await axeCheck(`[${theme}] reports detailed`);
+    while (await page.getByRole('button', { name: 'Show as table' }).count()) await page.getByRole('button', { name: 'Show as table' }).first().click();
+    await axeCheck(`[${theme}] reports tables`);
+    await page.getByRole('button', { name: /^Income received: .*Show the records/ }).click();
+    await page.getByRole('dialog', { name: 'Income received' }).waitFor();
+    await axeCheck(`[${theme}] reports drill-down`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Customize' }).click();
+    await page.getByRole('dialog', { name: 'Customize the report' }).waitFor();
+    await axeCheck(`[${theme}] reports customize`);
+    await page.keyboard.press('Escape');
+    const rpTabs = page.getByRole('navigation', { name: 'Report views' });
+    await rpTabs.getByRole('button', { name: 'Monthly review', exact: true }).click();
+    await page.getByRole('heading', { name: /^Review for/ }).waitFor();
+    await axeCheck(`[${theme}] reports monthly review`);
+    await rpTabs.getByRole('button', { name: 'Habits', exact: true }).click();
+    await page.getByRole('heading', { name: 'Log transactions' }).waitFor();
+    await axeCheck(`[${theme}] reports habits`);
+    await rpTabs.getByRole('button', { name: 'Report', exact: true }).click();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);

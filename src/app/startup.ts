@@ -8,6 +8,7 @@ import { ensureBillOccurrences } from '../finance/bills';
 import { loadFinanceData } from '../finance/data';
 import { calendarNotification } from '../finance/calendarPriorities';
 import { ensureSubscriptionPrices } from '../finance/subscriptionActions';
+import { refreshSnapshots } from '../finance/reports/reportActions';
 import { individualNotices, subscriptionReminderSummary } from '../finance/subscriptionReminders';
 
 /** Quiet housekeeping when the app opens. Failures here never block the app. */
@@ -17,10 +18,17 @@ export async function runStartupTasks(): Promise<void> {
     await syncSubscriptions();
     await dailySnapshotIfDue();
     await takeDailySnapshots();
+    await reportSnapshots();
     await pruneActivity();
   } catch (error) {
     console.warn('Startup housekeeping skipped:', error);
   }
+}
+
+/** Month-end report figures: last month's kept once, this month's refreshed. */
+async function reportSnapshots(): Promise<void> {
+  const settings = await getSettings();
+  await refreshSnapshots({ today: today(), weekStartsOn: settings.weekStartsOn, warnAtBps: settings.spending.warnAtBps });
 }
 
 const NOTIFIED_KEY = 'steady.lastNotified';
