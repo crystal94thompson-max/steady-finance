@@ -227,7 +227,7 @@ describe('entering transactions', () => {
     expect(transaction.tags).toEqual(['work', 'food']);
     const edited = await updateTransaction(transaction.id, { amountCents: 1_500, planned: 'unplanned' });
     expect(edited.transaction).toMatchObject({ amountCents: 1_500, planned: 'unplanned', tags: ['work', 'food'] });
-    const copy = await duplicateTransaction(transaction.id);
+    const copy = await duplicateTransaction(transaction.id, { date: TODAY });
     expect(copy.transaction).toMatchObject({ date: TODAY, amountCents: 1_500, description: 'Lunch' });
     const undo = await deleteTransaction(transaction.id);
     expect(await db.transactions.get(transaction.id)).toBeUndefined();

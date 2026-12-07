@@ -58,6 +58,16 @@ async function freshPage(options = {}) {
 
 const MODULE_LABELS = ['Dashboard', 'Accounts', 'Bills', 'Subscriptions', 'Spending', 'Paycheck Planner', 'Debt Management', 'Savings & Goals', 'Financial Calendar', 'Reports', 'Settings'];
 
+/** Opens the calendar's date-range view from `fromDays` to `toDays` around today and returns its list. */
+async function calendarRange(page, fromDays, toDays) {
+  const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  await page.goto(`${BASE}#/calendar`);
+  await page.getByRole('navigation', { name: 'Calendar views' }).getByRole('button', { name: 'Date range', exact: true }).click();
+  await page.getByLabel(/^From/).fill(iso(fromDays));
+  await page.getByLabel(/^To/).fill(iso(toDays));
+  return page.locator('.fc-rows');
+}
+
 async function openSettingsSection(page, title) {
   const toggle = page.getByRole('button', { name: new RegExp(`^${title}`) });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
@@ -567,7 +577,7 @@ await test('bills with sample data: reports, calendar, paycheck plan and screens
   assert.equal(await yearly.getByText('Sample Student Loan', { exact: false }).count(), 1);
 
   await page.goto(`${BASE}#/calendar`);
-  await page.locator('.month-cal-grid').waitFor();
+  await page.locator('.fc-month-grid').waitFor();
   await page.screenshot({ path: `${SHOTS}/desktop-financial-calendar.png`, fullPage: true });
   await page.goto(`${BASE}#/paycheck`);
   await page.getByRole('navigation', { name: 'Paycheck planner views' }).getByRole('button', { name: 'Income', exact: true }).click();
@@ -965,9 +975,9 @@ await test('paycheck planner: income, rent split, plan, receive, envelopes, remi
   await tabs.getByRole('button', { name: 'Forecast', exact: true }).click();
   await page.getByText('Actual now, projected after').waitFor();
   await page.screenshot({ path: `${SHOTS}/desktop-paycheck-forecast.png`, fullPage: true });
-  await page.goto(`${BASE}#/calendar`);
-  await page.getByText(/Paid: Day job/).first().waitFor();
-  await page.getByText(/Payday: Day job .* expected/).first().waitFor();
+  const payRows = await calendarRange(page, -30, 45);
+  await payRows.getByRole('button', { name: /Day job paycheck.*· Received/ }).first().waitFor();
+  await payRows.getByRole('button', { name: /Day job payday.*Expected \(not received yet\)/ }).first().waitFor();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}#/paycheck`);
@@ -1070,8 +1080,8 @@ await test('debt: add a card, type-aware form, payment plan, payment once, split
   await page.reload();
   await tabs.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByText('Now following: My plan (smallest balance first).').waitFor();
-  await page.goto(`${BASE}#/calendar`);
-  await page.getByText(/Lamp payment 1 of 4/).first().waitFor();
+  const debtRows = await calendarRange(page, -45, 120);
+  await debtRows.getByText(/Lamp.*1 of 4/).first().waitFor();
 
   // Monthly check-in: one step at a time, saved.
   await page.goto(`${BASE}#/debt`);
@@ -1223,13 +1233,112 @@ await test('savings: goal, transfer, duplicate catch, withdrawal, envelopes, pau
   await page.getByRole('button', { name: 'Envelope 5, $10.00, done' }).waitFor();
 
   // Dates go on the calendar, and the report sums it up.
-  await page.goto(`${BASE}#/calendar`);
-  await page.getByText(/Planned expense: Car insurance/).first().waitFor({ timeout: 5000 }).catch(async () => {
-    await page.getByRole('button', { name: /Next month/ }).first().click();
-    await page.getByText(/Planned expense: Car insurance/).first().waitFor();
-  });
+  const saveRows = await calendarRange(page, 0, 400);
+  await saveRows.getByRole('button', { name: /Car insurance/ }).first().waitFor();
   await page.goto(`${BASE}#/reports`);
   await page.getByRole('heading', { name: 'Savings' }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+await test('calendar: events from records, details and payment, duplicate catch, custom task, routine progress, saved view and filters, export, focus', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Demo mode');
+  await page.getByRole('switch', { name: 'Show sample data' }).click();
+  await page.getByText('Demo mode is on.', { exact: true }).waitFor();
+  await page.goto(`${BASE}#/calendar`);
+  await page.getByRole('heading', { level: 1, name: 'Financial Calendar' }).waitFor();
+  const tabs = page.getByRole('navigation', { name: 'Calendar views' });
+
+  // Upcoming list: bills, paydays and routines come straight from their records.
+  await tabs.getByRole('button', { name: 'Upcoming list', exact: true }).click();
+  const list = page.locator('.fc-rows');
+  await list.getByRole('button', { name: /^Sample Rent/ }).first().waitFor();
+  await list.getByRole('button', { name: /^Sample Job payday/ }).first().waitFor();
+  assert.ok(await page.getByText('expected', { exact: true }).count() > 0, 'expected pay is labelled as expected');
+
+  // A bill: details open in place, the payment form opens from there, and the due date is never movable.
+  await list.getByRole('button', { name: /^Sample Rent/ }).first().click();
+  const details = page.getByRole('dialog', { name: 'Sample Rent' });
+  await details.getByText('Payment status').waitFor();
+  assert.equal(await details.getByRole('heading', { name: 'Move to another day' }).count(), 0);
+  await details.getByText('The date comes from the record and is not moved from the calendar.', { exact: false }).waitFor();
+  await details.getByRole('button', { name: 'Record payment' }).click();
+  await page.getByRole('dialog', { name: 'Record a bill payment' }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(page.url().includes('#/calendar'), 'still on the calendar');
+
+  // The same rent as a custom event is caught as a duplicate.
+  await page.getByRole('button', { name: 'Add event' }).click();
+  const form = page.getByRole('dialog', { name: 'Add a calendar event' });
+  await form.getByRole('textbox', { name: /^Name/ }).fill('Sample Rent');
+  const rentDay = new Date(); rentDay.setDate(rentDay.getDate() + 6);
+  await form.getByLabel(/^Date/).fill(`${rentDay.getFullYear()}-${String(rentDay.getMonth() + 1).padStart(2, '0')}-${String(rentDay.getDate()).padStart(2, '0')}`);
+  await form.getByRole('combobox', { name: /^Money/ }).selectOption('out');
+  await form.getByRole('textbox', { name: /^Amount/ }).fill('1200');
+  await form.getByRole('button', { name: 'Add event' }).click();
+  await form.getByText('This may already be on the calendar').waitFor();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+
+  // A custom task for today: tick it off from its details.
+  await page.getByRole('button', { name: 'Add event' }).click();
+  await form.getByRole('textbox', { name: /^Name/ }).fill('Call the bank');
+  await form.getByRole('switch', { name: 'It is a task to tick off' }).click();
+  await form.getByRole('button', { name: 'Add event' }).click();
+  await form.waitFor({ state: 'hidden' });
+  await tabs.getByRole('button', { name: 'Day agenda', exact: true }).click();
+  await page.locator('.fc-agenda').getByRole('button', { name: /^Call the bank/ }).click();
+  const task = page.getByRole('dialog', { name: 'Call the bank' });
+  await task.getByRole('heading', { name: 'Move to another day' }).waitFor();
+  await task.getByRole('button', { name: 'Mark done' }).click();
+  await task.getByRole('button', { name: 'Reopen' }).waitFor();
+  await page.keyboard.press('Escape');
+
+  // A routine: tick a step, move it to another day, and the tick is kept after reloading.
+  await page.getByRole('button', { name: /^Next: .*1 of 3 done/ }).click();
+  const routine = page.getByRole('dialog', { name: 'Sample weekly money review' });
+  await routine.getByText('Steps (1 of 3)').waitFor();
+  await routine.getByText('Reconcile account balances').click();
+  await routine.getByText('Steps (2 of 3)').waitFor();
+  await routine.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.getByRole('button', { name: /^Next: .*2 of 3 done/ }).waitFor();
+
+  // The chosen view is saved; filters are saved too.
+  await tabs.getByRole('button', { name: 'Week', exact: true }).click();
+  await page.getByRole('button', { name: 'Always open this view' }).click();
+  const filtersToggle = page.getByRole('button', { name: /^Filters/ });
+  if ((await filtersToggle.getAttribute('aria-expanded')) !== 'true') await filtersToggle.click();
+  await page.getByRole('checkbox', { name: 'Bills' }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.fc-check')].some((l) => l.textContent.trim() === 'Bills' && !l.querySelector('input').checked));
+  await page.reload();
+  assert.equal(await tabs.getByRole('button', { name: 'Week', exact: true }).getAttribute('aria-current'), 'page');
+  assert.equal(await page.getByRole('checkbox', { name: 'Bills' }).isChecked(), false);
+  await tabs.getByRole('button', { name: 'Upcoming list', exact: true }).click();
+  assert.equal(await page.locator('.fc-rows').getByRole('button', { name: /^Sample Rent/ }).count(), 0);
+  await page.getByRole('button', { name: 'Show everything' }).click();
+
+  // Cash flow is labelled as a projection; reminders say they only work while Steady is open.
+  await page.getByText('In everyday accounts now (actual)').waitFor();
+  await page.getByText('Expected income (not received yet)', { exact: true }).first().waitFor();
+  await page.getByText('Nothing is sent when Steady is closed.', { exact: false }).first().waitFor();
+
+  // Export: a calendar file, without amounts unless asked for.
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const exp = page.getByRole('dialog', { name: 'Export to another calendar' });
+  const [download] = await Promise.all([page.waitForEvent('download'), exp.getByRole('button', { name: /^Download/ }).click()]);
+  const ics = readFileSync(await download.path(), 'utf8');
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('SUMMARY:Sample Rent'));
+  assert.ok(!/SUMMARY:[^\r\n]*\$/.test(ics), 'no amounts by default');
+
+  // Focus mode: one thing at a time.
+  await page.getByRole('button', { name: 'Focus mode' }).click();
+  await page.getByRole('heading', { name: 'One thing at a time' }).waitFor();
+  await page.getByRole('button', { name: 'Not now, show the next one' }).click();
+  await page.getByRole('button', { name: 'Show the whole calendar' }).click();
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -1493,6 +1602,37 @@ await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with
     await axeCheck(`[${theme}] savings check-in`);
     await page.keyboard.press('Escape');
     await saveTabs.getByRole('button', { name: 'Overview', exact: true }).click();
+
+    // Calendar: every view, the event details, the add-event form, export and focus mode.
+    await page.goto(`${BASE}#/calendar`);
+    await page.locator('h1').waitFor();
+    const calTabs = page.getByRole('navigation', { name: 'Calendar views' });
+    for (const view of ['Week', 'Day agenda', 'Upcoming list', 'Paycheck timeline', 'Date range', 'Month']) {
+      await calTabs.getByRole('button', { name: view, exact: true }).click();
+      await axeCheck(`[${theme}] calendar ${view.toLowerCase()}`);
+    }
+    await page.locator('.fc-chip').first().click();
+    await page.locator('dialog[open]').waitFor();
+    await axeCheck(`[${theme}] calendar event details`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Add event' }).click();
+    await page.getByRole('dialog', { name: 'Add a calendar event' }).waitFor();
+    await axeCheck(`[${theme}] calendar add event`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Export to another calendar' }).waitFor();
+    await axeCheck(`[${theme}] calendar export`);
+    await page.keyboard.press('Escape');
+    for (const section of ['Filters', 'Calendar settings', 'Custom events']) {
+      const t = page.locator('button.collapsible-toggle').filter({ hasText: section }).first();
+      if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click();
+    }
+    await axeCheck(`[${theme}] calendar settings and filters`);
+    await page.getByRole('button', { name: 'Focus mode' }).click();
+    await page.getByRole('heading', { name: 'One thing at a time' }).waitFor();
+    await axeCheck(`[${theme}] calendar focus mode`);
+    await page.getByRole('button', { name: 'Leave focus mode' }).click();
+    await calTabs.waitFor();
   }
   if (problems.length) console.log('      ' + problems.join('\n      '));
   assert.equal(problems.length, 0, `${problems.length} accessibility problems`);
@@ -1549,6 +1689,13 @@ await test('screenshots for review (desktop, light and dark)', async () => {
     await page.screenshot({ path: `${SHOTS}/desktop-savings-${file}-dark.png`, fullPage: true });
   }
   await page.getByRole('navigation', { name: 'Savings views' }).getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.goto(`${BASE}#/calendar`);
+  for (const [view, file] of [['Month', 'month'], ['Week', 'week'], ['Paycheck timeline', 'paydays']]) {
+    await page.getByRole('navigation', { name: 'Calendar views' }).getByRole('button', { name: view, exact: true }).click();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SHOTS}/desktop-calendar-${file}-dark.png`, fullPage: true });
+  }
+  await page.getByRole('navigation', { name: 'Calendar views' }).getByRole('button', { name: 'Month', exact: true }).click();
   await page.goto(`${BASE}#/accounts`);
   await page.getByRole('article', { name: 'Sample Checking' }).waitFor();
   await page.waitForTimeout(300);

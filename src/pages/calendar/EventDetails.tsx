@@ -122,7 +122,7 @@ function EventDetailsBody({ e, data, prefs, today, onClose, onAction, onEditCust
           <div className="row">
             {pay && <Button variant="primary" icon={TYPE_ICON[e.type]} onClick={() => onAction(pay.request)}>{pay.label}</Button>}
             {!e.completed && (e.isTask || e.type === 'routine') && <Button variant={pay ? 'secondary' : 'primary'} icon="check" onClick={() => run(() => completeEvent(e))}>Mark done</Button>}
-            {e.completed && (e.type === 'routine' || (e.type === 'custom' && e.isTask)) && <Button icon="restore" onClick={() => run(() => reopenEvent(e))}>Reopen</Button>}
+            {e.completed && (e.type === 'routine' || e.type === 'custom') && <Button icon="restore" onClick={() => run(() => reopenEvent(e))}>Reopen</Button>}
             {e.type === 'payday' && <Link className="btn btn-secondary btn-md" to="/paycheck" onClick={onClose}><Icon name="paycheck" size={18} /> Open the Paycheck Planner</Link>}
             {e.source?.table === 'calendarEvents' && (
               <>

@@ -6,6 +6,7 @@ import { takeDailySnapshots } from '../finance/accounts';
 import { billReminderSummary } from '../finance/billReminders';
 import { ensureBillOccurrences } from '../finance/bills';
 import { loadFinanceData } from '../finance/data';
+import { calendarNotification } from '../finance/calendarPriorities';
 import { ensureSubscriptionPrices } from '../finance/subscriptionActions';
 import { individualNotices, subscriptionReminderSummary } from '../finance/subscriptionReminders';
 
@@ -52,6 +53,20 @@ export async function maybeNotify(): Promise<void> {
   }
   const parts = [bills.text, subs.text, reminderText].filter(Boolean);
   new Notification('Steady', { body: `${parts.join(' ')} Open Steady to see them together.`, tag: 'steady-daily' });
+}
+
+/**
+ * One calendar notification a day at most, outside quiet hours, and only while Steady is open in a
+ * browser tab (it is checked when the app opens and every 15 minutes while it stays open).
+ */
+export async function maybeNotifyCalendar(): Promise<void> {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const settings = await getSettings();
+  const todayDate = today();
+  const body = calendarNotification(await loadFinanceData(), settings, todayDate);
+  if (!body) return;
+  await updateSettings({ calendar: { reminders: { lastNotified: todayDate } } });
+  new Notification('Steady calendar', { body, tag: 'steady-calendar' });
 }
 
 /** Bring bill due dates up to date when the app opens (also kept in sync while it is open). */

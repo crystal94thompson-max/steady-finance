@@ -24,9 +24,8 @@
 .fc-chip:hover { border-color: var(--fc-fg, var(--border-strong)); }
 .fc-chip-text { min-width: 0; overflow-wrap: anywhere; }
 .fc-chip-title { font-weight: 600; }
-.fc-chip-status, .fc-chip-date { color: var(--text-muted); }
+.fc-chip-status, .fc-chip-date { color: var(--text); font-weight: 400; }
 .fc-chip.is-done .fc-chip-title { text-decoration: line-through; text-decoration-thickness: 1px; }
-.fc-chip.is-done { opacity: 0.8; }
 .fc-chip.is-overdue { border-color: var(--danger-strong); }
 .fc-chip.is-overdue svg { color: var(--danger-strong); }
 .fc-chip.is-estimate { border-style: dashed; border-left-style: dashed; }

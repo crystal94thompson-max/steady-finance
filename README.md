@@ -41,8 +41,8 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 276 unit + UI tests (Vitest, jsdom, fake IndexedDB)
-npm run build && npm run test:e2e   # 21 browser tests in Chromium, incl. axe accessibility
+npm test             # 301 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm run build && npm run test:e2e   # 22 browser tests in Chromium, incl. axe accessibility
 ```
 
 The end-to-end suite covers: all 11 sections load, first run is empty, records persist
@@ -111,6 +111,29 @@ For the Phase 2 dashboard, the tests also check:
   open, and focus mode on
 - there is no sideways scrolling on a phone
 
+For Phase 10 (the financial calendar), the browser test loads the sample data and finds
+bills and paydays in the upcoming list straight from their records. It opens a bill's details
+without leaving the calendar and starts its payment form from there; a bill offers no way to
+move its due date. Adding the same rent as a custom event is caught as a duplicate. A custom
+task is ticked off and reopened. A routine step is ticked, the routine is moved to another day,
+and the tick is still there after a reload. The chosen view and filters survive a reload. The
+cash-flow figures are labelled as actual or expected, and the reminders note says nothing is
+sent when Steady is closed. The .ics export leaves amounts out by default, and focus mode
+steps through one event at a time. Every calendar view, the details, add-event and export
+dialogs, the filters and settings, and focus mode pass axe in light and dark mode.
+
+Unit tests cover event generation from every record type, and changes to a bill flowing through.
+They check expected pay kept apart from received pay, filters and the daily agenda, and that
+duplicates are caught and bill dates never move. Tasks can be moved, given notes and reminders,
+and undone, including tasks from the reminders table. Routines are tested on month-end days,
+leap years and paydays, with run progress, moves, pauses, turning off, skipping and the latest
+missed run. Other tests cover a daylight-saving change, cash flow and shortfalls, why a
+projection is not ready yet, and the payday breakdown with allocations. Reminders are tested
+with reminder days, the daily limit, summaries, quiet hours, snoozing and dismissing.
+The Dashboard items and the once-a-day device notification are tested too. So are .ics
+escaping and line folding, focus order, persistence after a reopen, and the version 9 → 10
+upgrade.
+
 The unit tests cover every calculation:
 - ledger and derived balances
 - monthly overview
@@ -166,6 +189,94 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Financial calendar (Phase 10)
+
+- **One calendar for everything.** Paydays, bills, subscription renewals, debt and installment
+  payments, savings contributions, planned-expense deadlines, free trials ending, last days to
+  cancel, promotional rates ending, goal dates, routines, tasks and your own events.
+  - Each comes from its own record when the calendar is shown, so a change made anywhere in
+    Steady shows up straight away and nothing is copied or counted twice.
+  - Each kind has its own icon, a written label and a colour you can change.
+  - Estimates (such as a payoff date) are marked as estimates.
+- **Views.** Month, week, a day agenda, an upcoming list (7 to 90 days), a paycheck timeline and
+  any date range. The view you choose to open in is saved.
+- **Event details in place.** Clicking an event opens a dialog showing:
+  - its name, date, expected and actual amounts, account and category;
+  - payment status and funding (set aside, planned or not yet);
+  - its reminder days, the related record and its notes.
+  From the dialog you can:
+  - record a bill payment, subscription charge, debt payment, paycheck or savings
+    contribution, using the same forms as the Dashboard;
+  - tick off a task or routine, or move it to another day;
+  - snooze or dismiss its reminder, change its reminder days, or add a note for that date.
+- **Due dates stay put.** Bill, subscription, debt and payday dates are never moved from the
+  calendar. Moving a task or routine never moves a due date.
+- **Daily agenda.** Fixed sections, always in the same order, each of which can be folded:
+  - anything still open from earlier days;
+  - income expected, kept apart from income received;
+  - payments still to make, kept apart from payments made;
+  - savings, tasks and routines, and other dates;
+  - the day's totals and its projected end-of-day balance.
+- **Cash-flow projection.** A day-by-day projected balance for your everyday accounts over
+  2 to 12 weeks:
+  - It starts from the balances you entered, adds paychecks on their expected dates, and
+    takes away bills and payments still due.
+  - It labels what is actual, what is expected and what is a projection. Expected pay is
+    never counted as money you have.
+  - The first projected shortfall is flagged, per account or in total.
+  - The assumptions are listed, and planned savings and custom events can be left out.
+  - When there is not enough information yet (no everyday account with a balance), it says
+    so instead of guessing.
+- **Paydays.** Each payday shows the paycheck amount, what is assigned to it, what is set aside
+  or planned, what is short before the next payday and what is not assigned yet. It links to
+  the Paycheck Planner.
+- **Filters.** Income, bills, subscriptions, debt, savings, routines and tasks, custom events,
+  completed, overdue, single accounts and categories. Filters are saved; the projection and
+  reminders always use everything.
+- **Routines.** Ready-made daily, weekly, payday and monthly routines with the suggested steps,
+  or your own. Each can be edited, paused (until a date or until resumed), turned off or
+  removed. Ticks are saved step by step, so a routine can be finished later or moved to
+  another day without losing progress.
+- **Custom events.** One-off or repeating, with or without an amount, optionally counted in the
+  projection, optionally a task. Steady warns before adding something that looks like a bill,
+  subscription, debt payment or paycheck already on the calendar, and only adds it if you
+  confirm.
+- **Reminders.** They can be set:
+  - on the day, 1, 3 or 7 days before, or any number of days before, for each kind of event
+    or for one event;
+  - with a daily or weekly summary;
+  - with a daily limit, where the rest wait in the list;
+  - with quiet hours, snooze until later or tomorrow, and dismiss.
+
+  Calendar routines and custom events also appear in the Dashboard's priorities; bills,
+  paydays and other items keep their own Dashboard reminders, so nothing shows twice.
+  **Reminders only work while Steady is open.** An optional device notification (at most once
+  a day, outside quiet hours) can only appear while Steady is open in a browser tab. Nothing
+  is sent when the app is closed, because there is no background delivery.
+- **Export.** Download a .ics file for Google Calendar, Apple Calendar or Outlook.
+  - You choose the date range and whether to include completed events and alarms.
+  - Amounts are left out unless you include them.
+  - Event ids stay the same between exports, so a new export updates events instead of
+    adding them twice.
+  - Connected calendars are planned for later behind a `CalendarProvider` interface
+    (`finance/calendarSync.ts`). Steady connects to nothing outside the device today.
+- **Calm by design.** The layout is predictable, every icon has text with it, and colour only
+  repeats what the words already say. Sections fold away. Focus mode shows one thing at a
+  time, with "not now" to move on. Preferences are saved.
+- **Dates done carefully.** Month-end days fall on the last day of shorter months, leap years
+  are handled, and all dates are local calendar days, so daylight-saving changes do not move
+  events.
+- **Code.**
+  - `finance/calendar.ts`: event generation, filters, the agenda and focus.
+  - `calendarForecast.ts`: the cash-flow projection.
+  - `calendarPayday.ts`: the payday breakdown.
+  - `calendarRoutines.ts`: routine schedules.
+  - `calendarReminders.ts`: reminders.
+  - `calendarPriorities.ts`: Dashboard items and notifications.
+  - `calendarActions.ts`: changes, each with undo.
+  - `calendarSync.ts` and `lib/ics.ts`: export.
+  - `pages/calendar/`: the page.
 
 ## Savings, planned expenses and goals (Phase 9)
 
@@ -689,7 +800,7 @@ src/
 - **New field:** add it to the entity in `db/entities.ts` (and the type in `db/types.ts`).
   Non-indexed fields need no database migration.
 - **New indexed field or table:** add the next `this.version(n).stores({...})` in `db/database.ts`
-  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates; version 8 added debt rate history, installments, balance history, repayment plans, saved what-ifs and milestones; version 9 added goal milestones, savings challenges, challenge entries and savings rules), add the type to `RecordTables`, the table to `RECORD_TABLES`,
+  (never edit an earlier version; version 2 added debt payments and goal contributions; version 3 added account groups, reconciliations and balance snapshots, and moved balances to a ledger; version 4 added bill occurrences and monthly bill checklists; version 5 added subscription prices and reviews; version 6 added budget adjustments, purchase ideas, spending challenges and category rules; version 7 added paychecks, paycheck allocations, envelopes, allocation adjustments and allocation templates; version 8 added debt rate history, installments, balance history, repayment plans, saved what-ifs and milestones; version 9 added goal milestones, savings challenges, challenge entries and savings rules; version 10 added custom calendar events, calendar event states, financial routines and routine runs), add the type to `RecordTables`, the table to `RECORD_TABLES`,
   and an entity definition.
 - **New module:** add an entry to `MODULES` in `app/modules.tsx`, a page, and a route in `App.tsx`.
 - **Module features:** some module pages still use the generic `RecordManager` plus a

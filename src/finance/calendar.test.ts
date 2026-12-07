@@ -20,6 +20,7 @@ import { paydayBreakdown } from './calendarPayday';
 import { dueReminders, isQuietTime, reminderDigest } from './calendarReminders';
 import { scheduleDates } from './calendarRoutines';
 import { exportIcs } from './calendarSync';
+import { calendarNotification, calendarPriorityTasks } from './calendarPriorities';
 import { loadFinanceData } from './data';
 import { paycheckViews } from './income';
 import { saveAllocations } from './paycheckActions';
@@ -416,5 +417,35 @@ describe('focus, persistence and the upgrade', () => {
     expect(await upgraded.calendarEvents.count()).toBe(0);
     upgraded.close();
     await db.open();
+  });
+});
+
+describe('calendar items on the Dashboard and device notifications', () => {
+  it('adds due routines and custom tasks to Dashboard priorities without repeating module reminders', async () => {
+    await addRoutineTemplate('daily', addDays(TODAY, -3));
+    await saveCustomEvent({ title: 'Call the landlord', date: TODAY, isTask: true });
+    await repo('reminders').create({ title: 'Check statement', dueDate: TODAY, frequency: 'once', isRequired: true, done: false } as never);
+    const data = await loadFinanceData();
+    const tasks = calendarPriorityTasks(data, DEFAULT_SETTINGS, TODAY);
+    const titles = tasks.map((t) => t.title);
+    expect(titles).toContain('Daily money check');
+    expect(titles).toContain('Call the landlord');
+    // Tasks from the reminders table already have their own Dashboard item.
+    expect(titles).not.toContain('Check statement');
+    expect(tasks.every((t) => t.href === '/calendar')).toBe(true);
+    expect(calendarPriorityTasks(data, { ...DEFAULT_SETTINGS, calendar: { ...DEFAULT_SETTINGS.calendar, reminders: { ...DEFAULT_SETTINGS.calendar.reminders, enabled: false } } }, TODAY)).toEqual([]);
+  });
+
+  it('sends at most one notification a day, never in quiet hours, and only when turned on', async () => {
+    await saveCustomEvent({ title: 'Renew passport', date: TODAY, isTask: true });
+    const data = await loadFinanceData();
+    const on = { ...DEFAULT_SETTINGS, reminders: { ...DEFAULT_SETTINGS.reminders, enabled: true, browserNotifications: true }, calendar: { ...DEFAULT_SETTINGS.calendar, reminders: { ...DEFAULT_SETTINGS.calendar.reminders, notify: true } } };
+    const noon = new Date(2027, 0, 4, 12, 0);
+    const night = new Date(2027, 0, 4, 22, 30);
+    expect(calendarNotification(data, DEFAULT_SETTINGS, TODAY, noon)).toBeNull();
+    expect(calendarNotification(data, on, TODAY, noon)).toContain('Renew passport');
+    expect(calendarNotification(data, on, TODAY, night)).toBeNull();
+    const already = { ...on, calendar: { ...on.calendar, reminders: { ...on.calendar.reminders, lastNotified: TODAY } } };
+    expect(calendarNotification(data, already, TODAY, noon)).toBeNull();
   });
 });

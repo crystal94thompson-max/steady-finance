@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { BillScheduleSync } from './app/BillScheduleSync';
 import { SubscriptionPriceSync } from './app/SubscriptionPriceSync';
-import { maybeNotify, runStartupTasks } from './app/startup';
+import { maybeNotify, maybeNotifyCalendar, runStartupTasks } from './app/startup';
 import { AppShell } from './layout/AppShell';
 import { CalendarPage } from './pages/calendar/CalendarPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
@@ -37,7 +37,11 @@ const router = createHashRouter([{ path: '/', element: <AppShell />, children: [
 function Gate() {
   const { locked } = useLock();
   useEffect(() => {
-    if (!locked) void maybeNotify();
+    if (locked) return;
+    void maybeNotify();
+    void maybeNotifyCalendar();
+    const timer = window.setInterval(() => void maybeNotifyCalendar(), 15 * 60_000);
+    return () => window.clearInterval(timer);
   }, [locked]);
   return locked ? <LockScreen /> : (
     <>
