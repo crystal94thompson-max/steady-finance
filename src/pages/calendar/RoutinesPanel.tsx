@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/display';
-import { DateInput, Select, TextArea, TextInput } from '../../components/fields';
+import { DateInput, Select, TextArea, TextInput, Toggle } from '../../components/fields';
 import { Modal } from '../../components/Modal';
 import { CATEGORY_COLOR_OPTIONS, FREQUENCY_OPTIONS } from '../../db/entities';
 import type { FinancialRoutine, FinancialRoutineKind } from '../../db/types';
@@ -97,7 +97,7 @@ function PauseModal({ routine, today, onClose }: { routine: FinancialRoutine | n
   );
 }
 
-function RoutineFormModal({ open, routine, data, today, onClose }: { open: boolean; routine: FinancialRoutine | null; data: FinanceData; today: ISODate; onClose: () => void }) {
+export function RoutineFormModal({ open, routine, data, today, onClose }: { open: boolean; routine: FinancialRoutine | null; data: FinanceData; today: ISODate; onClose: () => void }) {
   const run = useUndoToast();
   const [name, setName] = useState(routine?.name ?? '');
   const [kind, setKind] = useState<FinancialRoutineKind>(routine?.kind ?? 'weekly');
@@ -108,6 +108,9 @@ function RoutineFormModal({ open, routine, data, today, onClose }: { open: boole
   const [startDate, setStart] = useState(routine?.startDate ?? today);
   const [steps, setSteps] = useState((routine?.steps ?? []).map((s) => s.label).join('\n'));
   const [color, setColor] = useState(routine?.color ?? '');
+  const [preferredTime, setTime] = useState(routine?.preferredTime ?? '');
+  const [duration, setDuration] = useState(routine?.durationMinutes ? String(routine.durationMinutes) : '');
+  const [remindersOn, setRemindersOn] = useState(routine?.remindersOn !== false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const submit = async (e: FormEvent) => {
@@ -119,6 +122,7 @@ function RoutineFormModal({ open, routine, data, today, onClose }: { open: boole
       // Keep each step's id when its wording is unchanged, so ticks already made stay ticked.
       steps: lines.map((label) => old.find((s) => s.label === label) ?? label),
       reminderOffsets: routine?.reminderOffsets ?? null, notes: routine?.notes ?? '',
+      preferredTime: preferredTime || null, durationMinutes: duration.trim() ? Number(duration) : null, remindersOn, templateId: routine?.templateId ?? null,
     };
     const found = validateRoutine(input);
     setErrors(found);
@@ -133,12 +137,18 @@ function RoutineFormModal({ open, routine, data, today, onClose }: { open: boole
         <div className="form-grid">
           <Select label="When" value={kind} onChange={(x) => setKind(x as FinancialRoutineKind)} options={(Object.keys(ROUTINE_KIND_LABELS) as FinancialRoutineKind[]).map((k) => ({ value: k, label: ROUTINE_KIND_LABELS[k] }))} />
           {kind === 'weekly' && <Select label="Day of the week" value={weekday} onChange={setWeekday} options={WEEKDAY_NAMES.map((n, i) => ({ value: String(i), label: n }))} error={errors.weekday} />}
-          {kind === 'monthly' && <TextInput label="Day of the month" value={monthDay} onChange={setMonthDay} inputMode="numeric" error={errors.monthDay} help="29, 30 or 31 use the last day in shorter months." />}
+          {(kind === 'monthly' || kind === 'quarterly' || kind === 'annual') && <TextInput label="Day of the month" value={monthDay} onChange={setMonthDay} inputMode="numeric" error={errors.monthDay} help="29, 30 or 31 use the last day in shorter months." />}
           {kind === 'payday' && <Select label="Which paydays" value={incomeSourceId} onChange={setIncome} options={active(data.incomeSources).map((s) => ({ value: s.id, label: s.name }))} placeholder="Every payday" />}
           {kind === 'custom' && <Select label="Repeats" value={frequency} onChange={(x) => setFrequency(x as Frequency)} options={FREQUENCY_OPTIONS.filter((o) => o.value !== 'once')} error={errors.frequency} />}
           <DateInput label="Starting" required value={startDate} onChange={setStart} error={errors.startDate} />
         </div>
+        {(kind === 'quarterly' || kind === 'annual') && <p className="small muted">{kind === 'quarterly' ? 'Repeats every three months' : 'Repeats every year'}, counting from the month it starts in.</p>}
         <TextArea label="Steps" required value={steps} onChange={setSteps} rows={5} help="One step per line." error={errors.steps} />
+        <div className="form-grid">
+          <TextInput label="Preferred time" type="time" value={preferredTime} onChange={setTime} error={errors.preferredTime} help="Its reminder comes at this time." />
+          <TextInput label="About how long (minutes)" inputMode="numeric" value={duration} onChange={setDuration} error={errors.durationMinutes} />
+        </div>
+        <Toggle label="Remind me about this routine" checked={remindersOn} onChange={setRemindersOn} help="Reminder days follow the routine settings under Automation." />
         <Select label="Colour" value={color} onChange={setColor} options={CATEGORY_COLOR_OPTIONS} placeholder="Same as other routines" />
         <div className="row">
           <Button type="submit" variant="primary">{routine ? 'Save changes' : 'Create routine'}</Button>

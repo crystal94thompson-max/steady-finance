@@ -44,6 +44,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     root.dataset.density = settings.density;
     root.dataset.hideAmounts = String(settings.hideAmounts);
     root.dataset.reduceMotion = String(settings.reduceMotion === 'on');
+    root.dataset.contrast = settings.contrast;
+    root.dataset.accent = settings.accent;
+    root.dataset.mode = settings.interfaceMode;
     root.lang = settings.locale.split('-')[0] || 'en';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolvedTheme === 'dark' ? '#18181b' : '#f7f4f1');
   }, [resolvedTheme, settings]);

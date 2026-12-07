@@ -17,6 +17,7 @@ import { addMonthsToKey, monthKeyOf, weekStart } from '../period';
 import { budgetStatuses } from '../spending';
 import { suggestAllocations } from '../allocations';
 import { duplicatePairs, ruleMatchesNow, uncertainEntries } from './assistant';
+import { consistencyView } from './consistency';
 import {
   AUTOMATION_BY_KEY, AUTOMATIONS, FAILURE_NOTICE_AFTER, KIND_FOR_TYPE, retryDelayMinutes, settingsFor, type AutomationDef,
 } from './definitions';
@@ -528,8 +529,28 @@ export async function runAutomations(options: CycleOptions = {}): Promise<Automa
       body: `Steady was closed for about ${longestGap} days. Automations ran once to catch up, and reminders that came due meanwhile were combined into one per item. Nothing was paid or changed on your behalf.`,
     }, null, 0);
   }
+  if (!options.only && settings.consistency.enabled && settings.consistency.progressNotes) await progressNotes(now, settings);
   await pruneHistory(now);
   return runs;
+}
+
+const ROUND_NUMBERS = [10, 25, 50, 100, 250, 500, 1000];
+
+/** Optional: one quiet note when a total passes a round number. Each number is noted once, ever. */
+async function progressNotes(now: Date, settings: AppSettings): Promise<void> {
+  try {
+    const view = consistencyView(await loadFinanceData(), localDate(now), settings.weekStartsOn);
+    for (const line of view.lines) {
+      const reached = ROUND_NUMBERS.filter((n) => line.total >= n).pop();
+      if (!reached) continue;
+      await addNotification({
+        dedupeKey: `progress|${line.key}|${reached}`, kind: 'system', category: 'info', href: '/routines', eventDate: null, source: null,
+        title: `${line.label}: ${reached}`, body: `You have reached ${reached}. This count only ever goes up.`,
+      }, null, 0);
+    }
+  } catch (error) {
+    console.warn('Progress notes skipped:', error);
+  }
 }
 
 /** Keeps 90 days of history, and only a week of runs that found nothing to do. */

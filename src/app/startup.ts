@@ -3,13 +3,10 @@ import { dailySnapshotIfDue } from '../db/backup';
 import { getSettings, updateSettings } from '../db/settings';
 import { today } from '../lib/dates';
 import { takeDailySnapshots } from '../finance/accounts';
-import { billReminderSummary } from '../finance/billReminders';
 import { ensureBillOccurrences } from '../finance/bills';
-import { loadFinanceData } from '../finance/data';
-import { calendarNotification } from '../finance/calendarPriorities';
 import { ensureSubscriptionPrices } from '../finance/subscriptionActions';
+import { deliverDeviceNotifications, runAutomations } from '../finance/automation/engine';
 import { refreshSnapshots } from '../finance/reports/reportActions';
-import { individualNotices, subscriptionReminderSummary } from '../finance/subscriptionReminders';
 
 /** Quiet housekeeping when the app opens. Failures here never block the app. */
 export async function runStartupTasks(): Promise<void> {
@@ -31,50 +28,19 @@ async function reportSnapshots(): Promise<void> {
   await refreshSnapshots({ today: today(), weekStartsOn: settings.weekStartsOn, warnAtBps: settings.spending.warnAtBps });
 }
 
-const NOTIFIED_KEY = 'steady.lastNotified';
-
 /**
- * At most one round of device notifications per day, only if turned on. By default this is a
- * single summary of upcoming bills and subscriptions (never one alert per bill). People who
- * prefer it can get one notice per subscription instead. Nothing is ever paid or canceled.
+ * Automations: due dates, reminders and messages. Runs when Steady opens and every few minutes
+ * while it stays open. Reminders cannot arrive while Steady is closed; anything missed in the
+ * meantime is caught up once (never one message per missed day). Nothing is ever paid,
+ * confirmed, cancelled or moved.
  */
-export async function maybeNotify(): Promise<void> {
-  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const settings = await getSettings();
-  if (!settings.reminders.enabled || !settings.reminders.browserNotifications) return;
-  const todayDate = today();
-  if (localStorage.getItem(NOTIFIED_KEY) === todayDate) return;
-  const data = await loadFinanceData();
-  const billsSnoozed = !!settings.bills.summarySnoozedUntil && settings.bills.summarySnoozedUntil > todayDate;
-  const subsSnoozed = !!settings.subscriptions.summarySnoozedUntil && settings.subscriptions.summarySnoozedUntil > todayDate;
-  const bills = billsSnoozed ? { items: [], text: '' } : billReminderSummary(data, settings, todayDate);
-  const subs = subsSnoozed ? { items: [], text: '', totalCents: 0 } : subscriptionReminderSummary(data, settings, todayDate);
-  const reminders = data.reminders.filter((r) => !r.archived && !r.done && r.isRequired && r.dueDate <= todayDate).length;
-  if (bills.items.length === 0 && subs.items.length === 0 && reminders === 0) return;
-  localStorage.setItem(NOTIFIED_KEY, todayDate);
-  const reminderText = reminders ? `${reminders} ${reminders === 1 ? 'reminder' : 'reminders'} for today.` : '';
-  if (settings.subscriptions.notifyStyle === 'individual' && subs.items.length > 0) {
-    individualNotices(subs, todayDate).forEach((body, i) => new Notification('Steady', { body, tag: `steady-sub-${i}` }));
-    const rest = [bills.text, reminderText].filter(Boolean);
-    if (rest.length) new Notification('Steady', { body: `${rest.join(' ')} Open Bills to see them together.`, tag: 'steady-daily' });
-    return;
+export async function runAutomationCycle(trigger: 'open' | 'schedule' = 'schedule'): Promise<void> {
+  try {
+    await runAutomations({ trigger });
+    await deliverDeviceNotifications();
+  } catch (error) {
+    console.warn('Automations skipped this time:', error);
   }
-  const parts = [bills.text, subs.text, reminderText].filter(Boolean);
-  new Notification('Steady', { body: `${parts.join(' ')} Open Steady to see them together.`, tag: 'steady-daily' });
-}
-
-/**
- * One calendar notification a day at most, outside quiet hours, and only while Steady is open in a
- * browser tab (it is checked when the app opens and every 15 minutes while it stays open).
- */
-export async function maybeNotifyCalendar(): Promise<void> {
-  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const settings = await getSettings();
-  const todayDate = today();
-  const body = calendarNotification(await loadFinanceData(), settings, todayDate);
-  if (!body) return;
-  await updateSettings({ calendar: { reminders: { lastNotified: todayDate } } });
-  new Notification('Steady calendar', { body, tag: 'steady-calendar' });
 }
 
 /** Bring bill due dates up to date when the app opens (also kept in sync while it is open). */

@@ -13,10 +13,11 @@ beforeEach(async () => {
 });
 
 describe('module registry', () => {
-  it('has exactly the 11 required sections, in order, each with a route', () => {
+  it('has exactly the required sections, in order, each with a route', () => {
     expect(MODULES.map((m) => m.label)).toEqual([
       'Dashboard', 'Accounts', 'Bills', 'Subscriptions', 'Spending', 'Paycheck Planner',
-      'Debt Management', 'Savings & Goals', 'Financial Calendar', 'Reports', 'Settings',
+      'Debt Management', 'Savings & Goals', 'Financial Calendar', 'Reports',
+      'Inbox', 'Routines', 'Guides & Reset', 'Automation', 'Settings',
     ]);
     expect(ROUTES.map((r) => r.path)).toEqual(MODULES.map((m) => m.path));
     expect(MODULES.filter((m) => m.mobileTab).length).toBeLessThanOrEqual(4);
@@ -37,8 +38,10 @@ describe('app', () => {
     await screen.findByRole('heading', { level: 1, name: 'Dashboard' });
     expect(await screen.findByText('Nothing urgent today')).toBeInTheDocument();
     expect(screen.getByText('Not enough information yet')).toBeInTheDocument();
+    // Only settings, the automations' own bookkeeping (which automations exist and when they ran) and the daily backup of those.
+    const bookkeeping = ['settings', 'automations', 'automationRuns', 'snapshots'];
     for (const table of db.tables) {
-      if (table.name !== 'settings') expect(await table.count()).toBe(0);
+      if (!bookkeeping.includes(table.name)) expect([table.name, await table.count()]).toEqual([table.name, 0]);
     }
   });
 

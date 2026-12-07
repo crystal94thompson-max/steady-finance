@@ -235,12 +235,17 @@ export function buildDemoData(todayDate: ISODate): DemoDataset {
         ...demo, id: ids.weeklyRoutine, name: 'Sample weekly money review', kind: 'weekly', weekday: new Date(`${d(2)}T12:00:00`).getDay(), monthDay: null, incomeSourceId: null,
         steps: [{ id: ids.routineSteps[0], label: 'Review category spending' }, { id: ids.routineSteps[1], label: 'Reconcile account balances' }, { id: ids.routineSteps[2], label: 'Prepare for upcoming bills' }],
         startDate: d(-30), frequency: null, customEvery: null, customUnit: null, status: 'active', pausedUntil: null, reminderOffsets: null, sortOrder: 0, color: null,
+        preferredTime: '18:30', durationMinutes: 15, remindersOn: true,
       },
       {
         ...demo, name: 'Sample payday routine', kind: 'payday', weekday: null, monthDay: null, incomeSourceId: ids.job,
         steps: [{ id: createId(), label: 'Confirm income received' }, { id: createId(), label: 'Complete paycheck allocations' }, { id: createId(), label: 'Review funding priorities' }],
         startDate: d(-30), frequency: null, customEvery: null, customUnit: null, status: 'active', pausedUntil: null, reminderOffsets: null, sortOrder: 1, color: null,
       },
+    ],
+    // A reusable routine template.
+    routineTemplates: [
+      { ...demo, name: 'Sample Sunday reset', kind: 'weekly', steps: ['Check account balances', 'Look at bills due this week', 'Add receipts from the week'], preferredTime: '10:00', durationMinutes: 15, reminderOffsets: null },
     ],
     routineRuns: [
       { ...demo, routineId: ids.weeklyRoutine, scheduledDate: d(2), dueDate: d(2), done: [ids.routineSteps[0]], completedAt: null, skipped: false },

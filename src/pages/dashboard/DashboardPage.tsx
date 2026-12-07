@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
-import { EmptyState, PageHeader } from '../../components/display';
+import { EmptyState, Notice, PageHeader } from '../../components/display';
 import { NetWorthPanel } from '../accounts/NetWorthPanel';
 import { SubscriptionSummary } from '../subscriptions/SubscriptionSummary';
 import { Link } from 'react-router-dom';
@@ -9,7 +9,9 @@ import { budgetVsActual, debtProgress, incomeAllocation, savingsProgress, spendi
 import { buildObligations } from '../../finance/obligations';
 import { computeOverview } from '../../finance/overview';
 import { isValidMonthKey, monthKeyOf, monthLabel } from '../../finance/period';
-import { buildPriorities } from '../../finance/priorities';
+import { smartPriorities } from '../../finance/automation/priorityEngine';
+import { resetSuggestion } from '../../finance/automation/reset';
+import { SmartPriorityPanel } from '../automation/shared';
 import { computeSafeToSpend } from '../../finance/safeToSpend';
 import { useFinanceData } from '../../hooks/useFinanceData';
 import { formatDate, today } from '../../lib/dates';
@@ -18,7 +20,7 @@ import { AllocationChart, BudgetChart, DebtProgressList, SavingsProgressList, Tr
 import { CustomizeDialog, MonthPicker } from './DashboardControls';
 import { DashboardActionsProvider } from './QuickActions';
 import { SECTION_BY_ID, visibleSections, type SectionId } from './sections';
-import { FocusView, GettingStarted, Obligations, Overview, Priorities, QuickActionsBar, Routines, SafeToSpend } from './widgets';
+import { FocusView, GettingStarted, Obligations, Overview, QuickActionsBar, Routines, SafeToSpend } from './widgets';
 
 export function DashboardPage() {
   const data = useFinanceData();
@@ -38,7 +40,8 @@ export function DashboardPage() {
       overview,
       safe: computeSafeToSpend(data, todayDate, { weekStartsOn: settings.weekStartsOn }),
       obligations: buildObligations(data, todayDate),
-      priorities: buildPriorities(data, settings, todayDate),
+      priorities: smartPriorities(data, settings, todayDate),
+      reset: resetSuggestion(data, todayDate),
       allocation: incomeAllocation(overview),
       budget: budgetVsActual(data, month),
       trend: spendingTrend(data, month),
@@ -77,11 +80,14 @@ export function DashboardPage() {
   }
 
   const monthName = monthLabel(month, settings.locale);
-  const sections = visibleSections(prefs).filter((id) => id !== 'gettingStarted' || !settings.onboardingDismissed);
+  // Simple dashboards show only the sections about things that need doing.
+  const sections = visibleSections(prefs)
+    .filter((id) => id !== 'gettingStarted' || !settings.onboardingDismissed)
+    .filter((id) => settings.dashboardComplexity !== 'simple' || !SECTION_BY_ID.get(id)!.optional || id === 'gettingStarted');
 
   const content: Record<SectionId, () => { body: ReactNode; meta?: string }> = {
     gettingStarted: () => ({ body: <GettingStarted data={data} /> }),
-    priorities: () => ({ body: <Priorities tasks={view.priorities} />, meta: view.priorities.length ? `${Math.min(3, view.priorities.length)} of ${view.priorities.length}` : undefined }),
+    priorities: () => ({ body: <SmartPriorityPanel list={view.priorities} />, meta: view.priorities.length ? `${Math.min(1 + settings.priorities.secondaryCount, view.priorities.length)} of ${view.priorities.length}` : undefined }),
     safeToSpend: () => ({ body: <SafeToSpend result={view.safe} /> }),
     quickActions: () => ({ body: <QuickActionsBar /> }),
     obligations: () => ({ body: <Obligations items={view.obligations} />, meta: view.obligations.length ? `${view.obligations.length}` : undefined }),
@@ -123,6 +129,11 @@ export function DashboardPage() {
           <FocusView tasks={view.priorities} onExit={() => setFocus(false)} />
         ) : (
           <>
+            {view.reset && (
+              <Notice tone="info" title={`Welcome back. It has been ${view.reset.gapDays} days since anything was recorded.`} actions={<Link className="btn btn-secondary btn-sm" to="/guides?view=reset">Start a financial reset</Link>}>
+                A reset starts from today in a few short steps. Nothing missed has to be caught up first, and everything you recorded before is kept.
+              </Notice>
+            )}
             <div className="dash-toolbar">
               <MonthPicker month={month} onChange={(m) => void update({ dashboard: { month: m } })} />
               <p className="muted small">The month applies to the overview and charts. Safe to spend and priorities always use today.</p>

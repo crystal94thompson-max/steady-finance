@@ -4,6 +4,7 @@ import { SCHEMA_VERSION } from '../../db/database';
 import { ActivityHistory } from './ActivityHistory';
 import { DataSettings, DemoModeCard } from './DataSettings';
 import { DisplaySettings } from './DisplaySettings';
+import { ConsistencySettings, PersonalizationSettings, PrioritySettings } from './PersonalizationSettings';
 import { PrivacySettings } from './PrivacySettings';
 import { ReminderSettings } from './ReminderSettings';
 
@@ -13,6 +14,15 @@ export function SettingsPage() {
       <PageHeader title="Settings" icon="settings" description="Changes save automatically." />
       <CollapsibleSection title="Display and comfort" storageId="settings-display">
         <DisplaySettings />
+      </CollapsibleSection>
+      <CollapsibleSection title="Personalization" storageId="settings-personal" defaultOpen={false}>
+        <PersonalizationSettings />
+      </CollapsibleSection>
+      <CollapsibleSection title="Priorities and focus" storageId="settings-priorities" defaultOpen={false}>
+        <PrioritySettings />
+      </CollapsibleSection>
+      <CollapsibleSection title="Progress and consistency" storageId="settings-consistency" defaultOpen={false} optional>
+        <ConsistencySettings />
       </CollapsibleSection>
       <CollapsibleSection title="Reminders and checklists" storageId="settings-reminders" defaultOpen={false}>
         <ReminderSettings />

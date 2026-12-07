@@ -121,3 +121,15 @@
   transition-duration: 0ms !important;
   scroll-behavior: auto !important;
 }
+
+/* Accent colour for main buttons (Settings > Display). Every choice keeps text contrast above 4.5:1. */
+:root[data-accent='blue'] { --primary-bg: #2f4f86; --primary-hover: #3d5f99; --focus-ring: #2f4f86; }
+:root[data-accent='green'] { --primary-bg: #2f5d3a; --primary-hover: #3b6d47; --focus-ring: #2f5d3a; }
+:root[data-accent='purple'] { --primary-bg: #5a3f7a; --primary-hover: #6a4e8b; --focus-ring: #5a3f7a; }
+:root[data-theme='dark'][data-accent='blue'] { --primary-bg: #b9cdf0; --primary-hover: #cad9f4; --primary-text: #1b1d24; --focus-ring: #b9cdf0; }
+:root[data-theme='dark'][data-accent='green'] { --primary-bg: #bcd8b8; --primary-hover: #cbe3c8; --primary-text: #1b211c; --focus-ring: #bcd8b8; }
+:root[data-theme='dark'][data-accent='purple'] { --primary-bg: #d6c4ec; --primary-hover: #e1d3f1; --primary-text: #211c27; --focus-ring: #d6c4ec; }
+
+/* Higher contrast: darker secondary text and stronger borders. */
+:root[data-contrast='high'] { --text-muted: #3d3a40; --text-subtle: #46424a; --border: #a69c92; --border-strong: #6f665e; }
+:root[data-theme='dark'][data-contrast='high'] { --text: #ffffff; --text-muted: #e2ddd8; --text-subtle: #d4cec8; --border: #6a6a73; --border-strong: #8e8e98; }

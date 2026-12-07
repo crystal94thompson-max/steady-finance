@@ -146,17 +146,19 @@ describe('dashboard', () => {
       expect(prefs.hidden).toContain('trend');
       expect(prefs.collapsed).toContain('overview');
     });
-    expect(within(section('overview')).getByRole('button', { name: /Monthly overview/ })).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(within(section('overview')).getByRole('button', { name: /Monthly overview/ })).toHaveAttribute('aria-expanded', 'false'));
   });
 
-  it('limits priorities to three at a time', async () => {
-    for (const name of ['A', 'B', 'C', 'D']) {
+  it('shows one main priority and at most three more', async () => {
+    for (const name of ['A', 'B', 'C', 'D', 'E']) {
       await repo('bills').create({ name, amountCents: 1000, dueDate: addDays(today(), -1), frequency: 'monthly', autopay: false, isEssential: true, notes: '' } as never);
     }
     render(<App />);
     const priorities = await waitFor(() => section('priorities'));
-    await waitFor(() => expect(within(priorities).getAllByRole('listitem')).toHaveLength(3));
-    expect(within(priorities).getByText(/1 more after these/)).toBeInTheDocument();
+    await waitFor(() => expect(within(priorities).getAllByRole('listitem')).toHaveLength(4));
+    expect(within(priorities).getByText(/\d+ more after these/)).toBeInTheDocument();
+    expect(within(priorities).getByText('Main priority')).toBeInTheDocument();
+    expect(within(priorities).getAllByText('Why this matters')).toHaveLength(4);
   });
 
   it('hides amounts in charts and tables when privacy mode is on', async () => {

@@ -64,7 +64,7 @@ const ACTION_LABEL: Record<ActionRequest['type'], string> = {
   transaction: 'Add transaction', savings: 'Add to savings', subscriptionCharge: 'Record charge',
 };
 
-function usePriorityHandlers() {
+export function usePriorityHandlers() {
   const { settings, update } = useSettings();
   const { notify } = useToast();
   const { run } = useDashboardActions();

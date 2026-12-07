@@ -74,6 +74,26 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
+    id: 'inbox', path: '/inbox', label: 'Inbox', icon: 'bell', tables: ['notifications', 'scheduledReminders'],
+    description: 'Reminders and messages in one place, grouped by what they need from you. Reminders only arrive while Steady is open.',
+    planned: [],
+  },
+  {
+    id: 'routines', path: '/routines', label: 'Routines', icon: 'list', tables: ['financialRoutines', 'routineRuns', 'routineTemplates', 'checklistLogs'],
+    description: 'Short checklists on a schedule, reusable templates, and a pressure-free record of what you have done.',
+    planned: [],
+  },
+  {
+    id: 'guides', path: '/guides', label: 'Guides & Reset', icon: 'sparkle', tables: ['resetSessions'],
+    description: 'Step-by-step help with money questions, and a calm way back after time away. Nothing here changes a record or moves money.',
+    planned: [],
+  },
+  {
+    id: 'automation', path: '/automation', label: 'Automation', icon: 'clock', tables: ['automations', 'automationRuns', 'categoryRules'],
+    description: 'What Steady does for you on a schedule, what it never does, and a full history you can review and undo.',
+    planned: [],
+  },
+  {
     id: 'settings', path: '/settings', label: 'Settings', icon: 'settings',
     description: 'Display, reminders, privacy, and your data.',
     planned: [],
