@@ -453,7 +453,7 @@ await test('mobile: bottom tabs, full menu, stacked cards, no sideways scrolling
   assert.ok(await tabs.isVisible());
   await tabs.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
-  assert.equal(await menu.getByRole('link').count(), 11);
+  assert.equal(await menu.getByRole('link').count(), MODULE_LABELS.length);
   await menu.getByRole('link', { name: 'Debt Management' }).click();
   await page.getByRole('heading', { level: 1, name: 'Debt Management' }).waitFor();
 
