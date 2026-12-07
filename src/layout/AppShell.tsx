@@ -28,10 +28,10 @@ function Brand() {
   return (
     <div className="brand">
       <span className="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="28" height="28">
-          <rect width="32" height="32" rx="8" fill="var(--charcoal)" />
-          <path d="M9 20c3 0 4-8 7-8s4 8 7 8" fill="none" stroke="#E8C4C4" strokeWidth="2.5" strokeLinecap="round" />
-          <circle cx="16" cy="12" r="2" fill="#A8B5A0" />
+        <svg viewBox="0 0 32 32" width="32" height="32">
+          <rect width="32" height="32" rx="10" fill="var(--burgundy)" />
+          <path d="M9 20c3 0 4-8 7-8s4 8 7 8" fill="none" stroke="#F3D3D0" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="16" cy="12" r="2" fill="#D9BC82" />
         </svg>
       </span>
       <span className="brand-name">Steady</span>

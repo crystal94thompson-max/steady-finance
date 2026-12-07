@@ -283,6 +283,17 @@ export interface ConsistencyPrefs {
   progressNotes: boolean;
 }
 
+/** Main button colour. Older saved values (charcoal, blue, green, purple) are read as their nearest new colour. */
+export type AccentColour = 'burgundy' | 'rose' | 'mauve' | 'sage' | 'plum';
+const ACCENTS: AccentColour[] = ['burgundy', 'rose', 'mauve', 'sage', 'plum'];
+const LEGACY_ACCENTS: Record<string, AccentColour> = { charcoal: 'burgundy', blue: 'burgundy', green: 'sage', purple: 'mauve' };
+
+/** Any saved accent value as one of today's choices. */
+export function normalizeAccent(value: unknown): AccentColour {
+  if (typeof value === 'string' && (ACCENTS as string[]).includes(value)) return value as AccentColour;
+  return (typeof value === 'string' && LEGACY_ACCENTS[value]) || 'burgundy';
+}
+
 export interface AppSettings {
   displayName: string;
   /** Simple, standard or detailed: how much the app shows at once. */
@@ -293,7 +304,7 @@ export interface AppSettings {
   landingPage: string;
   contrast: 'standard' | 'high';
   /** Colour used for buttons and highlights. */
-  accent: 'charcoal' | 'blue' | 'green' | 'purple';
+  accent: AccentColour;
   notifications: NotificationPrefs;
   priorities: PriorityPrefs;
   focus: FocusPrefs;
@@ -420,7 +431,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dashboardComplexity: 'standard',
   landingPage: '/',
   contrast: 'standard',
-  accent: 'charcoal',
+  accent: 'burgundy',
   notifications: { level: 'important', reminderTime: '09:00', repeatOverdue: false, lastSummaryDate: '' },
   priorities: { order: [...PRIORITY_RULES], disabled: [], secondaryCount: 3, upcomingDays: 7 },
   focus: { showEstimates: true, showProgress: true, laterAtEnd: true, showDetails: true, session: null },
@@ -540,7 +551,8 @@ export function mergeSettings<T>(base: T, patch: unknown): T {
 
 export async function getSettings(): Promise<AppSettings> {
   const row = await db.settings.get(SETTINGS_KEY);
-  return mergeSettings(DEFAULT_SETTINGS, row?.value ?? {});
+  const merged = mergeSettings(DEFAULT_SETTINGS, row?.value ?? {});
+  return { ...merged, accent: normalizeAccent(merged.accent) };
 }
 
 export async function updateSettings(patch: DeepPartial<AppSettings>): Promise<AppSettings> {

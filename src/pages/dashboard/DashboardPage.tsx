@@ -19,6 +19,7 @@ import { useSettings } from '../../state/SettingsContext';
 import { AllocationChart, BudgetChart, DebtProgressList, SavingsProgressList, TrendChart } from './charts';
 import { CustomizeDialog, MonthPicker } from './DashboardControls';
 import { DashboardActionsProvider } from './QuickActions';
+import { GlanceStrip } from './Glance';
 import { SECTION_BY_ID, visibleSections, type SectionId } from './sections';
 import { FocusView, GettingStarted, Obligations, Overview, QuickActionsBar, Routines, SafeToSpend } from './widgets';
 
@@ -134,6 +135,7 @@ export function DashboardPage() {
                 A reset starts from today in a few short steps. Nothing missed has to be caught up first, and everything you recorded before is kept.
               </Notice>
             )}
+            <GlanceStrip safe={view.safe} obligations={view.obligations} overview={view.overview} monthName={monthName} />
             <div className="dash-toolbar">
               <MonthPicker month={month} onChange={(m) => void update({ dashboard: { month: m } })} />
               <p className="muted small">The month applies to the overview and charts. Safe to spend and priorities always use today.</p>

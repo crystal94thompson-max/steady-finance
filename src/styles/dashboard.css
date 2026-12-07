@@ -1,28 +1,31 @@
-/* Phase 2 dashboard. Chart colours are validated (light against #fff, dark against #222226);
-   text never uses a series colour. */
+/* Chart colours: dusty rose, sage, mauve and muted gold, alternating dark and light so neighbours stay
+   apart for colour-blind readers too. Validated with the dataviz palette checks (light against #fffdfb,
+   dark against #261e21: lightness band, chroma floor, CVD and normal-vision separation). Light sage and
+   gold sit under 3:1 on the surface, so every chart also has labels or a table view. Text never uses a
+   series colour. */
 :root {
-  --series-bills: #3b77b4;
-  --series-savings: #3f9a4e;
-  --series-debt: #8d5cc4;
-  --series-spending: #c98a10;
-  --series-rest: #d9d3cc;
+  --series-bills: #9c4258;
+  --series-savings: #72a965;
+  --series-debt: #6e4f8c;
+  --series-spending: #cc9c40;
+  --series-rest: #e6d9d3;
   --ink-bills: #ffffff;
-  --ink-savings: #1c1c20;
+  --ink-savings: #241a1e;
   --ink-debts: #ffffff;
-  --ink-spending: #1c1c20;
-  --ink-rest: #2b2b30;
+  --ink-spending: #241a1e;
+  --ink-rest: #33262b;
 }
 :root[data-theme='dark'] {
-  --series-bills: #4f8fd0;
-  --series-savings: #43a556;
-  --series-debt: #a27ad8;
-  --series-spending: #c98d1a;
-  --series-rest: #4d4d55;
-  --ink-bills: #1c1c20;
-  --ink-savings: #1c1c20;
-  --ink-debts: #1c1c20;
-  --ink-spending: #1c1c20;
-  --ink-rest: #ede9e5;
+  --series-bills: #d6808f;
+  --series-savings: #5c9752;
+  --series-debt: #a98ad0;
+  --series-spending: #b5862c;
+  --series-rest: #4d3f44;
+  --ink-bills: #1c1618;
+  --ink-savings: #1c1618;
+  --ink-debts: #1c1618;
+  --ink-spending: #1c1618;
+  --ink-rest: #f3e9e6;
 }
 
 .stack-xs { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -135,7 +138,7 @@ details.partial summary { cursor: pointer; font-weight: 600; min-height: 2.25rem
   display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   background: var(--charcoal); color: var(--on-charcoal); font-size: var(--text-xs); white-space: nowrap; box-shadow: var(--shadow);
 }
-:root[data-theme='dark'] .chart-tooltip { background: #ede9e5; color: #222226; }
+:root[data-theme='dark'] .chart-tooltip { background: #f3e9e6; color: #2a1a1f; }
 [tabindex='0'].segbar-part:focus-visible, .hbar-track:focus-visible, .column-bar:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 
 /* tall segmented bar: one whole split into parts, 28px, 2px surface gaps, 4px corners */

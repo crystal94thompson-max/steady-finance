@@ -38,7 +38,7 @@ export function PersonalizationSettings() {
         <div className="stack">
           <SegmentedControl label="Contrast" value={settings.contrast} onChange={(contrast) => void update({ contrast })} options={[{ value: 'standard', label: 'Standard' }, { value: 'high', label: 'Higher' }]} />
           <SegmentedControl label="Button colour" value={settings.accent} onChange={(accent) => void update({ accent })} options={[
-            { value: 'charcoal', label: 'Charcoal' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }, { value: 'purple', label: 'Purple' },
+            { value: 'burgundy', label: 'Burgundy' }, { value: 'rose', label: 'Rose' }, { value: 'mauve', label: 'Mauve' }, { value: 'sage', label: 'Sage' }, { value: 'plum', label: 'Plum' },
           ]} />
           <p className="small muted">Text size, spacing and motion are under Display and comfort. Notification frequency and quiet hours are in <Link to="/automation?view=reminders">Automation, reminder settings</Link>.</p>
         </div>

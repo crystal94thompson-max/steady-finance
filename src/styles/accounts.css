@@ -1,21 +1,23 @@
 /* Accounts: cards, setup wizard, balance check and net worth. Colours come from tokens. */
 :root {
-  --acct-blue-bg: #e3ecf7; --acct-blue-fg: #2f5f93;
-  --acct-green-bg: #e3f1e5; --acct-green-fg: #2f6f3a;
-  --acct-purple-bg: #eee6f7; --acct-purple-fg: #6a43a0;
-  --acct-ochre-bg: #f6ecd6; --acct-ochre-fg: #7a5410;
+  /* Softened to the planner palette: dusty, warm and never saturated. */
+  --acct-blue-bg: #e8eaf0; --acct-blue-fg: #46526b;
+  --acct-green-bg: var(--sage-soft); --acct-green-fg: #3f5f3a;
+  --acct-purple-bg: var(--mauve-soft); --acct-purple-fg: var(--mauve-strong);
+  --acct-ochre-bg: var(--gold-soft); --acct-ochre-fg: var(--gold-strong);
   --acct-blush-bg: var(--blush-soft); --acct-blush-fg: var(--blush-strong);
-  --acct-sage-bg: var(--sage-soft); --acct-sage-fg: var(--sage-strong);
-  --acct-slate-bg: #e6e9ee; --acct-slate-fg: #48525f;
-  --acct-charcoal-bg: #e9e7e6; --acct-charcoal-fg: #2e2e33;
+  --acct-sage-bg: #e3ebe4; --acct-sage-fg: #3e5a4a;
+  --acct-slate-bg: #ece7e5; --acct-slate-fg: #564a4e;
+  --acct-charcoal-bg: #ebe2e1; --acct-charcoal-fg: #3d2f35;
 }
 :root[data-theme='dark'] {
-  --acct-blue-bg: #22304a; --acct-blue-fg: #a9c8ee;
-  --acct-green-bg: #1f3326; --acct-green-fg: #a7d6b0;
-  --acct-purple-bg: #2f2640; --acct-purple-fg: #cdb6ee;
-  --acct-ochre-bg: #3a301c; --acct-ochre-fg: #e7c98a;
-  --acct-slate-bg: #2a2f37; --acct-slate-fg: #c2cad6;
-  --acct-charcoal-bg: #34343a; --acct-charcoal-fg: #e3dfdb;
+  --acct-blue-bg: #2b2d38; --acct-blue-fg: #c6cbdc;
+  --acct-green-bg: #26302a; --acct-green-fg: #bcd0b3;
+  --acct-purple-bg: var(--mauve-soft); --acct-purple-fg: var(--mauve-strong);
+  --acct-ochre-bg: var(--gold-soft); --acct-ochre-fg: var(--gold-strong);
+  --acct-sage-bg: #243029; --acct-sage-fg: #b7d0bf;
+  --acct-slate-bg: #302a2c; --acct-slate-fg: #d8ccce;
+  --acct-charcoal-bg: #362b30; --acct-charcoal-fg: #ece0dd;
 }
 .acct-tile { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--radius-sm); }
 .acct-blue { background: var(--acct-blue-bg); color: var(--acct-blue-fg); }

@@ -123,7 +123,7 @@
   border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); transition: left var(--duration);
 }
 .switch[aria-checked='true']::before { background: var(--sage-strong); }
-:root[data-theme='dark'] .switch[aria-checked='true']::before { background: #7f9a75; }
+:root[data-theme='dark'] .switch[aria-checked='true']::before { background: #7f9a75; } /* thumb stays light */
 .switch[aria-checked='true'] .switch-thumb { left: calc(100% - 1.4375rem); }
 .switch:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -159,10 +159,10 @@
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: var(--space-3);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border-radius: var(--radius); background: var(--charcoal); color: #f5f2ee; box-shadow: var(--shadow-lg);
+  border-radius: var(--radius); background: var(--charcoal); color: #fbf3f1; box-shadow: var(--shadow-lg);
   animation: modal-in var(--duration) ease-out;
 }
-:root[data-theme='dark'] .toast { background: #f1ede9; color: #222226; }
+:root[data-theme='dark'] .toast { background: #f3e9e6; color: #2a1a1f; }
 .toast-message { flex: 1; font-size: var(--text-sm); }
 .toast-success > .icon { color: var(--sage); }
 .toast-warning > .icon, .toast-danger > .icon { color: var(--blush); }
@@ -257,7 +257,7 @@
 .checklist-item input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .checkbox-visual { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.375rem; height: 1.375rem; border-radius: 6px; border: 2px solid var(--border-strong); background: var(--surface); color: #fff; }
 .checklist-item.is-done .checkbox-visual { background: var(--sage-strong); border-color: var(--sage-strong); }
-:root[data-theme='dark'] .checklist-item.is-done .checkbox-visual { color: #18181b; }
+:root[data-theme='dark'] .checklist-item.is-done .checkbox-visual { color: #1c1618; }
 .checklist-item.is-done > span:last-child { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .checklist-item input:focus-visible + .checkbox-visual { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 
