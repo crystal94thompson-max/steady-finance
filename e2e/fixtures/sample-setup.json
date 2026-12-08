@@ -1,0 +1,239 @@
+{
+  "format": "steady-setup",
+  "version": 1,
+  "profile": {
+    "fullName": "Sam Sample",
+    "timeZone": "America/Chicago",
+    "budgetCycle": "monthly",
+    "payFrequency": "semimonthly",
+    "paycheckEstimate": 2000,
+    "monthlyIncomeEstimate": 4000,
+    "employment": "Full-time",
+    "planningMethod": "zero_based_paycheck"
+  },
+  "income": [
+    {
+      "key": "pay-1",
+      "name": "Pay (1st)",
+      "amount": 2000,
+      "amountIs": "estimate",
+      "payDay": 1,
+      "payDayIs": "estimate",
+      "incomeType": "employment"
+    },
+    {
+      "key": "pay-15",
+      "name": "Pay (15th)",
+      "amount": 2000,
+      "amountIs": "estimate",
+      "payDay": 15,
+      "payDayIs": "estimate",
+      "incomeType": "employment"
+    }
+  ],
+  "accounts": [
+    {
+      "key": "checking",
+      "name": "Everyday checking",
+      "type": "checking",
+      "institution": "Sample Bank",
+      "purpose": "spending"
+    },
+    {
+      "key": "card",
+      "name": "Sample card",
+      "type": "credit_card",
+      "institution": "Sample Bank"
+    }
+  ],
+  "categories": [
+    {
+      "name": "Groceries",
+      "essential": true
+    },
+    {
+      "name": "Dining out",
+      "essential": false
+    }
+  ],
+  "debts": [
+    {
+      "key": "loan",
+      "name": "Personal loan",
+      "debtType": "personal",
+      "lender": "Sample Lender",
+      "balance": null,
+      "apr": null,
+      "minimumPayment": 300,
+      "dueDay": 5
+    },
+    {
+      "key": "card-debt",
+      "name": "Sample card balance",
+      "debtType": "credit_card",
+      "balance": null,
+      "apr": null,
+      "minimumPayment": null,
+      "dueDay": null,
+      "account": "card"
+    },
+    {
+      "key": "school",
+      "name": "Student loans",
+      "debtType": "student_loan",
+      "repaymentStatus": "deferred",
+      "repaymentStartDate": null
+    }
+  ],
+  "bills": [
+    {
+      "key": "rent",
+      "name": "Rent",
+      "amount": 1500,
+      "dueDay": 1,
+      "essential": true,
+      "paycheckSplit": 2
+    },
+    {
+      "key": "loan-bill",
+      "name": "Personal loan payment",
+      "amount": 300,
+      "dueDay": 5,
+      "essential": true,
+      "paycheckSplit": 2,
+      "coversDebt": "loan"
+    },
+    {
+      "key": "car",
+      "name": "Car payment",
+      "amount": 400,
+      "dueDay": null,
+      "essential": true,
+      "paycheckSplit": 2
+    }
+  ],
+  "subscriptions": [
+    {
+      "key": "music",
+      "name": "Music",
+      "amount": 10,
+      "category": "Dining out"
+    },
+    {
+      "key": "helper",
+      "name": "Usage service",
+      "amount": 20,
+      "monthlyLimit": 100,
+      "reservePerPaycheck": 50
+    },
+    {
+      "key": "old",
+      "name": "Old streaming",
+      "amount": 15,
+      "status": "cancelled",
+      "cancelledOn": "2026-10-01"
+    }
+  ],
+  "goals": [
+    {
+      "key": "emergency",
+      "name": "Emergency fund",
+      "goalType": "emergency",
+      "target": 1000,
+      "saved": null
+    },
+    {
+      "key": "school-fund",
+      "name": "School fund",
+      "goalType": "education",
+      "target": null,
+      "saved": null
+    }
+  ],
+  "challenges": [
+    {
+      "key": "env",
+      "name": "Envelope challenge",
+      "slotCount": 10,
+      "start": 2,
+      "increment": 2,
+      "startDate": "2026-10-15"
+    }
+  ],
+  "templates": [
+    {
+      "key": "plan",
+      "name": "Twice-a-month plan",
+      "incomes": [
+        "pay-1",
+        "pay-15"
+      ],
+      "lines": [
+        {
+          "label": "Bills due",
+          "group": "bills",
+          "mode": "need"
+        },
+        {
+          "label": "Usage service limit",
+          "group": "bills",
+          "mode": "need",
+          "target": {
+            "kind": "subscription",
+            "key": "helper"
+          }
+        },
+        {
+          "label": "Debt payments",
+          "group": "debts",
+          "mode": "need"
+        }
+      ]
+    }
+  ],
+  "priorities": [
+    {
+      "label": "Pay bills on time",
+      "focus": "bills"
+    },
+    {
+      "label": "Build the emergency fund",
+      "focus": "savings",
+      "goalTypes": [
+        "emergency"
+      ]
+    },
+    {
+      "label": "Pay down debt",
+      "focus": "extra_debt"
+    }
+  ],
+  "routines": [
+    {
+      "key": "daily",
+      "name": "Daily check",
+      "kind": "daily",
+      "steps": [
+        "Log purchases",
+        "Check what is due"
+      ]
+    }
+  ],
+  "dashboard": {
+    "open": [
+      "priorities",
+      "safeToSpend",
+      "obligations",
+      "paycheckLeft",
+      "budget",
+      "debt",
+      "savings",
+      "routines"
+    ],
+    "extraActions": 0
+  },
+  "checklist": [
+    "Log purchases",
+    "Check upcoming bills"
+  ]
+}

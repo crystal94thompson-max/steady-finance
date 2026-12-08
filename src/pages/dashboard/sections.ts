@@ -1,6 +1,6 @@
 import type { DashboardPrefs } from '../../db/settings';
 
-export type SectionId = 'gettingStarted' | 'priorities' | 'safeToSpend' | 'quickActions' | 'obligations' | 'routines' | 'overview' | 'allocation' | 'budget' | 'trend' | 'debt' | 'savings' | 'subscriptions' | 'netWorth';
+export type SectionId = 'gettingStarted' | 'priorities' | 'safeToSpend' | 'quickActions' | 'obligations' | 'paycheckLeft' | 'routines' | 'overview' | 'allocation' | 'budget' | 'trend' | 'debt' | 'savings' | 'subscriptions' | 'netWorth';
 
 export interface SectionDef {
   id: SectionId;
@@ -21,6 +21,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'safeToSpend', title: 'Safe to spend', description: 'Money you can spend freely until payday.', width: 'half', optional: false },
   { id: 'quickActions', title: 'Quick actions', description: 'Record a purchase, payment, paycheck or balance without leaving the dashboard.', width: 'full', optional: false },
   { id: 'obligations', title: 'Coming up', description: 'Overdue and upcoming bills, subscriptions and paydays.', width: 'full', optional: false },
+  { id: 'paycheckLeft', title: 'Left from your paychecks', description: 'Money not assigned yet, what is still held for each purpose, and monthly spending limits.', width: 'full', optional: true },
   { id: 'overview', title: 'Monthly overview', description: 'Balances, income, bills, debt, spending and savings for the month.', width: 'full', optional: true, monthly: true },
   { id: 'allocation', title: 'Where your income goes', description: 'How the month’s income is split.', width: 'full', optional: true, monthly: true },
   { id: 'budget', title: 'Budget vs. spending', description: 'Each category’s budget next to what was spent.', width: 'half', optional: true, monthly: true },

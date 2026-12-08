@@ -1,3 +1,5 @@
+import { DataStatusBadges } from '../../components/DataStatusBadge';
+import { isMissing } from '../../finance/dataStatus';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Amount, Notice } from '../../components/display';
@@ -72,9 +74,11 @@ function Body({ billId, data, onOpenItem, onClose }: { billId: string; data: Fin
         <div><dt>Repeats</dt><dd>{scheduleLabel(billSchedule(bill))}{bill.endDate ? ` until ${date(bill.endDate)}` : ''}</dd></div>
         <div><dt>About per month</dt><dd><Amount cents={billMonthly(bill)} /></dd></div>
         <div><dt>Paid from</dt><dd>{data.accounts.find((a) => a.id === bill.accountId)?.name ?? 'Not chosen'}{bill.autopay ? ' · autopay' : ''}</dd></div>
-        <div><dt>Paycheck</dt><dd>{data.incomeSources.find((s) => s.id === bill.incomeSourceId)?.name ?? 'Not assigned'}{bill.incomeSourceId && Number(bill.paycheckSplit) > 1 ? ` · split ${bill.paycheckSplit} ways` : ''}</dd></div>
+        <div><dt>Paycheck</dt><dd>{data.incomeSources.find((s) => s.id === bill.incomeSourceId)?.name ?? 'Not assigned'}{Number(bill.paycheckSplit) > 1 ? ` · split across ${bill.paycheckSplit} paychecks` : ''}</dd></div>
         {bill.website && <div><dt>How to pay</dt><dd>{/^https?:\/\//i.test(bill.website) ? <a href={bill.website} target="_blank" rel="noreferrer noopener">{bill.website}</a> : bill.website}</dd></div>}
       </dl>
+      <DataStatusBadges record={bill} />
+      {isMissing(bill, 'dueDate') && <Notice tone="warning" title="Due date not added yet">No due dates are created and nothing is set aside for it until you add the date. Choose “Edit bill” and set the first due date.</Notice>}
       {bill.notes && <p className="small">{bill.notes}</p>}
       {paused && <Notice tone="info" title="This bill is paused.">No new due dates are added while it is paused. Earlier ones and their payments are kept.</Notice>}
 

@@ -15,10 +15,11 @@ import type { ActionRequest } from '../../finance/priorities';
 import { coveredKeys } from '../../finance/recurring';
 import { subscriptionReminderSummary } from '../../finance/subscriptionReminders';
 import {
-  activeFilterCount, applySubscriptionFilters, chargeAmount, EMPTY_FILTERS, isCharging, monthlyCost, nextChargeDate, savingsSummary,
+  activeFilterCount, applySubscriptionFilters, chargeAmount, EMPTY_FILTERS, hasMonthlyLimit, isCharging, monthlyChargeCost, monthlyCost, monthlyLimitView, nextChargeDate, savingsSummary,
   STATUS_LABELS, subscriptionEvents, subscriptionTotals, subSchedule, IMPORTANCE_LABELS, type SubscriptionEvent,
 } from '../../finance/subscriptions';
 import { useFinanceData } from '../../hooks/useFinanceData';
+import { DataStatusBadges } from '../../components/DataStatusBadge';
 import { addDays, addMonths, daysBetween, today as todayISO } from '../../lib/dates';
 import { scheduleLabel } from '../../lib/recurrence';
 import { useSettings } from '../../state/SettingsContext';
@@ -103,6 +104,9 @@ function SubscriptionsContent({ data, onOpen, onEdit, onCharge, onReview }: {
   const today = todayISO();
   const covered = useMemo(() => coveredKeys(data.bills), [data.bills]);
   const totals = subscriptionTotals(data.subscriptions, today, 30, covered);
+  const charging = data.subscriptions.filter((x) => isCharging(x) && !covered.has(`subscriptions:${x.id}`));
+  const limited = charging.filter(hasMonthlyLimit);
+  const chargesOnly = charging.reduce((n, x) => n + monthlyChargeCost(x), 0);
   const savings = savingsSummary(data.subscriptions, today);
   const reminders = subscriptionReminderSummary(data, settings, today);
   const snoozed = prefs.summarySnoozedUntil && prefs.summarySnoozedUntil > today;
@@ -120,7 +124,10 @@ function SubscriptionsContent({ data, onOpen, onEdit, onCharge, onReview }: {
       )}
 
       <div className="grid grid-stats" aria-label="Subscription totals">
-        <StatCard label="Per month" icon="repeat" value={<Amount cents={totals.monthlyCents} />} hint={`${totals.activeCount} ${totals.activeCount === 1 ? 'subscription that still charges' : 'subscriptions that still charge'}`} />
+        <StatCard label="Per month" icon="repeat" value={<Amount cents={totals.monthlyCents} />} hint={<>
+          {`${totals.activeCount} ${totals.activeCount === 1 ? 'subscription that still charges' : 'subscriptions that still charge'}`}
+          {limited.length > 0 && <> · budgeted with {limited.map((s) => s.name).join(', ')} at {limited.length === 1 ? 'its' : 'their'} monthly limit; regular charges come to <Amount cents={chargesOnly} /></>}
+        </>} />
         <StatCard label="Per year" icon="calendar" value={<Amount cents={totals.yearlyCents} />} hint="Including taxes and fees" />
         <StatCard label="Next 30 days" icon="clock" value={<Amount cents={totals.upcomingCents} />} hint={`${totals.upcoming.length} ${totals.upcoming.length === 1 ? 'renewal' : 'renewals'}`} />
         {(savings.potential.length > 0 || savings.actual.length > 0) && (
@@ -202,11 +209,24 @@ function FilterPanel({ data, onChange, onClear }: { data: FinanceData; onChange:
 }
 type FinanceFilters = typeof EMPTY_FILTERS;
 
+/** A usage-based subscription: this month's charges against its limit. */
+function LimitLine({ sub, data }: { sub: Subscription; data: FinanceData }) {
+  const { money } = useSettings();
+  if (!hasMonthlyLimit(sub) || !isCharging(sub)) return null;
+  const v = monthlyLimitView(sub, data.transactions, todayISO().slice(0, 7))!;
+  return (
+    <span className="small sub-limit">
+      {money(v.chargedCents)} charged of {money(v.limitCents)} this month · {money(v.remainingCents)} left{v.perPaycheckCents ? ` · ${money(v.perPaycheckCents)} set aside each paycheck` : ''}
+    </span>
+  );
+}
+
 function renewalText(sub: Subscription, today: string, date: (d: string) => string): string {
   if (sub.status === 'cancelled') return sub.cancelledOn ? `Canceled ${date(sub.cancelledOn)}` : 'Canceled';
   if (sub.status === 'expired') return 'Ended';
   if (sub.status === 'paused') return 'Paused, not charging';
   if (sub.autoRenew === false) return `Ends ${date(sub.nextRenewalDate)} (does not renew)`;
+  if (!sub.nextRenewalDate) return 'Renewal date not added yet';
   const next = nextChargeDate(sub, today);
   if (!next) return sub.status === 'cancel_scheduled' ? 'No more charges expected' : 'No upcoming charge';
   const days = daysBetween(today, next);
@@ -230,7 +250,9 @@ function SubscriptionRow({ sub, data, onOpen, onEdit, onCharge }: { sub: Subscri
       <div className="bill-row-amount">
         <Amount cents={chargeAmount(sub)} />
         <span className="muted small">{scheduleLabel(subSchedule(sub)).toLowerCase()}</span>
+        <LimitLine sub={sub} data={data} />
       </div>
+      <DataStatusBadges record={sub} />
       <SubscriptionStatusBadge status={sub.status} />
       <div className="bill-row-actions sub-row-actions">
         <Button size="sm" variant="ghost" onClick={() => onEdit(sub.id)} aria-label={`Quick edit: ${sub.name}`}>Edit</Button>
@@ -255,6 +277,8 @@ function SubscriptionCard({ sub, data, onOpen, onEdit, onCharge }: { sub: Subscr
       </div>
       <p className="bill-card-amount"><Amount cents={chargeAmount(sub)} /> <span className="muted small">{scheduleLabel(subSchedule(sub)).toLowerCase()}</span></p>
       <p className="muted small">{renewalText(sub, today, date)}</p>
+      <LimitLine sub={sub} data={data} />
+      <DataStatusBadges record={sub} />
       <p className="muted small"><Amount cents={monthlyCost(sub)} /> a month{account ? ` · ${account}` : ''}{sub.importance ? ` · ${IMPORTANCE_LABELS[sub.importance]}` : ''}</p>
       <div className="bill-card-actions">
         {isCharging(sub) && <Button size="sm" onClick={() => onCharge(sub)} aria-label={`Record charge: ${sub.name}`}>Record charge</Button>}

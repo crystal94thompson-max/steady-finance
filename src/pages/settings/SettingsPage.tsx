@@ -5,6 +5,7 @@ import { ActivityHistory } from './ActivityHistory';
 import { DataSettings, DemoModeCard } from './DataSettings';
 import { DisplaySettings } from './DisplaySettings';
 import { ConsistencySettings, PersonalizationSettings, PrioritySettings } from './PersonalizationSettings';
+import { FinancialPrioritiesSettings, NeedsConfirmation, PersonalSetupImport, ProfileSettings } from './PersonalSetup';
 import { PrivacySettings } from './PrivacySettings';
 import { ReminderSettings } from './ReminderSettings';
 
@@ -12,6 +13,16 @@ export function SettingsPage() {
   return (
     <div className="page stack">
       <PageHeader title="Settings" icon="settings" description="Changes save automatically." />
+      <CollapsibleSection title="Profile and personal setup" storageId="settings-profile" defaultOpen={false}>
+        <div className="stack">
+          <ProfileSettings />
+          <NeedsConfirmation />
+          <PersonalSetupImport />
+        </div>
+      </CollapsibleSection>
+      <CollapsibleSection title="Financial priorities" storageId="settings-fin-priorities" defaultOpen={false}>
+        <FinancialPrioritiesSettings />
+      </CollapsibleSection>
       <CollapsibleSection title="Display and comfort" storageId="settings-display">
         <DisplaySettings />
       </CollapsibleSection>

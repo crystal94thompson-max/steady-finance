@@ -12,7 +12,7 @@ import {
   changeSubscriptionPrice, confirmCancellation, reactivateSubscription, scheduleCancellation, setSubscriptionStatus,
 } from '../../finance/subscriptionActions';
 import {
-  actualSavings, amountSpent, chargeAmount, feeComparison, formatChangeBps, IMPORTANCE_LABELS, isCharging, monthlyCost, nextChargeDate,
+  actualSavings, amountSpent, chargeAmount, feeComparison, formatChangeBps, IMPORTANCE_LABELS, isCharging, monthlyCost, monthlyLimitView, nextChargeDate,
   priceChanges, priceHistory, projectedSavings, subscriptionTransactions, subSchedule, yearlyCost,
 } from '../../finance/subscriptions';
 import { addDays, addMonths, today as todayISO } from '../../lib/dates';
@@ -61,12 +61,18 @@ function Details({ sub, data, onEdit, onCharge, onFullForm }: { sub: Subscriptio
     }
   };
 
+  const limit = monthlyLimitView(sub, data.transactions, todayISO().slice(0, 7));
   const facts: Array<[string, ReactNode]> = [
     ['Each charge', <><Amount cents={chargeAmount(sub)} />{sub.feesCents ? <span className="muted small"> (<Amount cents={sub.amountCents} /> + <Amount cents={sub.feesCents} /> taxes and fees)</span> : null}</>],
     ['How often', scheduleLabel(subSchedule(sub))],
+    ...(limit ? [
+      ['Monthly limit', <><Amount cents={limit.limitCents} /> <span className="muted small">(budgeted at the limit; unused money returns at month end)</span></>] as [string, ReactNode],
+      ['Charged this month', <><Amount cents={limit.chargedCents} /> · <Amount cents={limit.remainingCents} /> left{limit.overCents ? <> · over by <Amount cents={limit.overCents} /></> : null}</>] as [string, ReactNode],
+      ['Set aside each paycheck', limit.perPaycheckCents ? <Amount cents={limit.perPaycheckCents} /> : 'Split evenly'] as [string, ReactNode],
+    ] : []),
     ['Per month', <Amount cents={monthlyCost(sub)} />],
     ['Per year', <Amount cents={yearlyCost(sub)} />],
-    ['Next charge', next ? date(next) : sub.autoRenew === false && !['cancelled', 'expired'].includes(sub.status) ? `None (ends ${date(sub.nextRenewalDate)})` : 'None expected'],
+    ['Next charge', !sub.nextRenewalDate && isCharging(sub) ? 'Renewal date not added yet' : next ? date(next) : sub.autoRenew === false && !['cancelled', 'expired'].includes(sub.status) ? `None (ends ${date(sub.nextRenewalDate)})` : 'None expected'],
     ['Paid from', account ?? 'Not linked'],
     ['Category', category ?? 'None'],
     ...(sub.plan ? [['Plan', sub.plan] as [string, ReactNode]] : []),

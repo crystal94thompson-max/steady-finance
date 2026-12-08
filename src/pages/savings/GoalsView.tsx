@@ -1,3 +1,4 @@
+import { DataStatusBadges } from '../../components/DataStatusBadge';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -64,8 +65,13 @@ export function GoalCard({ view: v, actions, first, last, onMoveUp, onMoveDown, 
         <GoalStatusBadge view={v} />
         <span className="debt-balance"><Amount cents={v.savedCents} /></span>
       </div>
-      <ProgressBar value={v.share} label={`${g.name}: ${pct(v.share)} of ${money(v.targetCents)}`} />
-      <p className="small">{pct(v.share)} of {money(v.targetCents)}{v.spentCents > 0 ? `, including ${money(v.spentCents)} already spent on it` : ''}.</p>
+      <DataStatusBadges record={g} />
+      {v.targetCents > 0 ? (
+        <>
+          <ProgressBar value={v.share} label={`${g.name}: ${pct(v.share)} of ${money(v.targetCents)}`} />
+          <p className="small">{pct(v.share)} of {money(v.targetCents)}{v.spentCents > 0 ? `, including ${money(v.spentCents)} already spent on it` : ''}.</p>
+        </>
+      ) : <p className="small muted">No target yet. Edit the goal to set one, and progress will show here.</p>}
       <div className="row wrap">
         {v.status !== 'completed' && <Button size="sm" variant="primary" icon="plus" onClick={() => actions.onAdd(g.id)} aria-label={`Add money to ${g.name}`}>Add money</Button>}
         {v.savedCents > 0 && <Button size="sm" onClick={() => actions.onTakeOut(g.id)} aria-label={`Take money out of ${g.name}`}>Take money out</Button>}

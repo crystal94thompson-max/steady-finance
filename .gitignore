@@ -2,3 +2,8 @@ node_modules
 dist
 *.log
 e2e/screenshots
+
+# Personal setup files hold real financial details: never commit them.
+*personal-setup*.json
+*.private.json
+private/

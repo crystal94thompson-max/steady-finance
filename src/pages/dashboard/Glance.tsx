@@ -23,30 +23,36 @@ interface Tile {
  * Four quick-glance figures above the dashboard sections. Each one is a link to the page with the detail,
  * so the summary never has to carry everything. Words, not colour, say when something needs a look.
  */
-export function GlanceStrip({ safe, obligations, overview, monthName }: { safe: SafeToSpendResult; obligations: Obligation[]; overview: MonthlyOverview; monthName: string }) {
+export function GlanceStrip({ safe, obligations, overview, today }: { safe: SafeToSpendResult; obligations: Obligation[]; overview: MonthlyOverview; today: string }) {
   const { date } = useSettings();
   const due = obligations.filter((o) => o.kind !== 'payday' && (o.group === 'overdue' || o.group === 'today' || o.group === 'week'));
   const overdue = due.filter((o) => o.group === 'overdue').length;
   const dueTotal = due.reduce((sum, o) => sum + (o.amountCents ?? 0), 0);
   const safeKnown = safe.status === 'complete' || safe.status === 'estimate';
 
+  const payday = obligations.find((o) => o.kind === 'payday' && o.date >= today);
   const tiles: Tile[] = [
     {
-      key: 'safe', label: 'Safe to spend now', icon: 'wallet', to: '/paycheck',
+      key: 'cash', label: 'Available cash', icon: 'bank', to: '/accounts',
+      value: overview.hasSpendableAccounts ? overview.availableCash : null, empty: 'Add a balance',
+      hint: overview.hasSpendableAccounts ? 'Checking and cash, right now' : 'Accounts need a balance first',
+    },
+    {
+      key: 'safe', label: 'Available to spend', icon: 'wallet', to: '/paycheck',
       value: safeKnown ? safe.amount : null, empty: safe.status === 'empty' ? 'Not set up yet' : 'More details needed',
       hint: safeKnown ? `Until ${date(safe.until, 'short')}${safe.status === 'estimate' ? ' · estimate' : ''}` : 'See the Safe to spend section',
       tone: safeKnown && safe.amount < 0 ? 'attention' : undefined,
+    },
+    {
+      key: 'payday', label: 'Next payday', icon: 'paycheck', to: '/paycheck',
+      value: payday ? payday.amountCents : null, empty: payday ? date(payday.date, 'short') : 'None scheduled',
+      hint: payday ? `${date(payday.date, 'short')} · ${payday.title}` : 'Add income in the Paycheck Planner',
     },
     {
       key: 'due', label: 'Due in the next 7 days', icon: 'calendar', to: '/bills',
       value: due.length ? dueTotal : null, empty: 'Nothing due',
       hint: due.length ? `${due.length} ${due.length === 1 ? 'payment' : 'payments'}${overdue ? ` · ${overdue} overdue` : ''}` : 'You are clear for the week',
       tone: overdue ? 'attention' : undefined,
-    },
-    { key: 'spent', label: `Spent in ${monthName}`, icon: 'cart', to: '/spending', value: overview.spending, hint: 'Everyday spending' },
-    {
-      key: 'saved', label: `Saved in ${monthName}`, icon: 'piggy', to: '/savings', value: overview.savings.contributedThisMonth,
-      hint: 'Added to savings goals',
     },
   ];
 

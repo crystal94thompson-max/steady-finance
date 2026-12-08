@@ -24,6 +24,7 @@ import { useToast } from '../../state/ToastContext';
 import { QuickActionForm } from '../dashboard/QuickActions';
 import { ModulePage } from '../ModulePlaceholder';
 import { BillDetailsDialog } from './BillDetailsDialog';
+import { isMissing } from '../../finance/dataStatus';
 import { BillStatusBadge } from './BillStatusBadge';
 import { BillWizard } from './BillWizard';
 import { MonthCalendar, type CalendarEntry } from './MonthCalendar';
@@ -63,7 +64,10 @@ export function BillsPage() {
           </EmptyState>
         </Card>
       ) : (
-        <BillsContent data={data} onPay={pay} onOpen={setOpenItem} />
+        <>
+          <UndatedBills data={data} onOpen={setOpenBill} />
+          <BillsContent data={data} onPay={pay} onOpen={setOpenItem} />
+        </>
       )}
 
       {data && (
@@ -81,6 +85,26 @@ export function BillsPage() {
       <BillWizard open={wizard} onClose={() => setWizard(false)} />
       <RecordFormModal entity={ENTITIES.bills} open={fullForm} onClose={() => setFullForm(false)} title="Add a bill" />
     </ModulePage>
+  );
+}
+
+/** Bills whose due date is still to be confirmed: listed here, since they have no due dates yet. */
+function UndatedBills({ data, onOpen }: { data: FinanceData; onOpen: (id: string) => void }) {
+  const { money } = useSettings();
+  const undated = data.bills.filter((b) => !b.archived && isMissing(b, 'dueDate'));
+  if (!undated.length) return null;
+  return (
+    <Notice tone="warning" title={`${undated.length} ${undated.length === 1 ? 'bill needs' : 'bills need'} a due date`}>
+      <p className="small">No due dates are created for {undated.length === 1 ? 'it' : 'them'}, and nothing is set aside from paychecks, until you add the date.</p>
+      <ul className="undated-bills">
+        {undated.map((b) => (
+          <li key={b.id}>
+            <span><strong>{b.name}</strong> · {money(b.amountCents)} a month</span>
+            <Button size="sm" variant="ghost" icon="edit" onClick={() => onOpen(b.id)}>Add the due date</Button>
+          </li>
+        ))}
+      </ul>
+    </Notice>
   );
 }
 

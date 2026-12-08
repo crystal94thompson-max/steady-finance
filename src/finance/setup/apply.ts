@@ -1,7 +1,7 @@
 import { logActivity } from '../../db/activity';
 import { db } from '../../db/database';
 import { repo } from '../../db/repository';
-import { getSettings, updateSettings, type AppSettings } from '../../db/settings';
+import { DEFAULT_SETTINGS, getSettings, updateSettings, type AppSettings } from '../../db/settings';
 import type { RecordTableName } from '../../db/types';
 import { createId } from '../../lib/ids';
 import type { ISODate } from '../../lib/dates';
@@ -58,7 +58,10 @@ function settingsPatch(item: PlanItem, current: AppSettings): Record<string, unk
   if (dash?.open) out.dashboard = { collapsed: DASHBOARD_SECTION_IDS.filter((id) => !dash.open!.includes(id)) };
   const checkin = s.checkin as { add?: string[] } | undefined;
   if (checkin) {
-    const items = [...current.checkin.items, ...(checkin.add ?? []).map((label) => ({ id: `setup-${createId().slice(0, 8)}`, label, required: true }))];
+    const added = (checkin.add ?? []).map((label) => ({ id: `setup-${createId().slice(0, 8)}`, label, required: true }));
+    // The starting list is replaced (a short checklist); a list you changed only gets the missing steps.
+    const untouched = JSON.stringify(current.checkin.items) === JSON.stringify(DEFAULT_SETTINGS.checkin.items);
+    const items = untouched && added.length ? added : [...current.checkin.items, ...added];
     out.checkin = { enabled: true, items };
   }
   return out;

@@ -1637,6 +1637,86 @@ await test('phase 12: automations, inbox, priorities, focus, routines, guides, r
   await context.close();
 });
 
+/** axe (WCAG 2.2 AA) on the current page; returns the problems found. */
+async function axeProblems(page, label) {
+  await page.waitForTimeout(400);
+  await page.addScriptTag({ path: axePath });
+  const result = await page.evaluate(async () => {
+    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+    return r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  });
+  return result.map((r) => `${label} ${r}`);
+}
+
+await test('personal setup: review, add only what is missing, repeat without duplicates', async () => {
+  const { context, page, errors } = await freshPage({ bypassCSP: true });
+  const file = readFileSync('e2e/fixtures/sample-setup.json');
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Profile and personal setup');
+  await page.locator('#setup-file').setInputFiles({ name: 'setup.json', mimeType: 'application/json', buffer: file });
+  const review = page.getByRole('region', { name: 'Review before anything is added' });
+  await review.waitFor();
+  // Nothing is saved yet.
+  await page.goto(`${BASE}#/bills`);
+  await page.getByRole('heading', { name: 'No bills yet' }).waitFor();
+  await page.goto(`${BASE}#/settings`);
+  await page.locator('#setup-file').setInputFiles({ name: 'setup.json', mimeType: 'application/json', buffer: file });
+  await review.waitFor();
+  await review.getByText('Needs details: due date').first().waitFor();
+  const a11y = await axeProblems(page, '[setup review]');
+  // Untick one goal, then add the rest.
+  await review.getByRole('checkbox', { name: /School fund/ }).uncheck();
+  const addButton = review.getByRole('button', { name: /^Add \d+ items$/ });
+  const count = Number((await addButton.textContent()).match(/\d+/)[0]);
+  await addButton.click();
+  await page.getByText(`Added ${count} items`, { exact: true }).waitFor();
+  const shot = page.getByRole('heading', { name: 'Needs confirmation' });
+  await shot.waitFor();
+  await page.getByText('Car payment').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-personal-setup.png`, fullPage: true });
+
+  // Loading it again: only the unticked goal is offered; everything else is already there.
+  await page.getByRole('button', { name: 'Close the file' }).click();
+  await page.locator('#setup-file').setInputFiles({ name: 'setup.json', mimeType: 'application/json', buffer: file });
+  await review.waitFor();
+  await review.getByRole('button', { name: 'Add 1 item' }).waitFor();
+  assert.ok((await review.getByText('Already in Steady').count()) >= count - 1);
+
+  // Bills: the undated bill is listed with a request for its date; nothing is marked paid.
+  await page.goto(`${BASE}#/bills`);
+  await page.getByText('1 bill needs a due date').waitFor();
+  await page.getByRole('button', { name: 'Rent', exact: true }).first().waitFor();
+  assert.equal(await page.getByText('Paid', { exact: true }).count(), 0);
+  // Subscriptions: the monthly limit is shown and the cancelled one is history only.
+  await page.goto(`${BASE}#/subscriptions`);
+  await page.getByText(/\$0\.00 charged of \$100\.00 this month/).first().waitFor();
+  // Debt: no payoff estimate until details are filled in.
+  await page.goto(`${BASE}#/debt`);
+  await page.getByText('Payoff dates need a few more details').waitFor();
+  // Dashboard: one main action, and the paycheck section is open.
+  await page.goto(BASE);
+  await page.getByRole('heading', { name: 'Left from your paychecks' }).waitFor();
+  await page.getByText('Next payday').waitFor();
+  await page.screenshot({ path: `${SHOTS}/desktop-dashboard-after-setup.png`, fullPage: true });
+  a11y.push(...await axeProblems(page, '[dashboard after setup]'));
+  await page.goto(`${BASE}#/settings`);
+  await openSettingsSection(page, 'Financial priorities');
+  await page.getByRole('button', { name: 'Move Build the emergency fund up' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.fin-priority input')[0]?.value === 'Build the emergency fund', null, { timeout: 5000 });
+  a11y.push(...await axeProblems(page, '[settings after setup]'));
+  // An envelope can be filled in part.
+  await page.goto(`${BASE}#/savings`);
+  await page.getByRole('navigation', { name: /Savings views/ }).getByRole('button', { name: 'Challenges', exact: true }).click();
+  const grid = page.getByRole('list', { name: /Envelope challenge/ });
+  await grid.getByRole('button', { name: /^Envelope 5,/ }).click();
+  await page.getByRole('textbox', { name: /^Amount/ }).fill('4');
+  await page.getByRole('button', { name: 'Add without recording money' }).click();
+  await grid.getByRole('button', { name: /Envelope 5, \$10\.00, \$4\.00 in so far/ }).waitFor();
+  assert.deepEqual(a11y, []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 await test('accessibility (axe, WCAG 2.2 AA) on every page, light and dark, with sample data', async () => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true });
   const page = await context.newPage();

@@ -20,6 +20,7 @@ import { AllocationChart, BudgetChart, DebtProgressList, SavingsProgressList, Tr
 import { CustomizeDialog, MonthPicker } from './DashboardControls';
 import { DashboardActionsProvider } from './QuickActions';
 import { GlanceStrip } from './Glance';
+import { PaycheckLeft } from './PaycheckLeft';
 import { SECTION_BY_ID, visibleSections, type SectionId } from './sections';
 import { FocusView, GettingStarted, Obligations, Overview, QuickActionsBar, Routines, SafeToSpend } from './widgets';
 
@@ -92,6 +93,7 @@ export function DashboardPage() {
     safeToSpend: () => ({ body: <SafeToSpend result={view.safe} /> }),
     quickActions: () => ({ body: <QuickActionsBar /> }),
     obligations: () => ({ body: <Obligations items={view.obligations} />, meta: view.obligations.length ? `${view.obligations.length}` : undefined }),
+    paycheckLeft: () => ({ body: <PaycheckLeft data={data} today={todayDate} /> }),
     overview: () => ({ body: <Overview overview={view.overview} isCurrentMonth={month === currentMonth} />, meta: monthName }),
     allocation: () => ({
       meta: monthName,
@@ -135,7 +137,7 @@ export function DashboardPage() {
                 A reset starts from today in a few short steps. Nothing missed has to be caught up first, and everything you recorded before is kept.
               </Notice>
             )}
-            <GlanceStrip safe={view.safe} obligations={view.obligations} overview={view.overview} monthName={monthName} />
+            <GlanceStrip safe={view.safe} obligations={view.obligations} overview={view.overview} today={todayDate} />
             <div className="dash-toolbar">
               <MonthPicker month={month} onChange={(m) => void update({ dashboard: { month: m } })} />
               <p className="muted small">The month applies to the overview and charts. Safe to spend and priorities always use today.</p>

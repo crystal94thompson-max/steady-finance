@@ -1,4 +1,4 @@
-import type { AppSettings } from '../../db/settings';
+import { DEFAULT_SETTINGS, type AppSettings } from '../../db/settings';
 import type { DataStatusMap, RecordTableName } from '../../db/types';
 import { addMonths, daysInMonth, type ISODate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
@@ -329,7 +329,8 @@ export function buildSetupPlan(file: SetupFile, data: PlanData, settings: AppSet
       patch.priorities = { secondaryCount: file.dashboard.extraActions };
       notes.push(file.dashboard.extraActions === 0 ? 'one main action at a time' : `${file.dashboard.extraActions} extra actions`);
     }
-    const have = new Set(settings.checkin.items.map((i) => norm(i.label)));
+    const untouched = JSON.stringify(settings.checkin.items) === JSON.stringify(DEFAULT_SETTINGS.checkin.items);
+    const have = new Set(untouched ? [] : settings.checkin.items.map((i) => norm(i.label)));
     const add = (file.checklist ?? []).filter((l) => !have.has(norm(l)));
     if (add.length || (file.checklist?.length && !settings.checkin.enabled)) {
       patch.checkin = { add };

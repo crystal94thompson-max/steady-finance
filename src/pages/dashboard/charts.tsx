@@ -236,7 +236,7 @@ export function DebtProgressList({ rows }: { rows: DebtProgressRow[] }) {
       table={
         <table className="table compact">
           <thead><tr><th scope="col">Debt</th><th scope="col" className="align-end">Starting</th><th scope="col" className="align-end">Paid off</th><th scope="col" className="align-end">Still owed</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id}><th scope="row">{r.name}</th><td className="align-end num">{moneyText(r.starting)}</td><td className="align-end num">{moneyText(r.paid)}</td><td className="align-end num">{moneyText(r.balance)}</td></tr>)}</tbody>
+          <tbody>{rows.map((r) => <tr key={r.id}><th scope="row">{r.name}</th>{r.pending ? <td colSpan={3} className="align-end">{r.pending}</td> : <><td className="align-end num">{moneyText(r.starting)}</td><td className="align-end num">{moneyText(r.paid)}</td><td className="align-end num">{moneyText(r.balance)}</td></>}</tr>)}</tbody>
         </table>
       }
       note={rows.some((r) => r.estimated) ? 'Where no starting balance is saved, progress counts from payments recorded here.' : undefined}
@@ -244,9 +244,13 @@ export function DebtProgressList({ rows }: { rows: DebtProgressRow[] }) {
       <ul className="meter-list">
         {rows.map((r) => (
           <li key={r.id}>
-            <div className="meter-head"><span className="meter-name">{r.name}</span><span className="num small">{Math.round(r.progress * 100)}% paid off</span></div>
-            <Meter value={r.progress} label={`${r.name} paid off`} color="var(--series-debt)" />
-            <p className="muted small num">{moneyText(r.balance)} still owed of {moneyText(r.starting)}</p>
+            <div className="meter-head"><span className="meter-name">{r.name}</span><span className="num small">{r.pending ?? `${Math.round(r.progress * 100)}% paid off`}</span></div>
+            {r.pending ? <p className="muted small">{r.pending.startsWith('Balance') ? 'Add the balance on the Debt page to see progress.' : 'No payments due yet.'}</p> : (
+              <>
+                <Meter value={r.progress} label={`${r.name} paid off`} color="var(--series-debt)" />
+                <p className="muted small num">{moneyText(r.balance)} still owed of {moneyText(r.starting)}</p>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -270,9 +274,13 @@ export function SavingsProgressList({ rows }: { rows: SavingsRow[] }) {
       <ul className="meter-list">
         {rows.map((r) => (
           <li key={r.id}>
-            <div className="meter-head"><span className="meter-name">{r.name}{r.status === 'paused' ? <span className="muted small"> (paused)</span> : null}</span><span className="num small">{Math.round(r.progress * 100)}%</span></div>
-            <Meter value={r.progress} label={`${r.name} saved`} color="var(--series-savings)" />
-            <p className="muted small num">{moneyText(r.saved)} of {moneyText(r.target)}{r.targetDate ? ` · by ${date(r.targetDate)}` : ''}</p>
+            <div className="meter-head"><span className="meter-name">{r.name}{r.status === 'paused' ? <span className="muted small"> (paused)</span> : null}</span><span className="num small">{r.target > 0 ? `${Math.round(r.progress * 100)}%` : 'No target yet'}</span></div>
+            {r.target > 0 ? (
+              <>
+                <Meter value={r.progress} label={`${r.name} saved`} color="var(--series-savings)" />
+                <p className="muted small num">{moneyText(r.saved)} of {moneyText(r.target)}{r.targetDate ? ` · by ${date(r.targetDate)}` : ''}</p>
+              </>
+            ) : <p className="muted small num">{moneyText(r.saved)} saved · set a target on the Savings page</p>}
           </li>
         ))}
       </ul>

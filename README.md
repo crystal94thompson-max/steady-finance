@@ -50,7 +50,7 @@ The build is plain static files using hash routing, so it works on any static ho
 
 ```bash
 npm run typecheck    # TypeScript
-npm test             # 352 unit + UI tests (Vitest, jsdom, fake IndexedDB)
+npm test             # 365 unit + UI tests (Vitest, jsdom, fake IndexedDB)
 npm run build && npm run test:e2e   # 24 browser tests in Chromium, incl. axe accessibility
 ```
 
@@ -215,6 +215,58 @@ For Phase 5 (subscriptions), the tests also check:
 - in the browser: guided setup, a charge with a price increase, planning and confirming a
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
+
+## Personal setup and configuration (Phase 14)
+
+Steady never ships with anyone's financial details. Personal information comes from a **setup file**
+you keep yourself (JSON, format `steady-setup`, version 1) and load in **Settings → Profile and personal
+setup**. The file is read on the device only. Setup files are ignored by git (`*personal-setup*.json`),
+and nothing from them is written to logs: the activity history records only "Personal setup added N items".
+
+**Review first.** Loading a file shows every item grouped by section (profile, income, accounts, bills,
+subscriptions, debts, categories, goals, challenges, paycheck plan, priorities, routines, dashboard),
+each marked *Will be added*, *Already in Steady* or *Not added back* (deleted after an earlier setup).
+Untick anything; nothing is saved until you press **Add**.
+
+**Add-only, never twice.** Applying works the plan out again inside one transaction. A record is skipped
+when one with the same setup key exists (`setupKey`, e.g. `bills:rent`), when you already have one with
+the same name, or when an earlier setup added it and you deleted it (`settings.setup.appliedKeys`).
+Settings are only filled where they are still blank or at their defaults. Nothing is marked paid; no
+transactions or payments are created; account balances are never assumed (accounts start as
+"Finish setup").
+
+**Confirmed, estimate, missing, out of date.** Every record can carry `dataStatus`, a per-field map
+(`finance/dataStatus.ts`). Setup marks estimates and missing details; editing a field to a new value
+marks it confirmed (`Repository.update`); a confirmed balance older than 45 days shows as out of date.
+Badges appear on bills, subscriptions, debts and goals, and **Needs confirmation** in Settings lists
+everything left, with "It's right" for estimates.
+
+- **Bills without a confirmed due date** create no due dates and no reservations until the date is
+  added (`expectedDates`); the Bills page lists them under "needs a due date".
+- **Subscriptions without a renewal date** schedule nothing. Cancelled ones are history only.
+- **Debts** with a missing balance, rate or minimum stay out of payments, progress and payoff
+  projections (`DebtView.balanceUnknown`, `projectable`, `projectionGaps`); the Debt page says what
+  to fill in instead of showing an estimate. **Deferred loans** (`repaymentStatus: 'deferred'`,
+  `repaymentStartDate`) have nothing due until repayment starts.
+- **Monthly spending limits** for usage-based subscriptions (`budgetCapCents`,
+  `reservePerPaycheckCents`): budgeted at the limit (subscription totals, yearly cost), reserved from
+  each paycheck as `subbudget:<id>:<month>` allocations (never more than the limit a month), used up by
+  the month's charges, and trimmed back to what was charged once the month ends
+  (`unusedLimitReleases`, `releaseUnusedLimits` on startup), so the rest returns to the paycheck's
+  unassigned money. The subscription, its details and the dashboard show charged, left and the limit.
+- **Financial priorities** (Settings → Financial priorities): an editable, reorderable list. It sets the
+  Paycheck Planner's group order (bills and debt payments first, spending money always last) and which
+  goal kinds are funded first (`financialPriorities.ts`, `goalTypeOrder`).
+- **Envelope challenges** can be filled gradually: amounts add up to the envelope's amount; "Take back
+  the last amount" and "Reopen" undo them.
+- **Profile** (Settings): name, time zone (with a notice when the device differs; dates follow the
+  device), budget cycle, pay frequency, paycheck and monthly income estimates, work and planning method.
+- **Dashboard:** the glance row shows available cash, available to spend, next payday and what is due in
+  7 days; a new **Left from your paychecks** section shows unassigned money, what is still held by
+  purpose and monthly limits. Setup can choose which sections start open and show one main action.
+
+The setup file format is documented in `src/finance/setup/profile.ts`; a made-up example used by the
+tests is in `e2e/fixtures/sample-setup.json`.
 
 ## Design system
 

@@ -7,7 +7,7 @@ import { addDays, type ISODate } from '../lib/dates';
 import { sumCents, type Cents } from '../lib/money';
 import { nextOccurrence } from '../lib/recurrence';
 import { actionTables, change, DuplicateError, ensureAmount, insert, linkedTransaction, type UndoInfo } from './actions';
-import { envelopeStatuses, type SuggestionLine } from './allocations';
+import { envelopeStatuses, unusedLimitReleases, type SuggestionLine } from './allocations';
 import { loadFinanceData } from './data';
 import { findPaycheck, incomeSchedule, paycheckTransaction } from './income';
 
@@ -440,7 +440,6 @@ export async function archiveTemplate(id: string): Promise<UndoInfo> {
  * run any time; months still running are left alone. Returns how much was handed back.
  */
 export async function releaseUnusedLimits(today: ISODate): Promise<{ count: number; releasedCents: Cents; undo: UndoInfo }> {
-  const { unusedLimitReleases } = await import('./allocations');
   return tx(async (created, previous) => {
     const releases = unusedLimitReleases(await loadFinanceData(), today);
     let released = 0;

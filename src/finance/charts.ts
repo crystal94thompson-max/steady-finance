@@ -1,3 +1,4 @@
+import { isMissing } from './dataStatus';
 import { sumCents, type Cents } from '../lib/money';
 import { active, type FinanceData } from './data';
 import type { GoalStatus } from '../db/types';
@@ -62,6 +63,8 @@ export interface DebtProgressRow {
   paid: Cents;
   progress: number;
   estimated: boolean;
+  /** Why no progress is shown yet (balance needed, or deferred). */
+  pending?: string | null;
 }
 
 export function debtProgress(data: FinanceData): DebtProgressRow[] {
@@ -69,7 +72,9 @@ export function debtProgress(data: FinanceData): DebtProgressRow[] {
     const paidRecorded = sumCents(data.debtPayments.filter((p) => !p.archived && p.debtId === d.id).map((p) => p.amountCents));
     const starting = d.originalBalanceCents ?? d.balanceCents + paidRecorded;
     const paid = Math.max(0, starting - d.balanceCents);
-    return { id: d.id, name: d.name, starting, balance: d.balanceCents, paid, progress: starting > 0 ? Math.min(1, paid / starting) : 1, estimated: d.originalBalanceCents == null };
+    // A balance still to be entered, or a loan not in repayment yet, has no progress to show (never "paid off").
+    const pending = isMissing(d, 'balanceCents') ? 'Balance needed' : d.repaymentStatus === 'deferred' ? `Deferred${d.repaymentStartDate ? ` until ${d.repaymentStartDate}` : ''}` : null;
+    return { id: d.id, name: d.name, starting, balance: d.balanceCents, paid, progress: pending ? 0 : starting > 0 ? Math.min(1, paid / starting) : 1, estimated: d.originalBalanceCents == null, pending };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
