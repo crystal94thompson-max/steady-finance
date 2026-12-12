@@ -25,7 +25,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'dashboard', path: '/', label: 'Dashboard', icon: 'home', mobileTab: true,
     description: 'What needs your attention, and what is coming up.',
-    planned: ['Customisable dashboard cards', 'Safe-to-spend amount until next payday', 'Weekly money check-in summary'],
+    planned: ['Customisable dashboard cards', 'Weekly money check-in summary'],
   },
   {
     id: 'accounts', path: '/accounts', label: 'Accounts', icon: 'wallet', tables: ['accounts'],

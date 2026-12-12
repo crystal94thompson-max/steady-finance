@@ -11,6 +11,7 @@ import { formatDate, today } from '../../lib/dates';
 import { sumCents } from '../../lib/money';
 import { useSettings } from '../../state/SettingsContext';
 import { AgendaList, useAgenda } from './Agenda';
+import { GoalsCard, QuickActions, SafeToSpendCard, SpendingBreakdownCard } from './MoneyCards';
 import { PlannedFeatures } from '../ModulePlaceholder';
 import { MODULES } from '../../app/modules';
 
@@ -110,6 +111,8 @@ export function DashboardPage() {
     <div className="page stack">
       <PageHeader title="Dashboard" icon="home" description={`${greeting} Today is ${formatDate(today(), settings.locale, 'long')}.`} />
 
+      <QuickActions />
+
       {summary && !settings.onboardingDismissed && <GettingStarted summary={summary} />}
 
       <Card
@@ -135,6 +138,8 @@ export function DashboardPage() {
         )}
       </Card>
 
+      <SafeToSpendCard />
+
       {settings.checkin.enabled && <DailyCheckin />}
 
       <CollapsibleSection title="At a glance" storageId="dashboard-glance" optional>
@@ -151,6 +156,13 @@ export function DashboardPage() {
             />
           </div>
         )}
+      </CollapsibleSection>
+
+      <CollapsibleSection title="Spending and goals" storageId="dashboard-spending-goals" optional>
+        <div className="grid grid-2">
+          <SpendingBreakdownCard />
+          <GoalsCard />
+        </div>
       </CollapsibleSection>
 
       <CollapsibleSection title="Coming up this week" storageId="dashboard-coming-up" optional meta={agenda ? `${comingUp.length}` : undefined}>
