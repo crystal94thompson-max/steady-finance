@@ -1,26 +1,26 @@
 /* Chart colours: dusty rose, sage, mauve and muted gold, alternating dark and light so neighbours stay
-   apart for colour-blind readers too. Validated with the dataviz palette checks (light against #fffdfb,
-   dark against #261e21: lightness band, chroma floor, CVD and normal-vision separation). Light sage and
+   apart for colour-blind readers too. Validated with the dataviz palette checks (light against #ffffff,
+   dark against #28181f: lightness band, chroma floor, CVD and normal-vision separation). Light sage and
    gold sit under 3:1 on the surface, so every chart also has labels or a table view. Text never uses a
    series colour. */
 :root {
-  --series-bills: #9c4258;
+  --series-bills: #c2185b;
   --series-savings: #72a965;
   --series-debt: #6e4f8c;
   --series-spending: #cc9c40;
-  --series-rest: #e6d9d3;
+  --series-rest: #f3dde6;
   --ink-bills: #ffffff;
   --ink-savings: #241a1e;
   --ink-debts: #ffffff;
   --ink-spending: #241a1e;
-  --ink-rest: #33262b;
+  --ink-rest: #2b1a22;
 }
 :root[data-theme='dark'] {
-  --series-bills: #d6808f;
+  --series-bills: #f06292;
   --series-savings: #5c9752;
   --series-debt: #a98ad0;
   --series-spending: #b5862c;
-  --series-rest: #4d3f44;
+  --series-rest: #4f3442;
   --ink-bills: #1c1618;
   --ink-savings: #1c1618;
   --ink-debts: #1c1618;

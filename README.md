@@ -216,6 +216,18 @@ For Phase 5 (subscriptions), the tests also check:
   cancellation, the review, the simulator, reload, the phone layout, and axe with every
   subscription view and dialog open
 
+## Simple view and the pink palette
+
+- **Simple view** (the button at the top of every page, or Settings → Personalization → Interface):
+  the menu and phone tab bar keep only Dashboard, Bills, Spending, Savings & Goals and Settings, and
+  the Dashboard shows the glance numbers, today's priorities, safe to spend, quick actions and what is
+  coming up, without the month picker, focus mode or customizing. Every other page still works by
+  link, and "Show all pages" (or tapping the button again) brings everything back. Nothing is deleted.
+- **Palette:** clean white and blush grounds, signature hot pink buttons (`--burgundy` keeps its token
+  name), lilac, matcha and honey accents, and a deep berry dark mode. Button colour choices are Hot pink,
+  Bubblegum, Lilac, Matcha and Cherry (saved values keep their old names, so nothing needs migrating).
+  Every text pair stays at 4.5:1 or more, and chart colours were re-checked for colour-blind separation.
+
 ## Personal setup and configuration (Phase 14)
 
 Steady never ships with anyone's financial details. Personal information comes from a **setup file**

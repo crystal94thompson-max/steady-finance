@@ -14,6 +14,8 @@ export interface ModuleDef {
   description: string;
   /** Shown in the bottom bar on phones (max 4; everything is also in the Menu). */
   mobileTab?: boolean;
+  /** Kept in the menu in Simple view (the other pages are one tap away under "Show all pages"). */
+  simple?: boolean;
   /** Record tables this module owns (used by placeholders and future features). */
   tables?: RecordTableName[];
   /** Features planned for upcoming phases, shown on the placeholder page. */
@@ -23,7 +25,7 @@ export interface ModuleDef {
 
 export const MODULES: ModuleDef[] = [
   {
-    id: 'dashboard', path: '/', label: 'Dashboard', icon: 'home', mobileTab: true,
+    id: 'dashboard', simple: true, path: '/', label: 'Dashboard', icon: 'home', mobileTab: true,
     description: 'What needs your attention, and what is coming up.',
     planned: [],
   },
@@ -33,7 +35,7 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'bills', path: '/bills', label: 'Bills', icon: 'receipt', mobileTab: true, tables: ['bills', 'billOccurrences', 'billPayments', 'billChecklists'],
+    id: 'bills', simple: true, path: '/bills', label: 'Bills', icon: 'receipt', mobileTab: true, tables: ['bills', 'billOccurrences', 'billPayments', 'billChecklists'],
     description: 'Regular bills, when each one is due, and what is paid. Steady only records payments; it never sends money.',
     planned: [],
   },
@@ -43,7 +45,7 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'spending', path: '/spending', label: 'Spending', icon: 'cart', mobileTab: true,
+    id: 'spending', simple: true, path: '/spending', label: 'Spending', icon: 'cart', mobileTab: true,
     tables: ['transactions', 'categories', 'budgetAdjustments', 'categoryRules', 'purchaseIdeas', 'spendingChallenges'],
     description: 'Everyday spending, category budgets and a gentle weekly review. One shared ledger: transfers and card repayments are never counted as purchases.',
     planned: [],
@@ -59,7 +61,7 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'savings', path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals', 'goalContributions', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules'],
+    id: 'savings', simple: true, path: '/savings', label: 'Savings & Goals', icon: 'sprout', tables: ['goals', 'goalContributions', 'goalMilestones', 'savingsChallenges', 'challengeEntries', 'savingsRules'],
     description: 'What you are saving for, planned expenses, your emergency fund and savings challenges.',
     planned: [],
   },
@@ -94,11 +96,21 @@ export const MODULES: ModuleDef[] = [
     planned: [],
   },
   {
-    id: 'settings', path: '/settings', label: 'Settings', icon: 'settings',
+    id: 'settings', simple: true, path: '/settings', label: 'Settings', icon: 'settings',
     description: 'Display, reminders, privacy, and your data.',
     planned: [],
   },
 ];
+
+/** Menu entries for the chosen interface: Simple view keeps only the everyday pages. */
+export function navModules(simple: boolean): ModuleDef[] {
+  return simple ? MODULES.filter((m) => m.simple) : MODULES;
+}
+
+/** Phone tab bar entries (at most four). */
+export function tabModules(simple: boolean): ModuleDef[] {
+  return simple ? MODULES.filter((m) => m.simple && m.id !== 'settings') : MODULES.filter((m) => m.mobileTab);
+}
 
 export function moduleForPath(pathname: string): ModuleDef | undefined {
   return MODULES.find((m) => (m.path === '/' ? pathname === '/' : pathname === m.path || pathname.startsWith(`${m.path}/`)));

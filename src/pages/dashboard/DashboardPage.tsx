@@ -32,6 +32,7 @@ export function DashboardPage() {
   const todayDate = today();
   const currentMonth = monthKeyOf(todayDate);
   const month = prefs.month && isValidMonthKey(prefs.month) ? prefs.month : currentMonth;
+  const simple = settings.dashboardComplexity === 'simple';
   const greeting = settings.displayName ? `Hello, ${settings.displayName}.` : 'Hello.';
 
   // Every figure is derived from the live records, so any change anywhere recalculates it.
@@ -61,7 +62,7 @@ export function DashboardPage() {
       title="Dashboard"
       icon="home"
       description={`${greeting} Today is ${formatDate(todayDate, settings.locale, 'long')}.`}
-      actions={
+      actions={simple ? undefined :
         <>
           <Button variant={prefs.focusMode ? 'primary' : 'secondary'} icon="focus" aria-pressed={prefs.focusMode} onClick={() => setFocus(!prefs.focusMode)}>
             Focus mode
@@ -128,7 +129,7 @@ export function DashboardPage() {
     <DashboardActionsProvider data={data}>
       <div className="page stack">
         {header}
-        {prefs.focusMode ? (
+        {prefs.focusMode && !simple ? (
           <FocusView tasks={view.priorities} onExit={() => setFocus(false)} />
         ) : (
           <>
@@ -138,10 +139,12 @@ export function DashboardPage() {
               </Notice>
             )}
             <GlanceStrip safe={view.safe} obligations={view.obligations} overview={view.overview} today={todayDate} />
-            <div className="dash-toolbar">
-              <MonthPicker month={month} onChange={(m) => void update({ dashboard: { month: m } })} />
-              <p className="muted small">The month applies to the overview and charts. Safe to spend and priorities always use today.</p>
-            </div>
+            {!simple && (
+              <div className="dash-toolbar">
+                <MonthPicker month={month} onChange={(m) => void update({ dashboard: { month: m } })} />
+                <p className="muted small">The month applies to the overview and charts. Safe to spend and priorities always use today.</p>
+              </div>
+            )}
             {sections.length === 0 ? (
               <EmptyState icon="sliders" title="All sections are hidden" action={<Button variant="primary" onClick={() => setCustomizing(true)}>Choose sections</Button>}>
                 Choose which sections to show.

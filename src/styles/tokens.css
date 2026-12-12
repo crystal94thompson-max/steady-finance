@@ -1,7 +1,7 @@
 /* Design tokens. Every colour, size and radius in the app comes from here.
  *
- * Palette: soft cream and warm white grounds, blush and dusty-rose surfaces, taupe lines, mauve and sage
- * accents, muted gold for "worth a look", deep burgundy for emphasis and the main button.
+ * Palette: clean white and blush grounds, soft pink lines, lilac and matcha accents, honey gold for
+ * "worth a look", and a signature hot pink for emphasis and the main button.
  * Every text/background pair used by the app keeps at least 4.5:1 contrast (checked in light and dark),
  * and control borders keep at least 3:1 against their surface.
  */
@@ -12,53 +12,53 @@
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   /* Grounds and lines */
-  --bg: #faf5f1;            /* soft cream */
-  --bg-tint: #f6ebe6;       /* blush wash behind the page */
-  --surface: #fffdfb;       /* warm white */
-  --surface-2: #fcf7f3;
-  --surface-hover: #f6ece8;
-  --border: #ecdfd8;
-  --border-strong: #d8c6bd;
-  --control-border: #a08c84; /* 3:1 on warm white: input and checkbox outlines */
-  --text: #33262b;
-  --text-muted: #6b5a5f;
-  --text-subtle: #76646a;
+  --bg: #fff7fa;            /* barely-pink white */
+  --bg-tint: #fde9f1;       /* blush wash behind the page */
+  --surface: #ffffff;       /* clean white cards */
+  --surface-2: #fffafc;
+  --surface-hover: #fdeef4;
+  --border: #f7dce7;
+  --border-strong: #efc0d3;
+  --control-border: #b0577f; /* 3:1 or more on white: input and checkbox outlines */
+  --text: #2b1a22;
+  --text-muted: #6e4a5a;
+  --text-subtle: #775566;
 
   /* Brand */
-  --charcoal: #3d2f35;      /* deep plum ink: toasts, tooltips, brand mark */
+  --charcoal: #2b1a22;      /* deep plum-black ink: toasts, tooltips */
   --on-charcoal: #ffffff;
-  --burgundy: #6e2a3a;
-  --burgundy-soft: #f4e2e4;
-  --blush: #ecc9c6;
-  --blush-soft: #f9ebe8;
-  --blush-strong: #8a4453;  /* dusty rose, deep enough for text */
-  --rose: #c98f98;
-  --mauve: #b49aaa;
-  --mauve-soft: #f1e8ef;
-  --mauve-strong: #5e4560;
-  --sage: #a9b8a0;
-  --sage-soft: #eaf0e5;
-  --sage-strong: #48603f;
-  --gold: #c9a86a;
-  --gold-soft: #f7eedb;
-  --gold-strong: #74561c;
-  --taupe: #a39188;
-  --taupe-soft: #f1ebe6;
+  --burgundy: #c2185b;      /* signature hot pink: main buttons and highlights */
+  --burgundy-soft: #fde4ee;
+  --blush: #f8bbd0;
+  --blush-soft: #fdeef4;
+  --blush-strong: #ad1457;  /* deep pink, dark enough for text */
+  --rose: #f48fb1;
+  --mauve: #c9a3d9;         /* lilac */
+  --mauve-soft: #f5ecfa;
+  --mauve-strong: #6a3d84;
+  --sage: #a8c97f;          /* matcha */
+  --sage-soft: #eef5e4;
+  --sage-strong: #3f6326;
+  --gold: #e8b04a;
+  --gold-soft: #fff3d9;
+  --gold-strong: #7a5300;
+  --taupe: #c9a7b5;
+  --taupe-soft: #f8eef2;
 
-  /* Status (muted, never neon; always with a word or icon) */
+  /* Status (soft, never neon; always with a word or icon) */
   --success-soft: var(--sage-soft);
   --success-strong: var(--sage-strong);
   --warning-soft: var(--gold-soft);
   --warning-strong: var(--gold-strong);
-  --danger-soft: #f8e3e0;
-  --danger-strong: #8a2f3c;
+  --danger-soft: #fde2e4;
+  --danger-strong: #a3002b;
   --info-soft: var(--mauve-soft);
   --info-strong: var(--mauve-strong);
 
   --primary-bg: var(--burgundy);
   --primary-text: #ffffff;
-  --primary-hover: #7f3446;
-  --focus-ring: #9a3f55;
+  --primary-hover: #ad1457;
+  --focus-ring: #c2185b;
 
   /* Spacing (4px base) */
   --space-1: 0.25rem;
@@ -85,9 +85,9 @@
   --radius: 14px;
   --radius-lg: 20px;
   --radius-pill: 999px;
-  --shadow-sm: 0 1px 2px rgb(110 62 72 / 0.05), 0 1px 1px rgb(110 62 72 / 0.03);
-  --shadow: 0 2px 6px rgb(110 62 72 / 0.05), 0 8px 24px rgb(110 62 72 / 0.06);
-  --shadow-lg: 0 18px 50px rgb(80 40 50 / 0.18);
+  --shadow-sm: 0 1px 2px rgb(194 24 91 / 0.05), 0 1px 1px rgb(194 24 91 / 0.03);
+  --shadow: 0 2px 6px rgb(194 24 91 / 0.05), 0 8px 24px rgb(194 24 91 / 0.06);
+  --shadow-lg: 0 18px 50px rgb(90 20 50 / 0.18);
 
   --sidebar-width: 16rem;
   --content-max: 72rem;
@@ -98,37 +98,37 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* Warm plum-brown night, never pure black */
-  --bg: #1c1618;
-  --bg-tint: #221a1d;
-  --surface: #261e21;
-  --surface-2: #2b2226;
-  --surface-hover: #35292e;
-  --border: #43353a;
-  --border-strong: #5a4950;
-  --control-border: #85727a;
-  --text: #f3e9e6;
-  --text-muted: #cbb8b4;
-  --text-subtle: #b9a5a2;
+  /* Deep berry night, never pure black */
+  --bg: #1a1015;
+  --bg-tint: #21141b;
+  --surface: #28181f;
+  --surface-2: #2e1c24;
+  --surface-hover: #3a2430;
+  --border: #4a2f3b;
+  --border-strong: #634252;
+  --control-border: #9a7486;
+  --text: #f6e8ee;
+  --text-muted: #d9bccb;
+  --text-subtle: #ccadbd;
 
-  --charcoal: #3d2f35;
-  --burgundy-soft: #3b2329;
-  --blush-soft: #3d2a2f;
-  --blush-strong: #f0c5c9;
-  --mauve-soft: #342834;
-  --mauve-strong: #dcc3d6;
-  --sage-soft: #27302a;
-  --sage-strong: #bcd0b3;
-  --gold-soft: #3a3022;
-  --gold-strong: #e6cd96;
-  --taupe-soft: #2f2629;
-  --danger-soft: #402626;
-  --danger-strong: #f2b5ae;
+  --charcoal: #2b1a22;
+  --burgundy-soft: #4a1f33;
+  --blush-soft: #3f2230;
+  --blush-strong: #f8bbd0;
+  --mauve-soft: #33253d;
+  --mauve-strong: #e0c8ec;
+  --sage-soft: #26301f;
+  --sage-strong: #c3dca6;
+  --gold-soft: #3a2f1c;
+  --gold-strong: #f0cf8a;
+  --taupe-soft: #33232b;
+  --danger-soft: #45202a;
+  --danger-strong: #ffb3c0;
 
-  --primary-bg: #e8b7bd;
-  --primary-text: #2a1a1f;
-  --primary-hover: #f0c8cd;
-  --focus-ring: #f0c5c9;
+  --primary-bg: #f8a5c8;
+  --primary-text: #1d1218;
+  --primary-hover: #fbbfd8;
+  --focus-ring: #f8bbd0;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow: 0 2px 6px rgb(0 0 0 / 0.25), 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-lg: 0 18px 50px rgb(0 0 0 / 0.5);
@@ -153,16 +153,18 @@
   scroll-behavior: auto !important;
 }
 
-/* Accent colour for main buttons (Settings > Personalization). Every choice keeps button text above 4.5:1. */
-:root[data-accent='rose'] { --primary-bg: #8a4453; --primary-hover: #9a5162; --focus-ring: #8a4453; }
-:root[data-accent='mauve'] { --primary-bg: #4f3a4d; --primary-hover: #5f485d; --focus-ring: #6b4f69; }
-:root[data-accent='sage'] { --primary-bg: #4b5e44; --primary-hover: #586c50; --focus-ring: #4b5e44; }
-:root[data-accent='plum'] { --primary-bg: #3d2f35; --primary-hover: #4d3d44; --focus-ring: #6e2a3a; }
-:root[data-theme='dark'][data-accent='rose'] { --primary-bg: #e8b7bd; --primary-hover: #f0c8cd; --primary-text: #2a1a1f; --focus-ring: #f0c5c9; }
-:root[data-theme='dark'][data-accent='mauve'] { --primary-bg: #d9c0d3; --primary-hover: #e4d0de; --primary-text: #2a1a1f; --focus-ring: #dcc3d6; }
-:root[data-theme='dark'][data-accent='sage'] { --primary-bg: #bfd3b6; --primary-hover: #cde0c5; --primary-text: #1d241b; --focus-ring: #bcd0b3; }
-:root[data-theme='dark'][data-accent='plum'] { --primary-bg: #e3d6d2; --primary-hover: #ede3e0; --primary-text: #2a1a1f; --focus-ring: #e3d6d2; }
+/* Accent colour for main buttons (Settings > Personalization). Every choice keeps button text above 4.5:1.
+ * Saved values keep their original names: burgundy = Hot pink, rose = Bubblegum, mauve = Lilac,
+ * sage = Matcha, plum = Cherry. */
+:root[data-accent='rose'] { --primary-bg: #c72c78; --primary-hover: #b02268; --focus-ring: #c72c78; }
+:root[data-accent='mauve'] { --primary-bg: #7b4a9a; --primary-hover: #6a3d84; --focus-ring: #7b4a9a; }
+:root[data-accent='sage'] { --primary-bg: #4a6b2c; --primary-hover: #3f5d24; --focus-ring: #4a6b2c; }
+:root[data-accent='plum'] { --primary-bg: #b3002d; --primary-hover: #9a0027; --focus-ring: #b3002d; }
+:root[data-theme='dark'][data-accent='rose'] { --primary-bg: #ffb6d9; --primary-hover: #ffc9e3; --primary-text: #1d1218; --focus-ring: #ffb6d9; }
+:root[data-theme='dark'][data-accent='mauve'] { --primary-bg: #dcc0ec; --primary-hover: #e6d0f2; --primary-text: #1d1218; --focus-ring: #dcc0ec; }
+:root[data-theme='dark'][data-accent='sage'] { --primary-bg: #c3dca6; --primary-hover: #d2e6bb; --primary-text: #1b2413; --focus-ring: #c3dca6; }
+:root[data-theme='dark'][data-accent='plum'] { --primary-bg: #ffb3c0; --primary-hover: #ffc7d1; --primary-text: #1d1218; --focus-ring: #ffb3c0; }
 
 /* Higher contrast: darker secondary text and stronger borders. */
-:root[data-contrast='high'] { --text: #22171b; --text-muted: #46363b; --text-subtle: #4e3e43; --border: #b09d94; --border-strong: #75635b; --control-border: #6f5d56; }
+:root[data-contrast='high'] { --text: #1d1218; --text-muted: #4a2f3b; --text-subtle: #523644; --border: #c58fa6; --border-strong: #8a4f69; --control-border: #8a4f69; }
 :root[data-theme='dark'][data-contrast='high'] { --text: #ffffff; --text-muted: #ece0dd; --text-subtle: #ddd0cc; --border: #77666c; --border-strong: #9a878d; --control-border: #b3a0a6; }
